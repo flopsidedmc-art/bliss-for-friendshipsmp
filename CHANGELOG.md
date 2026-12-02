@@ -1,3 +1,7 @@
+# The Energy Games (port of energy_games.sk)
+
+Open-world PvP with one life and gem energy as the points: `/eg`, `events.energy-games` in config.yml. Participants and the eliminated live in separate worlds; the Energy Merchant sells Player Trackers and Rule Requests for Energy Bottles; admins approve rules and run preset rules; the last participant standing wins the Prismatic Edge. Full details, every file changed and why, and what was and wasn't tested: **ENERGY_GAMES.md**.
+
 # Mythic events: The Lost Halo and The Heretic's Games
 
 How the Auratus and the Heretic enter a season. Both are run by admins (one of each at a time), saved to disk, and configured under `events.halo` and `events.heretic-games` in config.yml (every key commented). Built with your six defaults, and your change to 6: fragments float on lava and never burn, and the void sends them to world spawn.

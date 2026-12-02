@@ -215,6 +215,7 @@ final class AuratusGem implements Listener {
     /** Hostile mobs, and players in survival or adventure who aren't trusted either way. Others can be hooked, not hurt. */
     private boolean isEnemy(Player p, LivingEntity v) {
         if (v.equals(p) || v.isDead() || !v.isValid() || v instanceof ArmorStand) return false;
+        if (plugin.apart(p, v)) return false; // the Energy Games: the other world is never a target
         if (v instanceof Player o) {
             if (o.getGameMode() != GameMode.SURVIVAL && o.getGameMode() != GameMode.ADVENTURE) return false;
             return !plugin.listener().isTrusted(p, o) && !plugin.listener().isTrusted(o, p);
@@ -415,7 +416,8 @@ final class AuratusGem implements Listener {
                     <= cfgD("aegis.anchor-cone-degrees", 35)) return new Target(an.at.clone(), null, true);
         }
         RayTraceResult eh = w.rayTraceEntities(eye, dir, range, 0.4,
-                e -> e != p && e instanceof LivingEntity le && !(le instanceof ArmorStand) && !(le instanceof Player o && o.getGameMode() == GameMode.SPECTATOR));
+                e -> e != p && e instanceof LivingEntity le && !(le instanceof ArmorStand) && !(le instanceof Player o && o.getGameMode() == GameMode.SPECTATOR)
+                        && !plugin.apart(p, e)); // the chains never hook the other Energy Games world
         RayTraceResult bh = w.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
         double ed = eh == null ? Double.MAX_VALUE : eye.distance(eh.getHitPosition().toLocation(w));
         double bd = bh == null ? Double.MAX_VALUE : eye.distance(bh.getHitPosition().toLocation(w));

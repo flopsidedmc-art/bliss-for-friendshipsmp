@@ -260,6 +260,7 @@ public final class Finale implements Listener {
     /** @return an error message for the host, or null if the finale started. */
     public String start(String targetArg, boolean force) {
         if (phase != Phase.IDLE) return "The finale is already running (/turmoil finale stop).";
+        if (plugin.energyGames() != null && plugin.energyGames().running()) return "The Energy Games are running (/eg end first).";
         Location c = center();
         if (c.getWorld() == null) return "The finale center has no world. Run /turmoil setspawn.";
 

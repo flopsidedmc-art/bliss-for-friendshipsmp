@@ -444,6 +444,7 @@ final class GoldGem implements Listener {
         GoldMath.State s = stateOf(holder);
         if (s == null) return "Only the Gold Gem holder can mark.";
         if (states.containsKey(target.getUniqueId())) return target.getName() + " holds a Gold Gem.";
+        if (plugin.apart(holder, target)) return target.getName() + " is in the other Energy Games world.";
         switch (GoldMath.canMark(s, target.getUniqueId(), tierOf(target), (int) cfgD("marks.slots", 3))) {
             case SELF -> { return "You can't mark yourself."; }
             case ALREADY -> { return target.getName() + " is already marked."; }
@@ -489,6 +490,17 @@ final class GoldGem implements Listener {
         boolean still = false;
         for (GoldMath.State o : states.values()) if (o.marks.containsKey(victim)) still = true;
         if (!still) unmarkVisuals(victim);
+    }
+
+    /** Energy Games: this player is marked (their name is on the mark's team until it ends). */
+    boolean marked(UUID id) { return markedNow.contains(id); }
+
+    /** Energy Games: the team a marked player goes back to when their mark ends (null: none). */
+    String returnTeamOf(UUID id) { return prevTeams.get(id); }
+
+    void returnTeam(UUID id, String team) {
+        if (team == null) prevTeams.remove(id);
+        else prevTeams.put(id, team);
     }
 
     private Team markTeam() {
@@ -1120,6 +1132,7 @@ final class GoldGem implements Listener {
         for (Player o : Bukkit.getOnlinePlayers()) {
             online.add(o.getUniqueId());
             if (cfgB("snap.exclude-trusted", false) && plugin.listener() != null && plugin.listener().isTrusted(p, o)) excluded.add(o.getUniqueId());
+            if (plugin.apart(p, o)) excluded.add(o.getUniqueId()); // the Energy Games: Snap never reaches the other world
         }
         snapEffect(p, GoldMath.snapTargets(online, p.getUniqueId(), excluded, (int) cfgD("snap.targets", 3), rnd), false);
     }

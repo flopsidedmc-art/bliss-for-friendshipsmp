@@ -207,6 +207,7 @@ public class PrismaticEdge implements Listener {
             if (to.length() > reach) continue;
             double angle = dir.angle(to.normalize());
             if (angle > halfAngle) continue;
+            if (plugin.apart(player, ent)) continue; // the Energy Games: not across the two worlds
             target.damage(damage, player);
             if (cleave) {
                 target.setVelocity(dir.clone().setY(0.25).multiply(0.8));
@@ -265,6 +266,7 @@ public class PrismaticEdge implements Listener {
     @EventHandler
     public void onParry(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+        if (plugin.energyGames() != null && plugin.energyGames().blockedHit(event)) return; // a blow from the other world never lands
         Long windowEnd = parryUntil.get(player.getUniqueId());
         if (windowEnd == null || System.currentTimeMillis() > windowEnd) return;
         if (!isEdge(player.getInventory().getItemInMainHand())) return;

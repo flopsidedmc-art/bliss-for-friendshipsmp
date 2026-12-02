@@ -524,6 +524,7 @@ final class RelayRift implements Listener {
             UUID id = o.getUniqueId();
             if (id.equals(c.owner) || followers.containsKey(id) || casts.containsKey(id) || revenant(o)) continue; // the Revenant can't follow
             if (o.isDead() || o.getGameMode() == GameMode.SPECTATOR || o.isInsideVehicle() || relay.inDomain(id)) continue;
+            if (plugin.apart(Bukkit.getPlayer(c.owner), o)) continue; // the Energy Games: nobody follows across the two worlds
             Location l = o.getLocation();
             if (!inside(l.getX() - t.base.getX(), l.getY() - t.base.getY(), l.getZ() - t.base.getZ(),
                     t.forward.getX(), t.forward.getZ(), t.width * t.open, t.height * t.tall, 0.8)) continue;

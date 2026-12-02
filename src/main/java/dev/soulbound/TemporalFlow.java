@@ -95,7 +95,7 @@ final class TemporalFlow implements org.bukkit.event.Listener {
         if(owner==null)return false;
         if(f.owner.equals(owner))return true;
         Player a=Bukkit.getPlayer(f.owner), b=Bukkit.getPlayer(owner);
-        return a!=null && b!=null && plugin.listener().isTrusted(a,b);
+        return a!=null && b!=null && (plugin.listener().isTrusted(a,b) || plugin.apart(a,b)); // the Energy Games' other world isn't slowed either
     }
     double scaleAt(Location at, UUID owner) {
         if(owner!=null && forced.containsKey(owner)) return forced.get(owner); // domain has precedence

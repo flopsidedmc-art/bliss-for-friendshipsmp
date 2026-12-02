@@ -353,6 +353,7 @@ public final class MythicListener implements Listener {
         for (Entity target : loc.getWorld().getNearbyEntities(loc, radius, radius, radius)) {
             if (!(target instanceof LivingEntity le)) continue;
             if (le.getUniqueId().equals(s.owner)) continue;
+            if (plugin.apart(Bukkit.getPlayer(s.owner), le)) continue; // the Energy Games: not across the two worlds
             if (s.hitEntities.contains(le.getUniqueId())) continue;
             s.hitEntities.add(le.getUniqueId());
             s.lastHitAt = now();
@@ -408,7 +409,9 @@ public final class MythicListener implements Listener {
             if (!fountain) w.spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 12,
                     radius, 0.25, radius,
                     new Particle.DustOptions(Color.fromRGB(190, 0, 20), 1.1f));
+            Player by = Bukkit.getPlayer(owner);
             for (Player p : w.getPlayers()) {
+                if (plugin.apart(by, p)) continue; // the Energy Games: the spores never reach the other world
                 if (p.getLocation().distanceSquared(loc) <= radius * radius) applyBleed(p);
             }
         }, 1L, 4L);
@@ -485,6 +488,7 @@ public final class MythicListener implements Listener {
         for (Entity e : p.getWorld().getNearbyEntities(box.clone().expand(0.5))) {
             if (!(e instanceof LivingEntity le) || le.equals(p) || le instanceof ArmorStand || le.isDead() || !le.isValid()) continue;
             if (le instanceof Player o && o.getGameMode() == GameMode.SPECTATOR) continue;
+            if (plugin.apart(p, le)) continue; // the Energy Games: the other world can't be touched
             if (le.getBoundingBox().overlaps(box)) out.add(le);
         }
         return out;
@@ -538,6 +542,7 @@ public final class MythicListener implements Listener {
         int hits = 0;
         for (Entity e : at.getWorld().getNearbyEntities(at, radius, 3, radius)) {
             if (!(e instanceof LivingEntity le) || le.equals(p) || le instanceof ArmorStand || le.isDead() || !le.isValid()) continue;
+            if (plugin.apart(p, le)) continue; // the Energy Games: never linked across the two worlds
             if (le instanceof Player victim) {
                 if (victim.getGameMode() == GameMode.SPECTATOR) continue;
                 if (victims.size() < maxVictims || victims.contains(victim.getUniqueId())) {

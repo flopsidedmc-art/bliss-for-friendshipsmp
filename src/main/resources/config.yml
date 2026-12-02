@@ -202,6 +202,16 @@ sounds:
     swap: {event: ENTITY_SHULKER_TELEPORT, volume: 0.9, pitch: 0.8, enabled: true}  # the Swap curse moves you
     roulette: {event: BLOCK_NOTE_BLOCK_COW_BELL, volume: 0.9, pitch: 1.2, enabled: true}  # you only: Gem Roulette changes your gem
     duel: {event: BLOCK_SCULK_SHRIEKER_SHRIEK, volume: 0.8, pitch: 0.8, enabled: true}  # the Blood Duel's title
+  energy-games: # The Energy Games (events.energy-games): gold, chimes and a horn
+    start: {event: ITEM_GOAT_HORN_SOUND_0, volume: 0.9, pitch: 1.0, enabled: true}  # everyone: the games begin
+    eliminated: {event: ENTITY_SKELETON_HORSE_DEATH, volume: 0.8, pitch: 0.7, enabled: true}  # you only: you're out
+    win: {event: ENTITY_FIREWORK_ROCKET_TWINKLE, volume: 1.0, pitch: 1.0, enabled: true}  # everyone: the winner's title
+    merchant: {event: ENTITY_VILLAGER_CELEBRATE, volume: 0.8, pitch: 1.1, enabled: true}  # you only: the Energy Merchant appears
+    buy: {event: ENTITY_VILLAGER_YES, volume: 0.9, pitch: 1.0, enabled: true}  # you only: a trade
+    track: {event: ITEM_LODESTONE_COMPASS_LOCK, volume: 1.0, pitch: 1.0, enabled: true}  # you only: your tracker locks on
+    tracked: {event: BLOCK_NOTE_BLOCK_BASEDRUM, volume: 1.0, pitch: 0.6, enabled: true}  # the target only: you're being tracked
+    request: {event: UI_TOAST_IN, volume: 1.0, pitch: 1.0, enabled: true}  # admins: a rule request arrives
+    rule: {event: BLOCK_NOTE_BLOCK_IRON_XYLOPHONE, volume: 1.0, pitch: 0.8, enabled: true}  # everyone: a new rule
 
 mythics:
   # Auratus and Heretic can be dropped (Q) and handed to other players; they still drop on death. On the ground they
@@ -1163,3 +1173,96 @@ events:
       fists-only: {enabled: true, strength: 2}
       reverse-knockback: {enabled: true}
       one-shot: {enabled: true, arrows: 64} # one heart, a bow and arrows, whatever the kit
+  # The Energy Games (/eg, soulbound.eg.admin; the port of energy_games.sk): open-world PvP with one life, gem energy as
+  # the points. /eg start makes every online survival player a participant (light blue); anyone new who joins while it
+  # runs is one too (late-joiners). Any death of a participant (players, mobs, falling, lava, anything) eliminates
+  # them (red), and so does logging out while combat-tagged; out of combat they stay in. Participants and the
+  # eliminated live in separate worlds: no hit, projectile, ability, pet, potion or placed fire/lava of one side
+  # reaches the other. Eliminated players still fight each other. Energy works as normal (kill +1, death -1).
+  # Spend Energy Bottles (/bliss withdraw) at the Energy Merchant (/eg trade): Player Trackers and Rule Requests.
+  # The last participant standing wins the Prismatic Edge (+ Pantheon season points, track "energy-games"); /eg end
+  # crowns the participant with the most energy (ties: most kills, then a coin flip), /eg end none nobody.
+  # energy-games.yml keeps the game: a restart resumes it. Every rule request and decision goes to energy-games.log.
+  energy-games:
+    enabled: true
+    min-players: 2 # online in survival or adventure to start
+    late-joiners: true # someone new to this game joins while it runs: a participant (as in the skript). false: eliminated side
+    kill-points: true # Pantheon kill points as normal; false makes participants count as in a Soulbound event (no kill points)
+    hide-death-messages: true # a participant's death message would name them: hidden (the elimination broadcast is anonymous)
+    combat-log-seconds: 15 # a hit by another player tags you this long (as well as the combat rule's own tag)
+    trade-cooldown-seconds: 30
+    merchant-seconds: 60 # the Energy Merchant leaves when you close its menu, or after this long
+    tracker-minutes: 60 # a tracker points at its target this long (counted while both are online)
+    rule-request-seconds: 60 # time to type the rule after right-clicking the Rule Request
+    reveal-leader-minutes: 5 # reveal-leader: how often the leader's coordinates are broadcast
+    fire-memory-seconds: 300 # fire and lava a player in the game placed is remembered this long (to keep it off the other side)
+    costs: # in Energy Bottles
+      tracker: 3
+      rule-request: 2
+    points: # Pantheon season points (track energy-games)
+      win: 10
+      per-kill: 1 # every participant, for each participant they killed
+    presets: # the rules the plugin enforces (/eg rule add <preset> [minutes], or with an approval); default minutes
+      glowing: {minutes: 10} # every participant glows (a refreshed short glow: mythic and Gold Gem glow stay right)
+      double-energy: {minutes: 15} # participant kills give twice energy.kill-gain (at max, the extra becomes a bottle)
+      free-tracker: {minutes: 10} # trackers cost nothing at the merchant
+      reveal-leader: {minutes: 30} # the participant with the most energy has their coordinates broadcast
+      truce: {minutes: 5} # no participant-vs-participant damage
+      no-gems: {minutes: 5} # participants' standard gem powers are off (the gem disable; mythics are unaffected)
+      ban-gem: {minutes: 15} # /eg rule add ban-gem <gem> [minutes]: that standard gem's powers are off for participants
+      bloodthirst: {minutes: 15} # a participant's kill heals them to full
+    colours: {main: "#FFAA00", accent: "#55FFFF", bad: "#FF5555"}
+    items: # MiniMessage: the skript's names and colours
+      tracker-name: "<#E30000>ᴘʟᴀʏ<#6B0202>ᴇʀ ᴛʀᴀ<#360000>ᴄᴋᴇʀ"
+      rule-request-name: "<#FFE359>ʀᴜʟ<#E8C517>ᴇ ʀᴇǫᴜᴇꜱᴛ"
+      merchant-name: "<gold>ᴇɴᴇʀɢʏ ᴍᴇʀᴄʜᴀɴᴛ"
+    # Every message is written plainly and shown in small caps; {placeholders} are filled in as they are.
+    messages:
+      title: The Energy Games
+      subtitle: Kill for energy. Last one standing wins.
+      begins: The Energy Games begin ({count} participants)
+      joined: You are now a part of the Energy Games
+      eliminated: A player has been eliminated ({left} remain)
+      you-eliminated: You have been eliminated. You can still fight the other eliminated players
+      wins: wins the Energy Games
+      wins-sub: The Prismatic Edge is theirs
+      ended-none: The Energy Games have ended with no winner
+      tracked: You are being tracked
+      hunted: You are being tracked {time}
+      hunt: Tracking {player} {time}
+      new-rule: New rule
+      edge: You won the Prismatic Edge
+      revived: An admin brought you back into the Energy Games
+      leader: The energy leader is 
+      leader-at: "({energy} energy) at {x}, {y}, {z} in {world}"
+      pending: "{n} rule requests are waiting: /eg status"
+      bloodthirst: "Bloodthirst: you are healed"
+      items-gone: Items from an Energy Games that's over were taken away
+      tracker-out: Only participants can track
+      tracker-running: "Your tracker is pointing at its target ({time} left)"
+      tracker-busy: You are already tracking someone
+      tracker-nobody: There is nobody to track
+      tracker-menu: Select a target
+      tracker-head: Click to track this player
+      tracker-gone: That player can't be tracked any more
+      tracker-started: "Your tracker now points at {player} for {time}"
+      hunt-paused: "Tracking: target offline (paused) {time}"
+      tracker-expired: Your tracker has expired
+      tracker-target-out: Your target is out of the game; your tracker is used up
+      not-running: The Energy Games aren't running
+      trade-out: Only participants can trade
+      trade-open: Your Energy Merchant is already here
+      trade-cooldown: "The Energy Merchant comes back in {s} s"
+      free: Free
+      trade-poor: "You need {n} Energy Bottles (/bliss withdraw)"
+      bought: "Bought: {item}"
+      rule-waiting: Your last rule is still waiting for the admins
+      rule-type: Type your rule in chat (or cancel)
+      rule-cancelled: "Cancelled: you keep your Rule Request"
+      rule-empty: That rule was empty
+      rule-no-paper: You need a Rule Request
+      rule-sent: Sent to the admins
+      rule-admin: "Rule request #{id} from {player}: "
+      rule-denied: Your rule was denied; your Rule Request is back
+      no-rules: No rules have been added this game
+      rule-ended: "Rule over: {rule}"

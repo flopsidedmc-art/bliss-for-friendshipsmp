@@ -181,6 +181,7 @@ final class AstralSpectate implements Listener {
         int max = (int) cfgD("projection.max-tags", 3);
         if (done.contains(o.getUniqueId()) || done.size() >= max) return;
         if (plugin.listener() != null && plugin.listener().isTrusted(p, o)) return; // like Astral Void: never your own side
+        if (plugin.apart(p, o)) return; // nor the other Energy Games world
         done.add(o.getUniqueId());
         long lock = (long) (cfgD("projection.tag-lock-seconds", 6) * 1000);
         if (plugin.listener() != null && lock > 0) plugin.listener().applyGemDisable(o, lock, "something unseen"); // never who

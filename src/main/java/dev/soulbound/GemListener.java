@@ -493,6 +493,7 @@ public class GemListener implements Listener {
                 if (heldD != null && gems.getType(heldD) == type && !plugin.hudHeld(p)) {
                     Long until = gemDisabledUntil.get(p.getUniqueId());
                     long secs = (until == null) ? 0 : Math.max(0, (until - now) / 1000);
+                    if (plugin.energyGames() != null && plugin.energyGames().gemsOff(p)) secs = Math.max(secs, plugin.energyGames().gemsOffLeft(p) / 1000);
                     p.sendActionBar(Component.text(ChatColor.DARK_PURPLE + "✦ GEM DISABLED " + secs + "s"));
                 }
                 continue;
@@ -883,7 +884,7 @@ public class GemListener implements Listener {
         Player nearest = null;
         double best = 100 * 100;
         for (Entity e : p.getNearbyEntities(100, 60, 100)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId())) {
+            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !plugin.apart(p, o)) {
                 double d = p.getLocation().distanceSquared(o.getLocation());
                 if (d < best) {
                     best = d;
@@ -901,9 +902,13 @@ public class GemListener implements Listener {
 
     public boolean isTrusted(Player owner, Player other) {
         if (owner.getUniqueId().equals(other.getUniqueId())) return true;
+        if (plugin.apart(owner, other)) return false; // the Energy Games: the other world is never your side (no buffs cross)
         Set<UUID> s = trusted.get(owner.getUniqueId());
         return s != null && s.contains(other.getUniqueId());
     }
+
+    /** Hostile abilities skip this player: trusted, or in the other Energy Games world (nothing reaches across). */
+    private boolean spared(Player caster, Player o) { return isTrusted(caster, o) || plugin.apart(caster, o); }
 
     public boolean addTrust(Player owner, Player other) {
         boolean added = trusted.computeIfAbsent(owner.getUniqueId(), k -> new HashSet<>()).add(other.getUniqueId());
@@ -1306,7 +1311,7 @@ public class GemListener implements Listener {
         int cleared = 0;
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
             if (!(e instanceof Player o)) continue;
-            if (isTrusted(p, o)) continue;
+            if (spared(p, o)) continue;
             nullifyRing(o);
             boolean stripped = false;
             for (PotionEffect fx : new java.util.ArrayList<>(o.getActivePotionEffects())) {
@@ -1519,6 +1524,7 @@ public class GemListener implements Listener {
         for (Entity near : center.getWorld().getNearbyEntities(center, reach, reach, reach)) {
             if (!(near instanceof LivingEntity victim) || near instanceof org.bukkit.entity.ArmorStand || near.isDead()) continue;
             if (owner != null && owner.equals(near.getUniqueId())) continue;
+            if (caster != null && plugin.apart(caster, near)) continue; // the Energy Games: not across the two worlds
             double distance = victim.getLocation().add(0, victim.getHeight() / 2, 0).distance(center);
             if (distance >= reach) continue;
             double impact = (1.0 - distance / reach) * fireballExposure(center, victim);
@@ -1587,7 +1593,7 @@ public class GemListener implements Listener {
         if (plugin.crisp() != null) plugin.crisp().cast(p);
         // damage untrusted in area
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !isTrusted(p, o)) {
+            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !spared(p, o)) {
                 abilityDamage(o, 4.0, p);
                 o.setFireTicks(100);
             }
@@ -1997,7 +2003,7 @@ public class GemListener implements Listener {
         int locked = 0;
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
             if (!(e instanceof Player o)) continue;
-            if (isTrusted(p, o)) continue;
+            if (spared(p, o)) continue;
             ItemStack held = o.getInventory().getItemInMainHand();
             ItemStack off = o.getInventory().getItemInOffHand();
             if (isLockableConsumable(held) || isLockableConsumable(off)) {
@@ -2042,7 +2048,7 @@ public class GemListener implements Listener {
         Player best = null;
         double bestD = maxDist;
         for (Entity e : p.getNearbyEntities(maxDist, maxDist, maxDist)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId())) continue;
+            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || plugin.apart(p, o)) continue;
             Vector to = o.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
             double d = to.length();
             if (d > maxDist) continue;
@@ -2088,7 +2094,7 @@ public class GemListener implements Listener {
         Player best = null;
         double bestD = maxDist;
         for (Entity e : p.getNearbyEntities(maxDist, maxDist, maxDist)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId())) continue;
+            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || plugin.apart(p, o)) continue;
             Vector to = o.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
             double d = to.length();
             if (d > maxDist) continue;
@@ -2371,7 +2377,8 @@ public class GemListener implements Listener {
         Location at = p.getLocation();
         for (Entity e : p.getNearbyEntities(radius, 3, radius)) {
             if (!(e instanceof LivingEntity le) || e.equals(p) || e instanceof org.bukkit.entity.ArmorStand) continue;
-            if (e instanceof Player o && !trusted && isTrusted(p, o)) continue;
+            if (e instanceof Player o && (!trusted && isTrusted(p, o) || plugin.apart(p, o))) continue;
+            if (plugin.apart(p, e)) continue; // a pet of the other world
             double dx = le.getLocation().getX() - at.getX(), dz = le.getLocation().getZ() - at.getZ();
             double[] v = PuffMath.repel(dx, dz, radius, push, up);
             if (v[0] == 0 && v[1] == 0 && v[2] == 0) continue;
@@ -2464,6 +2471,7 @@ public class GemListener implements Listener {
         for (Entity e : p.getNearbyEntities(4, 4, 4)) {
             if (!(e instanceof LivingEntity le) || e.equals(p) || e instanceof org.bukkit.entity.ArmorStand) continue;
             if (e instanceof Player o && isTrusted(p, o)) continue;
+            if (plugin.apart(p, e)) continue; // the Energy Games: the other world (and its pets) is never touched
             if (!PuffMath.touching(me, box(le.getBoundingBox()))) continue;
             String k = p.getUniqueId() + ":" + le.getUniqueId();
             if (!PuffMath.contactReady(dashHits.get(k), tick, 10)) continue;
@@ -2480,6 +2488,7 @@ public class GemListener implements Listener {
     // ================= ASTRA (user kit, Drift offhand-only) =================
 
     public boolean isGemDisabled(Player p) {
+        if (plugin.energyGames() != null && plugin.energyGames().gemsOff(p)) return true; // no-gems / ban-gem (nothing stored)
         Long until = gemDisabledUntil.get(p.getUniqueId());
         return until != null && until > System.currentTimeMillis();
     }
@@ -2573,6 +2582,7 @@ public class GemListener implements Listener {
         if (last != null && now - last < 30_000) return;
         if (plugin.eventRefuses(p, "unbounded")) return;
         if (plugin.inPantheonEvent(host)) { if (plugin.eventBlock() != null) plugin.eventBlock().say(p); return; } // never into an event
+        if (plugin.apart(p, host)) return; // the Energy Games: never into the other world
         if (plugin.astral() == null || !plugin.astral().startUnbounded(p, host)) return;
         unboundedLast.put(p.getUniqueId(), now);
         usedOn(p, GemNames.tx("Unbounded"), host.getName());
@@ -2648,7 +2658,7 @@ public class GemListener implements Listener {
         int hit = 0;
         for (Entity e : around.getWorld().getNearbyEntities(around, radius, radius / 2, radius)) {
             if (!(e instanceof Player o)) continue;
-            if (o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
+            if (o.getUniqueId().equals(p.getUniqueId()) || spared(p, o)) continue;
             disableGem(o, 20_000L, GemNames.tx("Astral Void"));
             hit++;
         }
@@ -2718,7 +2728,7 @@ public class GemListener implements Listener {
         int radius = 10;
         int hit = 0;
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
+            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || spared(p, o)) continue;
             double base = heartOrig.getOrDefault(o.getUniqueId(), baseMaxHealth(o));
             lockHearts(o, Math.max(2.0, base - 8.0), 20_000L);
             o.sendMessage(ChatColor.RED + GemNames.tx("Heart Drainer: -4 hearts for 20s!"));
@@ -2740,7 +2750,7 @@ public class GemListener implements Listener {
         boolean steal = LifeMath.circle(inFront != null, inFront != null && isTrusted(p, inFront)) == LifeMath.Circle.STEAL;
         List<Player> targets = new ArrayList<>();
         if (steal) for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !isTrusted(p, o)) targets.add(o); // never your own side
+            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !plugin.apart(p, o) && !isTrusted(p, o)) targets.add(o); // never your own side
         }
 
         // Always mend own armor first
@@ -2809,7 +2819,8 @@ public class GemListener implements Listener {
         int radius = 6 + charge / 20;
         double dmg = 2.0 + charge / 12.0;
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && (o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o))) continue;
+            if (e instanceof Player o && (o.getUniqueId().equals(p.getUniqueId()) || spared(p, o))) continue;
+            if (plugin.apart(p, e)) continue; // a pet of the other world
             if (e instanceof LivingEntity le) {
                 abilityDamage(le, dmg, p);
                 Vector away = le.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
@@ -2861,7 +2872,7 @@ public class GemListener implements Listener {
                 double heal = Math.min(p.getMaxHealth() - p.getHealth(), 4.0);
                 p.setHealth(p.getHealth() + heal);
                 for (Entity en : p.getNearbyEntities(5, 5, 5)) {
-                    if (en instanceof LivingEntity le && !en.getUniqueId().equals(p.getUniqueId())) {
+                    if (en instanceof LivingEntity le && !en.getUniqueId().equals(p.getUniqueId()) && !plugin.apart(p, en)) {
                         asAbility(false, () -> le.damage(2.0, p)); // Siphon
                     }
                 }
@@ -2909,7 +2920,7 @@ public class GemListener implements Listener {
             case LIFE -> {
                 p.setHealth(Math.min(p.getMaxHealth(), p.getHealth() + 6.0));
                 for (Entity en : p.getNearbyEntities(8, 6, 8)) {
-                    if (en instanceof Player ally && !ally.getUniqueId().equals(p.getUniqueId())) {
+                    if (en instanceof Player ally && !ally.getUniqueId().equals(p.getUniqueId()) && !plugin.apart(p, ally)) {
                         ally.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 1));
                     }
                 }
@@ -2925,7 +2936,7 @@ public class GemListener implements Listener {
         Player best = null;
         double bd = radius * radius;
         for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId())) {
+            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !plugin.apart(p, o)) {
                 double d = p.getLocation().distanceSquared(o.getLocation());
                 if (d < bd) {
                     bd = d;
@@ -3091,6 +3102,8 @@ public class GemListener implements Listener {
 
     @EventHandler
     public void onHit(EntityDamageByEntityEvent e) {
+        // The Energy Games: a hit across the two worlds is cancelled (EnergyGames, LOWEST) and does nothing else either
+        if (plugin.energyGames() != null && plugin.energyGames().blockedHit(e)) return;
         // Fireball deals no damage to self (user kit)
         if (e.getEntity() instanceof Player selfVictim) {
             UUID owner = fireballOwner.get(e.getDamager().getUniqueId());
@@ -3594,13 +3607,23 @@ public class GemListener implements Listener {
             ItemStack kGem = findGem(killer);
             if (kGem != null && !gems.isMythic(kGem) && !gems.isGold(kGem) && !plugin.mythics().hasMythic(killer)) { // the Gold Gem: no energy gain
                 int en = gems.getEnergy(kGem);
-                if (en >= plugin.getConfig().getInt("energy.max", 10)
-                        && plugin.getConfig().getBoolean("energy.drop-bottle-at-max", true)) {
-                    e.getDrops().add(gems.createEnergyBottle());
-                    killer.sendMessage(ChatColor.YELLOW + "Max energy: your victim dropped an Energy Bottle.");
-                } else {
-                    gems.setEnergy(kGem, en + plugin.getConfig().getInt("energy.kill-gain", 1));
-                    killer.sendMessage(ChatColor.YELLOW + "+1 energy → " + gems.getEnergy(kGem) + "/10");
+                int max = plugin.getConfig().getInt("energy.max", 10), base = plugin.getConfig().getInt("energy.kill-gain", 1);
+                int gain = plugin.energyGames() != null ? plugin.energyGames().killGain(killer, base) : base; // double-energy
+                if (gain == base) { // as always
+                    if (en >= max && plugin.getConfig().getBoolean("energy.drop-bottle-at-max", true)) {
+                        e.getDrops().add(gems.createEnergyBottle());
+                        killer.sendMessage(ChatColor.YELLOW + "Max energy: your victim dropped an Energy Bottle.");
+                    } else {
+                        gems.setEnergy(kGem, en + base);
+                        killer.sendMessage(ChatColor.YELLOW + "+" + base + " energy → " + gems.getEnergy(kGem) + "/" + max);
+                    }
+                } else { // double-energy: each point that doesn't fit becomes a bottle
+                    int[] after = EnergyMath.addEnergy(en, max, gain);
+                    if (!plugin.getConfig().getBoolean("energy.drop-bottle-at-max", true)) after[1] = 0;
+                    gems.setEnergy(kGem, after[0]);
+                    for (int b = 0; b < after[1]; b++) e.getDrops().add(gems.createEnergyBottle());
+                    killer.sendMessage(ChatColor.YELLOW + "+" + gain + " energy (double energy) → " + gems.getEnergy(kGem) + "/" + max
+                            + (after[1] > 0 ? ", " + after[1] + " Energy Bottle" + (after[1] == 1 ? "" : "s") + " dropped" : ""));
                 }
                 // Soul Healing: Astra killers drink in a little life
                 if (gems.getType(kGem) == GemType.ASTRA && EnergyStage.allowsPassives(gems.getEnergy(kGem))) {
