@@ -1,6 +1,6 @@
 package dev.soulbound;
 
-/** Speed's Blur clones (BlurClones), the parts that need no server (BlurTest). */
+/** Speed's Blur (BlurClones), the parts that need no server (BlurTest): the trigger, where a clone stands, its facing. */
 final class BlurMath {
     private BlurMath() {}
 
@@ -10,8 +10,13 @@ final class BlurMath {
      */
     private static final double[] ANGLES = {90, -90, 180, 135, -135, 45, -45};
 
-    /** How many clones after this many hits in the run (one per hit, at most {@code max}). */
-    static int clones(int hits, int max) { return Math.max(0, Math.min(hits, Math.min(max, ANGLES.length))); }
+    /**
+     * Blur triggers on a melee hit (never a clone's own hit) while a Tier 2 Speed gem whose energy allows powers is in
+     * either hand; the per-hit cooldown and the clone limit are checked after.
+     */
+    static boolean triggers(boolean melee, boolean cloneHit, boolean tier2, boolean powers) {
+        return melee && !cloneHit && tier2 && powers;
+    }
 
     /**
      * Clone {@code i}'s spot, {@code dist} blocks from the target, given the target's front ({@code fx}, {@code fz},
@@ -23,17 +28,8 @@ final class BlurMath {
         return new double[] {x * dist, z * dist};
     }
 
-    /** Ticks after your hit that clone {@code i} swings: a little later for each one, so they go tk-tk-tk. */
-    static int swingDelay(int i, int base, int step) { return Math.max(0, base) + Math.max(0, i) * Math.max(0, step); }
-
-    /** Two hits within 10 ticks: the clones flicker. */
-    static boolean fast(long previousHitMs, long nowMs) { return previousHitMs > 0 && nowMs - previousHitMs < 500; }
-
     /** Yaw (Minecraft degrees) to look from (x1, z1) at (x2, z2). */
     static float yaw(double x1, double z1, double x2, double z2) {
         return (float) Math.toDegrees(Math.atan2(-(x2 - x1), z2 - z1));
     }
-
-    /** One step of smooth following: a third of the way there each tick, or straight there when it's far (a teleport). */
-    static double follow(double from, double to, boolean snap) { return snap ? to : from + (to - from) * 0.35; }
 }

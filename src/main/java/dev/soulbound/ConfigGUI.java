@@ -102,7 +102,7 @@ public class ConfigGUI implements Listener {
                     new StdSetting(c + "cozy", Material.CAMPFIRE, GemNames.tx("Cozy Campfire"), 5, 30, 0, 900),
                     new StdSetting(c + "crisp", Material.NETHERRACK, GemNames.tx("Crisp"), 5, 30, 0, 900));
             case SPEED -> List.of(
-                    new StdSetting(c + "blur", Material.VEX_SPAWN_EGG, GemNames.tx("Blur"), 5, 30, 0, 900),
+                    new StdSetting("abilities.blur.clone-cooldown-ticks", Material.VEX_SPAWN_EGG, GemNames.tx("Blur") + " (ticks between clones)", 1, 5, 0, 100),
                     new StdSetting(c + "storm", Material.LIGHTNING_ROD, GemNames.tx("Speedy Storm"), 5, 30, 0, 900),
                     new StdSetting(c + "thunderstep", Material.ENDER_PEARL, GemNames.tx("Thunderstep"), 5, 30, 0, 900),
                     new StdSetting("passives.speed-level", Material.FEATHER, "Speed Level", 1, 1, 0, 3));

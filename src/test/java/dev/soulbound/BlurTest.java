@@ -10,19 +10,44 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Speed's Blur clones: where they stand and how many, when each swings, and that every way a run ends removes them. */
+/** Speed's Blur: the trigger (either hand), one lightning clone per hit, where it stands, its hit and its short life. */
 class BlurTest {
     private static String read(String f) throws Exception { return Files.readString(Path.of("src/main/java/dev/soulbound/" + f)); }
 
-    // ------------------------------------------------------------------ placement and count
+    private static String section(String s, String from, String to) {
+        int a = s.indexOf(from);
+        assertTrue(a >= 0, from);
+        int b = s.indexOf(to, a + from.length());
+        return s.substring(a, b < 0 ? s.length() : b);
+    }
 
-    @Test void oneCloneAHitUpToTheMax() {
-        assertEquals(1, BlurMath.clones(1, 3), "the first hit brings the first");
-        assertEquals(2, BlurMath.clones(2, 3));
-        assertEquals(3, BlurMath.clones(3, 3));
-        assertEquals(3, BlurMath.clones(9, 3), "never more than blur.max-clones");
-        assertEquals(0, BlurMath.clones(0, 3));
-        assertEquals(1, BlurMath.clones(5, 1));
+    // ------------------------------------------------------------------ the trigger
+
+    @Test void triggersOnAMeleeHitWithTheGemInEitherHand() throws Exception {
+        assertTrue(BlurMath.triggers(true, false, true, true));
+        assertFalse(BlurMath.triggers(false, false, true, true), "not a projectile or ability hit");
+        assertFalse(BlurMath.triggers(true, true, true, true), "a clone's own hit never brings another clone");
+        assertFalse(BlurMath.triggers(true, false, false, true), "Tier 2 only");
+        assertFalse(BlurMath.triggers(true, false, true, false), "energy must allow powers");
+        String g = read("GemListener.java");
+        String trig = section(g, "// Blur T2: any melee hit while the Tier 2 Speed gem is in either hand", "return;");
+        assertTrue(trig.contains("BlurMath.triggers(melee, abilityHits > 0, gems.getTier(gem) >= 2"), "the gem found in either hand (heldGem)");
+        assertFalse(trig.contains("getItemInMainHand"), "no longer only the gem itself in the main hand (the old cause)");
+    }
+
+    @Test void onePerCooldownAndNeverMoreThanTheMax() throws Exception {
+        String b = section(read("GemListener.java"), "private void useBlur(Player p, LivingEntity victim) {", "/** Puff's hit combo");
+        assertTrue(b.contains("cdRemain(p, \"blur\") > 0 || blurClones().count(p.getUniqueId()) >= Math.max(1, c.getInt(\"abilities.blur.max-clones\", 3))"));
+        assertTrue(b.contains("cdStart(p, \"blur\", Math.max(0, c.getInt(\"abilities.blur.clone-cooldown-ticks\", 10)) * 50L);"));
+        assertFalse(read("GemListener.java").contains("blurRuns"), "the old following run is gone");
+    }
+
+    @Test void theClonesHitIsADiamondSwordWithArmourCounting() throws Exception {
+        String b = section(read("GemListener.java"), "private void useBlur(Player p, LivingEntity victim) {", "/** Puff's hit combo");
+        assertTrue(b.contains("c.getDouble(\"abilities.blur.clone-damage\", 7.0)"));
+        assertTrue(b.contains("abilityHits++;") && b.contains("gemAbilityHits++;"), "an ability hit: the cap and Broken apply");
+        assertTrue(b.contains("t.damage(dmg, owner);"), "credited to you, armour counting (not piercing), no crit");
+        assertFalse(b.contains("piercing("));
     }
 
     @Test void leftThenRightThenBehind() {
@@ -52,72 +77,42 @@ class BlurTest {
         assertEquals(90f, BlurMath.yaw(0, 0, -5, 0), 1e-4, "west");
     }
 
-    @Test void smoothFollowing() {
-        assertEquals(3.5, BlurMath.follow(0, 10, false), 1e-9, "a third of the way each tick, not a jump");
-        assertEquals(10, BlurMath.follow(0, 10, true), 1e-9, "far away: straight there");
-    }
+    // ------------------------------------------------------------------ the clone
 
-    // ------------------------------------------------------------------ the swing
-
-    @Test void eachCloneSwingsALittleLater() {
-        assertEquals(3, BlurMath.swingDelay(0, 3, 2));
-        assertEquals(5, BlurMath.swingDelay(1, 3, 2));
-        assertEquals(7, BlurMath.swingDelay(2, 3, 2), "tk-tk-tk");
-        assertEquals(0, BlurMath.swingDelay(0, -1, 2), "never before your hit");
-    }
-
-    @Test void fastHitsFlicker() {
-        assertTrue(BlurMath.fast(1_000, 1_400), "two hits within 10 ticks");
-        assertFalse(BlurMath.fast(1_000, 1_500));
-        assertFalse(BlurMath.fast(0, 1_000), "the first hit of a run");
-    }
-
-    @Test void theDamageStaysTheSame() throws Exception {
-        String g = read("GemListener.java");
-        int i = g.indexOf("private void cloneSwing(");
-        String body = g.substring(i, i + 800);
-        assertTrue(body.contains("abilities.blur.clone-damage\", 1.0"), "the existing clone damage");
-        assertTrue(body.contains("< 1000) return;"), "at most once a second per clone, as before");
-        assertTrue(g.contains("melee && abilityHits <= 0"), "a clone's own hit never counts as yours");
-        int c = g.indexOf("public void onBlurCombat(");
-        assertTrue(g.substring(c, c + 700).contains("struck.victim.equals(attacker.getUniqueId())"), "hit back: it ends, as before");
-    }
-
-    // ------------------------------------------------------------------ cleanup
-
-    @Test void everyEndRemovesTheClones() throws Exception {
-        String g = read("GemListener.java");
-        for (String s : List.of(
-                "if (shatter) blurClones().shatter(ownerId); else blurClones().remove(ownerId);", // every endBlur
-                "public void onBlurDeath(", "public void onBlurWorld(", "public void onBlurUnload(",
-                "endBlursOf(p.getUniqueId(), false); // no clones left behind", // logout
-                "if (blurClones != null) blurClones.removeAll();")) assertTrue(g.contains(s), s); // plugin disable
-        int t = g.indexOf("private void blurTick(long now) {");
-        String tick = g.substring(t, t + 900);
-        assertTrue(tick.contains("now - run.lastHit > window") && tick.contains("owner.isDead()") && tick.contains("getWorld().equals"),
-                "stopping hitting, death, another world");
+    @Test void lightningSwingVanish() throws Exception {
         String b = read("BlurClones.java");
-        assertTrue(b.contains("c.setPersistent(false)"), "never saved");
-        assertTrue(b.contains("t.removeEntry(c.getUniqueId().toString())"), "and out of the glow team");
+        String strike = section(b, "void strike(Player owner, LivingEntity target, int lifeTicks, int swingTicks, Runnable onSwing) {", "/** Gone with the bolt");
+        assertTrue(strike.contains("strikeLightningEffect(at)"), "a cosmetic bolt: no fire, no damage");
+        assertTrue(strike.contains("c.swingMainHand();\n            onSwing.run();"), "its hit lands with the swing");
+        assertTrue(strike.contains("runTaskLater(plugin, () -> vanish(id, c), Math.max(2, lifeTicks))"), "gone after clone-ticks");
+        assertTrue(section(b, "private void vanish(", "/** Every clone").contains("Particle.ELECTRIC_SPARK"), "yellow sparks");
+        String dress = section(b, "static void dress(LivingEntity c, Player p) {", "private static ItemStack copy(");
+        assertTrue(dress.contains("new ItemStack(Material.DIAMOND_SWORD)"), "an unenchanted diamond sword, whatever you hit with");
+        assertTrue(dress.contains("eq.setDropChance(s, 0f)"), "never dropped");
     }
 
-    @Test void theClonesAreOnlyAnEffect() throws Exception {
+    @Test void theClonesAreOnlyAnEffectAndNeverLinger() throws Exception {
         String b = read("BlurClones.java");
         for (String s : List.of("setInvulnerable(true)", "setSilent(true)", "setCollidable(false)", "Team.OptionStatus.NEVER",
-                "t.color(NamedTextColor.YELLOW)", "swingMainHand()", "Particle.ELECTRIC_SPARK", "\"speed.blur-shatter\"",
-                "MannequinBody.available()", "Vex.class")) assertTrue(b.contains(s), s);
+                "t.color(NamedTextColor.YELLOW)", "c.setPersistent(false)", "MannequinBody.available()", "Vex.class")) assertTrue(b.contains(s), s);
         String g = read("GemListener.java");
-        for (String s : List.of("onBlurCloneHurt(", "onBlurCloneShot(", "onBlurCloneTarget(", "e.getDrops().clear()")) assertTrue(g.contains(s), s);
-        assertFalse(g.contains("vex.setTarget(victim)"), "the clones don't fight on their own any more");
+        for (String s : List.of("onBlurCloneHurt(", "onBlurCloneShot(", "onBlurCloneTarget(", "e.getDrops().clear()",
+                "if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind", // logout
+                "blurClones.removeOwner(e.getEntity().getUniqueId())", // death
+                "blurClones.removeOwner(e.getPlayer().getUniqueId())", // world change
+                "if (blurClones != null) blurClones.removeAll();")) assertTrue(g.contains(s), s); // plugin disable
     }
 
-    @Test void theConfig() {
+    @Test void theConfigAndLore() throws Exception {
         YamlConfiguration c = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
+        assertEquals(7.0, c.getDouble("abilities.blur.clone-damage"), 1e-9);
+        assertEquals(10, c.getInt("abilities.blur.clone-cooldown-ticks"));
+        assertEquals(8, c.getInt("abilities.blur.clone-ticks"));
         assertEquals(3, c.getInt("abilities.blur.max-clones"));
-        assertEquals(3, c.getInt("abilities.blur.clone-delay-ticks"));
-        assertEquals(1.2, c.getDouble("abilities.blur.clone-distance"), 1e-9);
-        assertEquals(3.0, c.getDouble("abilities.blur.combo-window-seconds"), 1e-9, "unchanged");
-        assertEquals(1.0, c.getDouble("abilities.blur.clone-damage"), 1e-9, "unchanged");
-        assertEquals("ENTITY_LIGHTNING_BOLT_IMPACT", c.getString("sounds.speed.blur-shatter.event"));
+        assertFalse(c.contains("abilities.blur.combo-window-seconds"), "no run any more");
+        assertFalse(c.contains("cooldowns.blur"), "the 15 s cooldown is gone");
+        assertTrue(read("GemType.java").contains("Blur [Hit]: each hit summons a lightning clone that strikes with your weapon"));
+        String m = read("SoulboundGemsPlugin.java");
+        assertTrue(m.contains("c.set(\"abilities.blur.clone-damage\", 7.0)") && m.contains("\"cooldowns.blur\""), "old configs move once");
     }
 }

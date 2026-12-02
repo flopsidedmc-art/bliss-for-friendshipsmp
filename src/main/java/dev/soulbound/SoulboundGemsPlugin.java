@@ -354,7 +354,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 11) return;
+        if (version >= 12) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -410,7 +410,14 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         }
         // 11: copper is cheap, so it feeds Flux 3 W an ingot (was 12): a full beam took only 9 ingots.
         if (version < 11 && c.getInt("flux.watts.per-ingot.copper", 12) == 12) { c.set("flux.watts.per-ingot.copper", 3); changed.add("Flux copper 12 -> 3 W"); }
-        c.set("balance-version", 11);
+        // 12: Dimensional Drift cools down 45 s (was a fixed 15); Blur is one lightning clone per hit (7 HP, armour counting).
+        if (version < 12) {
+            if (c.getInt("cooldowns.drift", 45) == 15) { c.set("cooldowns.drift", 45); changed.add("Drift cooldown 15 -> 45 s"); }
+            if (c.getDouble("abilities.blur.clone-damage", 7.0) == 1.0) { c.set("abilities.blur.clone-damage", 7.0); changed.add("Blur clone damage 1 -> 7 HP (armour counts now)"); }
+            for (String k : new String[] {"abilities.blur.combo-window-seconds", "abilities.blur.clone-delay-step-ticks", "cooldowns.blur"})
+                if (c.contains(k, true)) { c.set(k, null); changed.add("removed " + k); }
+        }
+        c.set("balance-version", 12);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

@@ -18,7 +18,7 @@ class BalanceConfigTest {
         assertEquals(7.0, CFG.getDouble("mythics.heretic.bloodsaws.damage"));
         assertEquals(11.0, CFG.getDouble("mythics.heretic.bloodlinking.damage"));
         assertEquals(2.5, CFG.getDouble("astra.dagger-hit-damage"));
-        assertEquals(1.0, CFG.getDouble("abilities.blur.clone-damage"));
+        assertEquals(7.0, CFG.getDouble("abilities.blur.clone-damage")); // a diamond sword hit, armour counting (round 2)
         assertFalse(CFG.contains("balance-version"), "the migration writes this; shipping it would skip the migration");
     }
 

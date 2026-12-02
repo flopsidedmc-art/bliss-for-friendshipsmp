@@ -54,4 +54,44 @@ final class LifeMath {
         /** The extra max health they have now: 8 (4 hearts) or none, never more. */
         double bonus(UUID id) { return has(id) ? 8.0 : 0.0; }
     }
+
+    // ------------------------------------------------------------------ the passive's Regeneration and Absorption
+
+    /** How often vanilla Regeneration heals: every 50 ticks at level I, 25 at II, and so on (50 >> amplifier). */
+    static int healInterval(int amplifier) { return Math.max(1, 50 >> Math.max(0, amplifier)); }
+
+    /**
+     * Life's Regeneration I is added again only when there is none, or the passive's own level I is about to run out
+     * ({@code remaining} ticks). Re-adding it every passive tick reset its countdown, so it never reached a heal tick.
+     * A stronger Regeneration from something else (a Cozy Campfire, a potion) is left alone.
+     */
+    static boolean regenDue(boolean has, int amplifier, int remaining) {
+        return !has || amplifier <= 0 && remaining >= 0 && remaining <= 5;
+    }
+
+    /**
+     * Life's Absorption II comes back only once every yellow heart is gone and the player hasn't been hurt for
+     * {@code refillMs}: never during a fight.
+     */
+    static boolean absorptionDue(double absorption, long sinceHurtMs, long refillMs) {
+        return absorption <= 0 && sinceHurtMs >= refillMs;
+    }
+
+    /**
+     * Heals a Regeneration effect gives over {@code ticks} when it's re-added with {@code duration} every
+     * {@code every} ticks (always, or with {@code onlyWhenDue} only when regenDue says so), as vanilla counts them: a
+     * heal on each tick whose remaining duration is a multiple of the interval; a re-add only lengthens it.
+     */
+    static int heals(int duration, int every, int amplifier, int ticks, boolean onlyWhenDue) {
+        int left = 0, n = 0, interval = healInterval(amplifier);
+        for (int t = 0; t < ticks; t++) {
+            boolean add = t % Math.max(1, every) == 0 && (!onlyWhenDue || regenDue(left > 0, amplifier, left));
+            if (add && duration > left) left = duration;
+            if (left > 0) {
+                if (left % interval == 0) n++;
+                left--;
+            }
+        }
+        return n;
+    }
 }

@@ -18,7 +18,7 @@ energy:
 cooldowns-seconds:
   # Fallbacks only — real values are per-ability in GemListener#cooldownMs.
   # Abilities: crisp 15, pockets 10, thunderstep 15, doublejump 5, vortex 60,
-  #   burst 10, drift 15 (flat), bounty 35.
+  #   burst 10, drift 45 (flat), bounty 35.
   # Powers: cozy 180, chad 120, nullify 120, fireball 120, itemlock 120,
   #   richrush 300, amp 240, storm 120, dash 40, bash 60, daggers 90,
   #   projection 60, heartdrainer 120, circle 120, beam 8, void 120. (Kinetic Overdrive has a meter, not a cooldown: flux.overdrive.)
@@ -514,6 +514,8 @@ mythics:
 
 # Life (Tier 2 Circle of Life and the Vitality Vortex ability).
 life:
+  absorption: # the passive's Absorption II (4 yellow hearts)
+    refill-after-seconds: 15 # it comes back only once every yellow heart is gone and you haven't been hurt this long
   circle-of-life:
     # Right-click with an untrusted player in front of you: steal 5 hearts (from every untrusted player within 12
     # blocks), as before. Anything else (the air, a block, nobody, a friend): the blessing. One cooldown for both.
@@ -587,6 +589,12 @@ ability-damage:
 
 # Fire gem Fireball (T2 power): left-click to start charging, left-click again to launch.
 fire:
+  # Autosmelt (both tiers, the Fire gem in either hand): what a broken block drops comes out smelted. Fortune still
+  # counts (3 raw iron -> 3 ingots); Silk Touch drops the ore block itself, left as it is. Add more as drop: result
+  # (e.g. oak_log: charcoal); logs aren't in by default so Fire holders can still collect wood.
+  autosmelt:
+    enabled: true
+    items: {raw_iron: iron_ingot, raw_gold: gold_ingot, raw_copper: copper_ingot, ancient_debris: netherite_scrap, sand: glass, red_sand: glass, cobblestone: stone, cobbled_deepslate: deepslate}
   fireball:
     charge-bossbar: true # show the charge as a bossbar while charging
     charge-seconds: 20 # a full charge, normally (the charge sets the explosion power and the model size)
@@ -634,17 +642,16 @@ abilities:
     damage: 2.0 # before ability-damage.multiplier
     hit-cooldown-seconds: 8 # the [hit] version (launch and slam) at most this often
     affect-trusted: false # true: your trusted players are pushed and hurt too
-  blur: # Speed gem, Blur
-    clone-damage: 1.0 # each clone's hit, x ability-damage.multiplier, pierces armour; at most one hit a second per clone
-    # Blur stays active for as long as you keep hitting the same target with the gem in your main hand.
-    # It ends if you go this long without hitting them, or as soon as they hit you back.
-    combo-window-seconds: 3.0
-    # The clones: copies of you (your skin, armour and held item) with a yellow outline, only part of the effect (they
-    # can't be hit, pushed or targeted). One more with each hit you land: left of the target, right, then behind.
-    max-clones: 3
+  blur: # Speed gem, Blur [Hit]: Tier 2 Speed gem in either hand (so you can hit with a sword)
+    # Each melee hit summons one lightning clone beside or behind the target (left, right, then behind): your skin, a
+    # copy of your armour, an unenchanted diamond sword. A cosmetic bolt strikes it, it swings, its hit lands, and it
+    # vanishes in yellow sparks. Clones can't be hit, pushed, targeted or collided with, and drop nothing.
+    clone-damage: 7.0 # HP, an unenchanted diamond sword: armour counts, no crit, an ability hit (the cap and Broken x2 apply)
+    clone-cooldown-ticks: 10 # at most one clone this often
+    clone-ticks: 8 # how long a clone stays (about the bolt's flash)
+    clone-delay-ticks: 3 # it swings (and its hit lands) this long after it appears
+    max-clones: 3 # at most this many at once
     clone-distance: 1.2 # blocks from the target
-    clone-delay-ticks: 3 # each clone swings this long after your hit (that's when its clone-damage lands) ...
-    clone-delay-step-ticks: 2 # ... and each extra clone this much later, so they go tk-tk-tk
 
 # Astra Daggers (T2): 5 hover round you; each left-click fires one (the pack's dagger model, flying tip first).
 # The cooldown (cooldowns.daggers, 90 s) starts after the fifth; then all 5 come back.
@@ -710,7 +717,6 @@ lore:
 cooldowns:
   crisp: 15
   thunderstep: 15
-  blur: 15
   pockets: 10
   burst: 10
   doublejump: 5
@@ -732,6 +738,7 @@ cooldowns:
   amp: 240
   richrush: 300
   bounty: 35
+  drift: 45 # Astra's Dimensional Drift (flat: Cracked/Scratched don't lengthen it)
 
 # The Signal / Relay finale — adjustable defaults.
 turmoil:

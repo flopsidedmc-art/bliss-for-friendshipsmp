@@ -64,9 +64,9 @@ class AuditFixesTest {
 
     @Test void thunderstepNeverEndsInAWall() throws Exception {
         String g = read("GemListener.java");
-        assertTrue(g.contains("Location target = thunderstepTarget(p.getLocation(), 3.0);"));
+        assertTrue(g.contains("p.teleport(thunderstepTarget(p.getLocation(), 3.0));"));
         String t = section(g, "static Location thunderstepTarget(", "private Player aimPlayerWithin(");
-        assertTrue(t.contains("if (!feet.isPassable() || !head.isPassable()) break;"), "stops before anything solid, so never through a wall");
+        assertTrue(t.contains("ThunderstepMath.reach("), "stops before anything solid, so never through a wall (ThunderstepTest)");
     }
 
     @Test void pocketsAreSaved() throws Exception {

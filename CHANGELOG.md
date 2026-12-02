@@ -1,3 +1,112 @@
+# Fixes from the practice server, round 2
+
+## 1. Life: infinite absorption
+- **Cause:** the passive runs every 2 ticks, not every 2 seconds (`passives.tick-seconds` is capped by `actionbar.update-ticks: 2`). It re-added Absorption II every time, and re-adding Absorption refills the yellow hearts, so they came back every 2 ticks. My last fix ("only when the effect has run out") made that about every 15 s, which is still too often in a fight.
+- **Fix:**
+  - Absorption II now comes back only when you have no yellow hearts left and haven't taken damage for `life.absorption.refill-after-seconds` (15). It never refills during a fight.
+  - The golden apple bonus is unchanged: one level higher, once per apple.
+- **Regeneration had the same cause the other way round:** re-adding Regeneration I (4 s) every 2 ticks restarted its countdown each time. Minecraft only heals when that countdown reaches its next heal mark (every 50 ticks for level I), so the passive regen never healed at all. It's now re-added only as it runs out, and heals at the normal rate (1 HP every 2.5 s). A stronger Regeneration from something else (Cozy Campfire, a potion) is left alone.
+
+## 2. Fire: autosmelt didn't work
+- **Cause:** there was no autosmelt on block breaking at all. The only smelting was Crisp turning items lying on the ground into their smelted form. The lore's "Autosmelt" was never implemented.
+- **Fix:** a block-drop handler. While you hold the Fire gem in either hand (either tier, not when disabled or Broken), what a block drops comes out smelted. These are exactly the blocks:
+  - **Iron, gold and copper ores**, deepslate ones too (they drop raw iron, gold and copper): you get ingots.
+  - **Ancient debris:** netherite scrap.
+  - **Sand and red sand:** glass.
+  - **Cobblestone:** stone. Cobbled deepslate: deepslate.
+- **Fortune still counts:** the drops are counted before smelting, so 3 raw iron become 3 ingots.
+- **Silk Touch** drops the ore block itself, which is left as it is.
+- **Not smelted:**
+  - Nether gold ore (nuggets) is left as it is.
+  - Logs are left out on purpose, so Fire holders can still collect wood. Add `oak_log: charcoal` (and so on) to `fire.autosmelt.items` if you want them.
+- The table is in config: `fire.autosmelt.items`, plus `fire.autosmelt.enabled`.
+
+## 3. Fire: Cozy Campfire regen stopped after a few seconds
+- **Cause:**
+  - Placing the campfire gave the owner Regeneration II for 10 s.
+  - The campfire then re-added a 3 s Regeneration every 2 ticks, which kept restarting its countdown, so it never reached a heal (the same cause as Life's regen).
+  - So the heals stopped about 7 s in, once the first effect ran down.
+  - Trusted players got Regeneration I the same way and never healed.
+- **Fix:**
+  - While the campfire burns (60 s), the owner and their trusted players inside it get Regeneration II for 2 s, refreshed once a second. That heals about 1 HP a second the whole time and ends within 2 s of stepping out or the fire going out.
+  - The one-off effect at placement is gone.
+  - Enemies inside keep burning as before.
+
+## 4. Speed: Blur
+- **Cause:** Blur only triggered when the hit was made with the Speed gem itself in your main hand. A sword hit with the gem in the offhand never counted.
+- **The new Blur** (the old run of up to 3 following clones is removed):
+  - **Trigger:** any melee hit on a living thing while the Tier 2 Speed gem is in your main hand or off hand and its energy allows powers. At most one clone per `abilities.blur.clone-cooldown-ticks` (10).
+  - **The clone:** one Mannequin appears beside or behind the target (left, right, then behind), facing them. It has your skin, a copy of your armour, and an unenchanted diamond sword in its hand, whatever you hit with; nothing it wears can drop. A cosmetic lightning bolt (no fire, no damage) strikes it, with the Blur sound.
+  - **Its hit:** it swings 3 ticks later (`clone-delay-ticks`), and that's when its hit lands: `clone-damage` 7 HP, like an unenchanted diamond sword.
+    - Armour counts as normal; it isn't armour-piercing any more.
+    - No crit, and it's credited to you.
+    - It's marked as an ability hit, so the ability-damage cap and Broken's ×2 apply.
+  - **Its life:** it vanishes in yellow sparks after `clone-ticks` (8). At most `max-clones` (3) exist at once.
+  - **It's only an effect:** clones can't be hit, pushed, targeted or collided with, make no sounds, drop nothing and are never saved. They're removed on logout, death, world change, chunk unload and plugin disable.
+- **The 15 s Blur cooldown is gone.** Nothing else used it. Its config menu entry now sets the ticks between clones.
+- **Lore:** "Blur [Hit]: each hit summons a lightning clone that strikes with your weapon".
+- **Existing servers** get a one-time config update (balance-version 12):
+  - clone damage 1 → 7;
+  - `combo-window-seconds`, `clone-delay-step-ticks` and `cooldowns.blur` are removed.
+- **Heads-up:** a vanilla lightning bolt, even a cosmetic one, makes every client nearby play loud thunder that can't be turned down. That's why Speedy Storm draws its bolts in particles. If the thunder on every Blur hit is too much, I can switch the clone's bolt to particles too.
+
+## 5. Speed: Thunderstep
+- **Cause:**
+  - The audit's wall check followed your full look direction, pitch included. Players almost always look slightly down, so the first step was already in the ground and the "stop before anything solid" check stopped it where you stood.
+  - Standing on a slab or path block was also treated as a wall.
+  - The code never had the swap or Speed IV the lore describes; it was only a 3-block hop.
+- **Fix:**
+  - **Swap:** with a player you aim at within 10 blocks, you swap places; you each keep looking where you were looking. Someone in a Pantheon event or the Heretic's Games is never swapped.
+  - **Dash:** otherwise you dash up to 3 blocks the level way you face, whatever your pitch, and get Speed IV for 5 s.
+  - **What stops the dash:** only real solid blocks in your body's path stop it, at feet or head height. It passes grass, flowers and snow layers, and the block you stand on or in never counts.
+
+## 6. Astra: Dimensional Drift cooldown 15 → 45 s
+- **Cause of the old number:** it was hard-coded at 15 s. The config menu had a Drift setting, but it did nothing.
+- **Fix:** it now reads `cooldowns.drift`, which ships at 45. It's flat, as before (Cracked or Scratched gems don't lengthen it). An existing config that holds 15 moves to 45 once (balance-version 12). The lore shows no number.
+
+## Files
+- **New:**
+  - `ThunderstepMath.java` (the dash's path), `SmeltMath.java` (the autosmelt table);
+  - `FixesRoundTwoTest.java` (10 tests).
+- **Rewritten:**
+  - `BlurClones.java` (one lightning clone per hit);
+  - `BlurMath.java` (the trigger; the following/flicker/swing-order helpers are gone);
+  - `BlurTest.java` (9 tests).
+- **Changed:**
+  - `GemListener.java`: the Life passive, the last-hurt timer, autosmelt, the campfire, Thunderstep, Drift and the Blur trigger. The old Blur run code is gone; the Puff combo reset was kept.
+  - `LifeMath.java`: the regen and absorption rules, plus a vanilla regen-tick simulation for the tests.
+  - `GemType.java` (Blur lore).
+  - `ConfigGUI.java` (the Blur entry).
+  - `SoulboundGemsPlugin.java` (the balance-version 12 update).
+  - `config.yml`: `life.absorption`, `fire.autosmelt`, `abilities.blur`, `cooldowns.drift`; `cooldowns.blur` removed.
+  - Tests `LifeTest`, `AuditFixesTest` and `BalanceConfigTest`: their checks of the old code updated.
+
+## Tested
+- Compiles against paper-api 1.21.11; **all 356 tests pass**.
+- **Covered:**
+  - the absorption refill rule;
+  - a tick-by-tick simulation of how vanilla Regeneration heals. It shows the old Life and campfire refreshes never healed, and the new ones heal at the normal rate (Life) or about once a second (campfire);
+  - the autosmelt table, and that the config matches it;
+  - the Thunderstep path: open ground, a slab underfoot, a wall, a head-height block, no flat direction;
+  - Thunderstep's swap and dash code;
+  - the Blur trigger (either hand, Tier 2, energy, never a clone's own hit), the clone's placement and facing, and its damage, life and cleanup;
+  - Drift's 45 s, and the old-config updates.
+
+## Not tested
+- Nothing in game. In particular:
+  - the clone's look (Mannequin, sword, swing timing);
+  - how loud the cosmetic lightning is;
+  - the autosmelt drops with real Fortune;
+  - the swap's feel.
+
+## In-game test plan
+1. **Life:** take damage until the yellow hearts are gone. They don't come back until you've gone 15 s without taking damage. Passive regen visibly heals.
+2. **Fire autosmelt:** mine iron, gold and copper ore (and the deepslate ones) with a Fortune pickaxe: ingots drop, more than one with Fortune. Sand gives glass, cobblestone gives stone.
+3. **Cozy Campfire:** place it and stand in it for 30 s. You regenerate the whole time, and a trusted friend does too.
+4. **Blur:** hit someone with a sword, Speed gem in your off hand. A clone holding a diamond sword appears beside them with a lightning strike, swings, they take a hit, and it vanishes.
+5. **Thunderstep:** try it in an open field, through tall grass, at a wall (you stop in front of it), and aimed at a player (you swap).
+6. **Astra:** Drift's cooldown shows 45 s.
+
 # Flux copper nerf, Life absorption bonus
 
 - **Copper feeds Flux 3 W an ingot** (was 12), so a full 100 W takes 34 ingots instead of 9. Netherite 10, gold 8 and iron 5 are unchanged, and copper is now the cheapest per ingot.

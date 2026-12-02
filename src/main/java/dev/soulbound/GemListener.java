@@ -109,15 +109,8 @@ public class GemListener implements Listener {
     private final Map<UUID, Long> richRushUntil = new HashMap<>();
     private final Map<UUID, Integer> oreCount = new HashMap<>();
     // Speed systems (user-supplied kit). Thunderstep is offhand-right-click only.
-    /** One running Blur: who it is on and when its caster last hit them. Its clones are BlurClones'. */
-    private static final class BlurRun {
-        UUID victim;
-        long lastHit;
-        int energy;
-    }
-    private final Map<UUID, BlurRun> blurRuns = new HashMap<>();
     private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
-    private final Map<UUID, Long> cloneLastHit = new HashMap<>(); // Blur clone -> its last hit (ms)
+    private final Map<UUID, Long> lastHurt = new HashMap<>(); // player -> when they last took damage (Life's absorption refill)
     private BlurClones blurClones;
 
     BlurClones blurClones() {
@@ -163,6 +156,7 @@ public class GemListener implements Listener {
         Location loc;
         long until;
         int radius;
+        long lastPulse; // the last second its regeneration went out
         FireCamp(Location loc, long until, int radius) { this.loc = loc; this.until = until; this.radius = radius; }
     }
 
@@ -232,7 +226,7 @@ public class GemListener implements Listener {
     /** Per-ability base cooldowns (seconds), x1.5 while Cracked/Scratched. */
     private long cooldownMs(String which, int energy) {
         int base = switch (which) {
-            case "crisp", "thunderstep", "blur" -> 15;
+            case "crisp", "thunderstep" -> 15;
             case "pockets", "burst" -> 10;
             case "doublejump" -> 5;
             case "vortex", "bash" -> 60;
@@ -458,7 +452,6 @@ public class GemListener implements Listener {
         long now = System.currentTimeMillis();
         fireTick(now);
         stormTick(now);
-        blurTick(now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             drawChadDots(p, now);
             ItemStack gem = findGem(p);
@@ -640,11 +633,18 @@ public class GemListener implements Listener {
                 // User kit: dodge handled on hit (Phasing). No aura potion.
                 break;
             case LIFE:
-                // User kit: regen, Absorption 2, bonus saturation, wither scrubbed. Absorption is given only when it has
-                // run out: re-adding it every tick refilled the yellow hearts every 2 s (endless absorption).
-                p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 80, 0, true, false, false));
-                if (!p.hasPotionEffect(PotionEffectType.ABSORPTION))
+                // User kit: regen, Absorption 2, bonus saturation, wither scrubbed. This runs every 2 ticks, so nothing is
+                // simply re-added: Regeneration only as it runs out (re-adding reset its countdown, so it never healed), and
+                // Absorption only once every yellow heart is gone and you haven't been hurt for a while (re-adding it
+                // refilled the hearts every 2 ticks: endless absorption).
+                PotionEffect regen = p.getPotionEffect(PotionEffectType.REGENERATION);
+                if (LifeMath.regenDue(regen != null, regen == null ? 0 : regen.getAmplifier(), regen == null ? 0 : regen.getDuration()))
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0, true, false, false));
+                long refillMs = (long) (Math.max(0, plugin.getConfig().getDouble("life.absorption.refill-after-seconds", 15)) * 1000);
+                if (LifeMath.absorptionDue(p.getAbsorptionAmount(), System.currentTimeMillis() - lastHurt.getOrDefault(p.getUniqueId(), 0L), refillMs)) {
+                    p.removePotionEffect(PotionEffectType.ABSORPTION); // a spent effect would block the refill
                     p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));
+                }
                 p.addPotionEffect(new PotionEffect(PotionEffectType.SATURATION, 80, 0, true, false, false));
                 p.removePotionEffect(PotionEffectType.WITHER);
                 break;
@@ -698,7 +698,7 @@ public class GemListener implements Listener {
                     hudEntry(ability, cdRemain(p, "crisp"), false),
                     hudEntry(icon(type, "right"), remain(cozyCooldown, id), isLiveCampfire(id, now))));
             case SPEED -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "blur"), blurRuns.containsKey(id)),
+                    hudEntry(icon(type, "left"), cdRemain(p, "blur"), blurClones != null && blurClones.count(id) > 0),
                     hudEntry(ability, cdRemain(p, "thunderstep"), false),
                     ChargePools.hud(plugin, p, "storm", icon(type, "right"))));
             case WEALTH -> bar.addAll(HudStatus.gemBar(t2,
@@ -944,7 +944,8 @@ public class GemListener implements Listener {
         Player p = e.getPlayer();
         restoreHearts(p); // a heart lock running out while they're away would never put them back
         puffCombos.remove(p.getUniqueId());
-        if (!blurRuns.isEmpty()) endBlursOf(p.getUniqueId(), false); // no clones left behind
+        if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
+        lastHurt.remove(p.getUniqueId());
         trackAlertUntil.remove(p.getUniqueId());
         clearAstraDaggers(p.getUniqueId());
         plugin.forgetHold(p.getUniqueId());
@@ -1279,7 +1280,7 @@ public class GemListener implements Listener {
             long rem = cdRemain(p, "drift");
             if (rem > 0) { /* Silenced */ return; }
             if (plugin.eventRefuses(p, "drift")) return;
-            cdStart(p, "drift", 15_000L);
+            cdStart(p, "drift", Math.max(0, plugin.getConfig().getInt("cooldowns.drift", 45)) * 1000L); // flat: no energy multiplier
             useDimensionalDrift(p, tier, energy);
             return;
         }
@@ -1651,11 +1652,13 @@ public class GemListener implements Listener {
             place.setBlockData(camp, false);
         }
         int radius = 6;
-        campfires.put(p.getUniqueId(), new FireCamp(place.getLocation(), System.currentTimeMillis() + 60_000L, radius));
-        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 200, 1));
+        campfires.put(p.getUniqueId(), new FireCamp(place.getLocation(), System.currentTimeMillis() + 60_000L, radius)); // fireTick heals while it burns
         GemSounds.play(plugin, "fire.cozy-campfire", p.getLocation());
         used(p, GemNames.tx("Cozy Campfire"));
     }
+
+    /** Cozy Campfire's Regeneration II: added every second for this long, so it heals about once a second (CampfireRegenTest). */
+    static final int CAMPFIRE_REGEN_TICKS = 40;
 
     /** Per-tick fire visuals: meteors, campfires, (chad dots + tracking line handled in tick). */
     private void fireTick(long now) {
@@ -1694,18 +1697,18 @@ public class GemListener implements Listener {
                 Location ring = camp.loc.clone().add(Math.cos(ang) * camp.radius, 0.5, Math.sin(ang) * camp.radius);
                 w.spawnParticle(Particle.FLAME, ring, 1, 0, 0, 0, 0);
             }
+            // Regeneration II for the owner and their trusted players, once a second and only 2 s long: it heals on its
+            // own rhythm (re-adding it every tick reset its countdown, so it never healed) and ends soon after they leave.
+            boolean pulse = now - camp.lastPulse >= 1000;
+            if (pulse) camp.lastPulse = now;
             for (Entity e : w.getNearbyEntities(camp.loc, camp.radius, 4, camp.radius)) {
                 if (e instanceof Player o) {
                     if (owner != null && (o.getUniqueId().equals(ownerId) || isTrusted(owner, o))) {
-                        o.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 0, true, false, false));
+                        if (pulse) o.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, CAMPFIRE_REGEN_TICKS, 1, true, false, false));
                     } else {
                         o.setFireTicks(Math.max(o.getFireTicks(), 60));
                     }
                 }
-            }
-            if (owner != null && owner.isOnline() && owner.getWorld().equals(w)
-                    && owner.getLocation().distanceSquared(camp.loc) < camp.radius * camp.radius) {
-                owner.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 60, 1, true, false, false));
             }
         }
     }
@@ -1944,7 +1947,6 @@ public class GemListener implements Listener {
             if (pockets.containsValue(p.getOpenInventory().getTopInventory())) p.closeInventory(); // nothing left on the cursor
         }
         savePockets(); // what's in everyone's Pockets survives the restart
-        blurRuns.clear();
         if (blurClones != null) blurClones.removeAll(); // every Blur clone is gone
         for (UUID id : new ArrayList<>(volleys.keySet())) clearAstraDaggers(id);
         for (ItemDisplay d : flyingDaggers) if (d.isValid()) d.remove();
@@ -2062,27 +2064,45 @@ public class GemListener implements Listener {
     // ================= SPEED (user kit, Thunderstep offhand-only) =================
 
     /** Thunderstep [Prog 4+]: teleport a few blocks in the direction of motion. Hit reduces cooldown. */
+    /**
+     * Thunderstep: swap places with the player you aim at within 10 blocks; otherwise dash up to 3 blocks the way you
+     * face (level, whatever your pitch) with Speed IV for 5 s. The dash stops only before real solid blocks (through
+     * grass, flowers and snow layers; never into a wall); a player in an event is never swapped.
+     */
     private void useThunderstep(Player p, int energy) {
-        // Up to 3 blocks the way you look, stopping before anything solid: never through a wall or into the ground.
-        Location target = thunderstepTarget(p.getLocation(), 3.0);
-        p.teleport(target);
-        p.setFallDistance(0);
+        Player o = aimPlayerWithin(p, 10.0);
+        if (o != null && !plugin.inPantheonEvent(o) && !plugin.isInSoulboundEvent(o) && o.getGameMode() != org.bukkit.GameMode.SPECTATOR) {
+            Location mine = p.getLocation().clone(), theirs = o.getLocation().clone();
+            theirs.setYaw(mine.getYaw()); theirs.setPitch(mine.getPitch()); // you keep looking where you looked
+            mine.setYaw(o.getLocation().getYaw()); mine.setPitch(o.getLocation().getPitch());
+            p.teleport(theirs);
+            o.teleport(mine);
+            p.setFallDistance(0);
+            o.setFallDistance(0);
+            o.getWorld().spawnParticle(Particle.PORTAL, o.getLocation(), 40, 0.5, 1, 0.5, 0.2);
+        } else {
+            p.teleport(thunderstepTarget(p.getLocation(), 3.0));
+            p.setFallDistance(0);
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 3, true, false, true)); // Speed IV, 5 s
+        }
         GemSounds.play(plugin, "speed.thunderstep", p.getLocation());
         p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation(), 40, 0.5, 1, 0.5, 0.2);
         used(p, GemNames.tx("Thunderstep"));
     }
 
-    /** The furthest spot along the look direction (up to {@code max}) where your feet and head fit all the way there. */
+    /** The furthest spot (up to {@code max}) the level way you face where your body fits (ThunderstepMath). */
     static Location thunderstepTarget(Location from, double max) {
-        Vector dir = from.getDirection();
-        Location best = from.clone();
-        for (double d = 0.25; d <= max + 1e-9; d += 0.25) {
-            Location c = from.clone().add(dir.clone().multiply(d));
-            Block feet = c.getBlock(), head = feet.getRelative(org.bukkit.block.BlockFace.UP);
-            if (!feet.isPassable() || !head.isPassable()) break; // a wall, the ground: stop before it
-            best = c;
-        }
-        return best;
+        Vector dir = from.getDirection().setY(0);
+        World w = from.getWorld();
+        double d = ThunderstepMath.reach(from.getX(), from.getY(), from.getZ(), dir.getX(), dir.getZ(), max, (x, y, z) -> solidTop(w.getBlockAt(x, y, z)));
+        if (dir.lengthSquared() < 1e-6) return from.clone();
+        return from.clone().add(dir.normalize().multiply(d));
+    }
+
+    /** A block's solid top (world Y), or NaN when you pass through it: no collision, or a thin snow layer. */
+    static double solidTop(Block b) {
+        if (b.isPassable() || b.getType() == Material.SNOW) return Double.NaN;
+        return b.getBoundingBox().getMaxY();
     }
 
     private Player aimPlayerWithin(Player p, double maxDist) {
@@ -2191,91 +2211,27 @@ public class GemListener implements Listener {
     }
 
     /**
-     * Blur [melee hit with the gem]: clones appear around the victim and attack. It has no fixed
-     * length: it runs until the victim hits the caster back, or the caster goes too long without
-     * landing another melee hit on them (abilities.blur.combo-window-seconds).
+     * Blur [melee hit, Tier 2 Speed gem in either hand]: one lightning clone beside or behind the target swings an
+     * unenchanted diamond sword (abilities.blur.clone-damage, armour counting, no crit, an ability hit credited to you,
+     * so the cap and Broken apply), then vanishes with the bolt. At most abilities.blur.max-clones at once, and one per
+     * abilities.blur.clone-cooldown-ticks.
      */
-    private void useBlur(Player p, LivingEntity victim, int energy) {
-        UUID id = p.getUniqueId();
-        if (blurRuns.containsKey(id)) return; // already running; onBlurCombat keeps it alive
-        if (cdRemain(p, "blur") > 0) return;
-        BlurRun run = new BlurRun();
-        run.victim = victim.getUniqueId();
-        run.lastHit = System.currentTimeMillis();
-        run.energy = energy;
-        blurRuns.put(id, run);
-        blurClones().begin(p, victim);
-        blurClones().hit(p, victim, this::cloneSwing); // the first hit brings the first clone
-        GemSounds.play(plugin, "speed.blur", p.getLocation());
-        usedOn(p, GemNames.tx("Blur"), victim.getName());
-    }
-
-    /** Ends a Blur: the clones shatter and the cooldown starts now, not when it was activated. */
-    private void endBlur(UUID ownerId) { endBlur(ownerId, true); }
-
-    /** {@code shatter} false: the clones just go (logout, chunk unload, plugin disable). */
-    private void endBlur(UUID ownerId, boolean shatter) {
-        BlurRun run = blurRuns.remove(ownerId);
-        if (run == null) return;
-        if (shatter) blurClones().shatter(ownerId); else blurClones().remove(ownerId);
-        cloneLastHit.keySet().removeIf(c -> Bukkit.getEntity(c) == null); // only clones still standing keep a timer
-        Player owner = Bukkit.getPlayer(ownerId);
-        if (owner != null) cdStart(owner, "blur", cooldownMs("blur", run.energy));
-    }
-
-    /** Every Blur on or by this player ends now. */
-    private void endBlursOf(UUID player, boolean shatter) {
-        endBlur(player, shatter);
-        for (var en : new ArrayList<>(blurRuns.entrySet())) if (en.getValue().victim.equals(player)) endBlur(en.getKey(), shatter);
-    }
-
-    /** A clone swings (BlurClones): its damage lands now, abilities.blur.clone-damage, at most once a second per clone. */
-    private void cloneSwing(UUID ownerId, LivingEntity clone) {
-        BlurRun run = blurRuns.get(ownerId);
-        Player owner = Bukkit.getPlayer(ownerId);
-        if (run == null || owner == null || !(Bukkit.getEntity(run.victim) instanceof LivingEntity target) || target.isDead()) return;
-        long n = System.currentTimeMillis();
-        if (n - cloneLastHit.getOrDefault(clone.getUniqueId(), 0L) < 1000) return;
-        cloneLastHit.put(clone.getUniqueId(), n);
-        abilityDamage(target, plugin.getConfig().getDouble("abilities.blur.clone-damage", 1.0), owner);
-    }
-
-    /** Blur has no fixed length: it lasts while the caster keeps landing hits inside the combo window. */
-    private void blurTick(long now) {
-        if (blurRuns.isEmpty()) return;
-        long window = (long) (Math.max(0.5, plugin.getConfig().getDouble("abilities.blur.combo-window-seconds", 3.0)) * 1000);
-        for (var entry : new HashMap<>(blurRuns).entrySet()) {
-            BlurRun run = entry.getValue();
-            Player owner = Bukkit.getPlayer(entry.getKey());
-            Entity target = Bukkit.getEntity(run.victim);
-            if (owner == null || owner.isDead() || !(target instanceof LivingEntity victim) || victim.isDead() || !victim.isValid()
-                    || !victim.getWorld().equals(owner.getWorld()) || now - run.lastHit > window) {
-                endBlur(entry.getKey());
-            }
-        }
-    }
-
-    /** Keeps a Blur alive on each new melee hit its caster lands with the gem, and ends it when the target hits back. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlurCombat(EntityDamageByEntityEvent e) {
-        if (blurRuns.isEmpty() || e.getFinalDamage() <= 0) return;
-        Entity attacker = e.getDamager() instanceof org.bukkit.entity.Projectile shot
-                && shot.getShooter() instanceof Entity shooter ? shooter : e.getDamager();
-        BlurRun struck = blurRuns.get(e.getEntity().getUniqueId());
-        if (struck != null && struck.victim.equals(attacker.getUniqueId())) {
-            endBlur(e.getEntity().getUniqueId());
-            return;
-        }
-        BlurRun mine = blurRuns.get(e.getDamager().getUniqueId());
-        if (mine == null || !(e.getDamager() instanceof Player caster) || !mine.victim.equals(e.getEntity().getUniqueId())) return;
-        boolean melee = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
-                || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
-        // Only a hit made with the Speed gem itself keeps Blur going; switching to a weapon lets it lapse.
-        ItemStack striking = caster.getInventory().getItemInMainHand();
-        if (melee && abilityHits <= 0 && gems.isGem(striking) && gems.getType(striking) == GemType.SPEED) {
-            mine.lastHit = System.currentTimeMillis();
-            if (e.getEntity() instanceof LivingEntity victim) blurClones().hit(caster, victim, this::cloneSwing); // one more clone, and they swing
-        }
+    private void useBlur(Player p, LivingEntity victim) {
+        var c = plugin.getConfig();
+        if (cdRemain(p, "blur") > 0 || blurClones().count(p.getUniqueId()) >= Math.max(1, c.getInt("abilities.blur.max-clones", 3))) return;
+        cdStart(p, "blur", Math.max(0, c.getInt("abilities.blur.clone-cooldown-ticks", 10)) * 50L);
+        int life = Math.max(2, c.getInt("abilities.blur.clone-ticks", 8));
+        int swing = Math.max(1, Math.min(life - 1, c.getInt("abilities.blur.clone-delay-ticks", 3)));
+        UUID ownerId = p.getUniqueId(), targetId = victim.getUniqueId();
+        blurClones().strike(p, victim, life, swing, () -> {
+            Player owner = Bukkit.getPlayer(ownerId);
+            if (owner == null || !(Bukkit.getEntity(targetId) instanceof LivingEntity t) || t.isDead() || !t.getWorld().equals(owner.getWorld())) return;
+            double dmg = Math.max(0, c.getDouble("abilities.blur.clone-damage", 7.0));
+            abilityHits++; // an ability hit: the ability-damage cap and Broken's x2 apply; armour counts as normal
+            gemAbilityHits++;
+            try { t.damage(dmg, owner); } finally { abilityHits--; gemAbilityHits--; }
+        });
+        GemSounds.play(plugin, "speed.blur", victim.getLocation());
     }
 
     /** Puff's hit combo: the one you're comboing hitting you back starts your combo over. */
@@ -2310,28 +2266,63 @@ public class GemListener implements Listener {
         if (blurClones == null || !blurClones.isClone(e.getEntity())) return;
         e.getDrops().clear();
         e.setDroppedExp(0);
-        UUID owner = blurClones.ownerOf(e.getEntity());
-        if (owner != null) endBlur(owner, false);
+        blurClones.forget(e.getEntity());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBlurDeath(org.bukkit.event.entity.PlayerDeathEvent e) {
-        if (!blurRuns.isEmpty()) endBlursOf(e.getEntity().getUniqueId(), true);
+        if (blurClones != null) blurClones.removeOwner(e.getEntity().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBlurWorld(org.bukkit.event.player.PlayerChangedWorldEvent e) {
-        if (!blurRuns.isEmpty()) endBlursOf(e.getPlayer().getUniqueId(), true);
+        if (blurClones != null) blurClones.removeOwner(e.getPlayer().getUniqueId());
     }
 
-    /** A clone's chunk unloading: that Blur's clones go (they'd vanish unsaved anyway). */
+    /** A clone's chunk unloading: it goes unsaved; forget it. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBlurUnload(org.bukkit.event.world.EntitiesUnloadEvent e) {
-        if (blurClones == null || blurRuns.isEmpty()) return;
-        for (Entity en : e.getEntities()) {
-            UUID owner = blurClones.ownerOf(en);
-            if (owner != null) endBlur(owner, false);
+        if (blurClones == null) return;
+        for (Entity en : e.getEntities()) blurClones.forget(en);
+    }
+
+    /** When each player last took damage (Life's absorption only comes back after a quiet spell). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHurtForLife(EntityDamageEvent e) {
+        if (e.getEntity() instanceof Player p && e.getFinalDamage() > 0) lastHurt.put(p.getUniqueId(), System.currentTimeMillis());
+    }
+
+    /**
+     * Fire's autosmelt (both tiers, the Fire gem in either hand): what a block drops comes out smelted
+     * (fire.autosmelt.items: raw iron, gold and copper from every ore, deepslate ones too, become ingots; ancient
+     * debris becomes scrap; sand and red sand glass; cobblestone stone; cobbled deepslate deepslate). The drops are
+     * already counted (Fortune included), so 3 raw iron become 3 ingots. Silk Touch drops the ore block: left as it is.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAutoSmelt(org.bukkit.event.block.BlockDropItemEvent e) {
+        Player p = e.getPlayer();
+        ItemStack gem = findGem(p);
+        if (gem == null || gems.getType(gem) != GemType.FIRE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
+        if (!plugin.getConfig().getBoolean("fire.autosmelt.enabled", true)) return;
+        Map<String, String> table = smeltTable();
+        boolean any = false;
+        for (org.bukkit.entity.Item item : e.getItems()) {
+            ItemStack s = item.getItemStack();
+            String to = SmeltMath.result(table, s.getType().name());
+            Material m = to == null ? null : Material.matchMaterial(to);
+            if (m == null || !m.isItem()) continue;
+            item.setItemStack(new ItemStack(m, s.getAmount()));
+            any = true;
         }
+        if (any) e.getBlock().getWorld().spawnParticle(Particle.FLAME, e.getBlock().getLocation().add(0.5, 0.5, 0.5), 6, 0.2, 0.2, 0.2, 0.01);
+    }
+
+    private Map<String, String> smeltTable() {
+        var sec = plugin.getConfig().getConfigurationSection("fire.autosmelt.items");
+        if (sec == null) return SmeltMath.defaults();
+        Map<String, String> m = new HashMap<>();
+        for (String k : sec.getKeys(false)) m.put(k.toLowerCase(java.util.Locale.ROOT), String.valueOf(sec.getString(k)));
+        return m;
     }
 
     // ================= PUFF (user kit, Double Jump offhand-only) =================
@@ -3197,15 +3188,13 @@ public class GemListener implements Listener {
             return;
         }
         if (gtype == GemType.SPEED) {
-            // Blur T2: melee only, and only when the hit is made with the Speed gem itself in the main hand
-            // (a sword hit with the gem in the offhand does not count). Clones appear around the victim.
-            ItemStack striking = p.getInventory().getItemInMainHand();
+            // Blur T2: any melee hit while the Tier 2 Speed gem is in either hand (a sword with the gem in the offhand
+            // counts), never a clone's own hit. One lightning clone per hit (BlurClones).
             boolean melee = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
                     || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
-            if (melee && gems.isGem(striking) && gems.getType(striking) == GemType.SPEED
-                    && gems.getTier(striking) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(striking))
-                    && e.getEntity() instanceof LivingEntity le && !plugin.eventBlocks(p, "blur")) {
-                useBlur(p, le, gems.getEnergy(striking));
+            if (BlurMath.triggers(melee, abilityHits > 0, gems.getTier(gem) >= 2, EnergyStage.allowsPowers(gems.getEnergy(gem)))
+                    && e.getEntity() instanceof LivingEntity le && !blurClones().isClone(le) && !plugin.eventBlocks(p, "blur")) {
+                useBlur(p, le);
             }
             return;
         }

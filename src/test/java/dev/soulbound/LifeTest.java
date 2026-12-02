@@ -126,8 +126,8 @@ class LifeTest {
 
     @org.junit.jupiter.api.Test void absorptionIsNotRefilledEveryTick() throws Exception {
         String g = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/GemListener.java"));
-        org.junit.jupiter.api.Assertions.assertTrue(g.contains("if (!p.hasPotionEffect(PotionEffectType.ABSORPTION))\n                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));"),
-                "Absorption only once it has run out, not every passive tick");
+        org.junit.jupiter.api.Assertions.assertTrue(g.contains("if (LifeMath.absorptionDue(p.getAbsorptionAmount(), System.currentTimeMillis() - lastHurt.getOrDefault(p.getUniqueId(), 0L), refillMs)) {"),
+                "Absorption only once it's all gone and you've been out of combat (FixesRoundTwoTest)");
     }
 
     @org.junit.jupiter.api.Test void otherAbsorptionComesOneLevelHigher() throws Exception {
