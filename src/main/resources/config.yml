@@ -927,7 +927,7 @@ flux:
   watts:
     # Feeding (Flux in the off hand, the item in your main hand, right-click). Max 100. Add other items by their own
     # name (copper_block: 100). Ore energy you bank by mining goes in when you start charging.
-    per-ingot: {copper: 12, netherite: 10, gold: 8, iron: 5}
+    per-ingot: {copper: 3, netherite: 10, gold: 8, iron: 5} # copper is cheap: 34 ingots for a full 100 W
   beam: # Energy Beam: press Q with the gem in your main hand to charge (the gem stays), left-click to fire; it spends every watt
     charge-per-second: 12 # watts while charging, on top of what you have
     min-damage: 3.0 # HP before armour at 1 W ...

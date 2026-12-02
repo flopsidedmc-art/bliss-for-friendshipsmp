@@ -354,7 +354,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 10) return;
+        if (version >= 11) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -408,7 +408,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
                 if (!t.isMythic() && c.contains(k, true)) { c.set(k, null); changed.add("removed " + k); }
             }
         }
-        c.set("balance-version", 10);
+        // 11: copper is cheap, so it feeds Flux 3 W an ingot (was 12): a full beam took only 9 ingots.
+        if (version < 11 && c.getInt("flux.watts.per-ingot.copper", 12) == 12) { c.set("flux.watts.per-ingot.copper", 3); changed.add("Flux copper 12 -> 3 W"); }
+        c.set("balance-version", 11);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

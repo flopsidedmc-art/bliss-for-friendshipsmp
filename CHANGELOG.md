@@ -1,3 +1,23 @@
+# Flux copper nerf, Life absorption bonus
+
+- **Copper feeds Flux 3 W an ingot** (was 12), so a full 100 W takes 34 ingots instead of 9. Netherite 10, gold 8 and iron 5 are unchanged, and copper is now the cheapest per ingot.
+  - **Existing servers:** a one-time config update (balance-version 11) changes `flux.watts.per-ingot.copper` from 12 to 3. It only does this if the value is still the old default of 12; a value you set yourself is left alone.
+  - The Flux gem's lore says 3 too.
+- **Life: absorption from anything else is one level higher** while you hold an active Life gem.
+  - **Examples:** a golden apple gives Absorption II instead of I, an enchanted golden apple V instead of IV, a totem II instead of I. Potions count too.
+  - **No double-boosting:** Life's own Absorption II and the boosted effect come from the plugin, so they are never raised again. Effects from commands aren't touched either.
+  - The gem's lore already promised "bonus absorption from gapples"; until now that bonus was never applied.
+- **Files:**
+  - `FluxPower.java`, `GemType.java`, `config.yml`;
+  - `SoulboundGemsPlugin.java` (the version 11 update);
+  - `GemListener.java` (`onLifeAbsorption`);
+  - tests `FluxTest.java` (the copper value; the test was named "copperIsBest" and is renamed) and `LifeTest.java` (1 new test).
+- **Tested:** compiles against paper-api 1.21.11; all 350 tests pass. **Not tested in game.**
+- **In-game test plan:**
+  1. Feed a Flux gem copper ingots: 3 W each.
+  2. Hold a Life gem and eat a golden apple: you get Absorption II (4 yellow hearts), not I.
+  3. Eat one without the gem: Absorption I as normal.
+
 # Life: no more endless absorption
 
 - **The bug:** Life's passive re-added Absorption II on every passive tick (about every 2 s), which refilled the 4 yellow hearts each time. In a fight that was nearly unlimited absorption.

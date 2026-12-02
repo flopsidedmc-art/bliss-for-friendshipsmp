@@ -106,7 +106,7 @@ final class FluxPower implements Listener {
     int ingotWatts(org.bukkit.Material m) {
         Map<String, Integer> table = new LinkedHashMap<>();
         var sec = plugin.getConfig().getConfigurationSection("flux.watts.per-ingot");
-        if (sec == null) { table.put("copper", 12); table.put("netherite", 10); table.put("gold", 8); table.put("iron", 5); }
+        if (sec == null) { table.put("copper", 3); table.put("netherite", 10); table.put("gold", 8); table.put("iron", 5); }
         else for (String k : sec.getKeys(false)) table.put(k, sec.getInt(k));
         return FluxMath.ingotWatts(m.name(), table);
     }

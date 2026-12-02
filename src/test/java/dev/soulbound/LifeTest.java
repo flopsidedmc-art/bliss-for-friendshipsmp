@@ -129,4 +129,14 @@ class LifeTest {
         org.junit.jupiter.api.Assertions.assertTrue(g.contains("if (!p.hasPotionEffect(PotionEffectType.ABSORPTION))\n                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));"),
                 "Absorption only once it has run out, not every passive tick");
     }
+
+    @org.junit.jupiter.api.Test void otherAbsorptionComesOneLevelHigher() throws Exception {
+        String g = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/GemListener.java"));
+        int a = g.indexOf("public void onLifeAbsorption(EntityPotionEffectEvent e) {");
+        org.junit.jupiter.api.Assertions.assertTrue(a > 0);
+        String body = g.substring(a, g.indexOf("/** Flux Tireless", a));
+        org.junit.jupiter.api.Assertions.assertTrue(body.contains("got.getAmplifier() + 1"), "one level higher");
+        org.junit.jupiter.api.Assertions.assertTrue(body.contains("e.getCause() == EntityPotionEffectEvent.Cause.PLUGIN"), "never its own passive or the bonus again");
+        org.junit.jupiter.api.Assertions.assertTrue(body.contains("gems.getType(gem) != GemType.LIFE"));
+    }
 }

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Flux: watts from ingots, the charge, the beam's power, Overcharge, Overdrive's meter and Shocking Chance. */
 class FluxTest {
-    private static final Map<String, Integer> INGOTS = Map.of("copper", 12, "netherite", 10, "gold", 8, "iron", 5);
+    private static final Map<String, Integer> INGOTS = Map.of("copper", 3, "netherite", 10, "gold", 8, "iron", 5);
 
     private static String read(String f) throws Exception { return Files.readString(Path.of("src/main/java/dev/soulbound/" + f)); }
 
@@ -21,8 +21,8 @@ class FluxTest {
 
     // ------------------------------------------------------------------ watts
 
-    @Test void copperIsBest() {
-        assertEquals(12, FluxMath.ingotWatts("COPPER_INGOT", INGOTS));
+    @Test void ingotWattsCopperIsCheapest() {
+        assertEquals(3, FluxMath.ingotWatts("COPPER_INGOT", INGOTS), "copper is cheap: the least per ingot");
         assertEquals(10, FluxMath.ingotWatts("NETHERITE_INGOT", INGOTS));
         assertEquals(8, FluxMath.ingotWatts("GOLD_INGOT", INGOTS));
         assertEquals(5, FluxMath.ingotWatts("IRON_INGOT", INGOTS));
@@ -30,7 +30,7 @@ class FluxTest {
         assertEquals(0, FluxMath.ingotWatts("COPPER_BLOCK", INGOTS));
         assertEquals(100, FluxMath.ingotWatts("COPPER_BLOCK", Map.of("copper_block", 100)), "anything can be added by its own name");
         var c = config().getConfigurationSection("flux.watts.per-ingot");
-        assertEquals(12, c.getInt("copper"));
+        assertEquals(3, c.getInt("copper"));
         assertEquals(10, c.getInt("netherite"));
         assertEquals(8, c.getInt("gold"));
         assertEquals(5, c.getInt("iron"));

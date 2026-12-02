@@ -3480,6 +3480,22 @@ public class GemListener implements Listener {
         }
     }
 
+    /**
+     * Life: absorption from anything else (a golden apple, a totem, a potion) comes one level higher. The Life passive's
+     * own Absorption II and this bonus are added by the plugin, so they're never raised again.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLifeAbsorption(EntityPotionEffectEvent e) {
+        if (!(e.getEntity() instanceof Player p) || e.getNewEffect() == null || e.getNewEffect().getType() != PotionEffectType.ABSORPTION) return;
+        if (e.getCause() == EntityPotionEffectEvent.Cause.PLUGIN || e.getCause() == EntityPotionEffectEvent.Cause.COMMAND) return;
+        ItemStack gem = findGem(p);
+        if (gem == null || gems.getType(gem) != GemType.LIFE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
+        PotionEffect got = e.getNewEffect();
+        PotionEffect boosted = new PotionEffect(PotionEffectType.ABSORPTION, got.getDuration(), got.getAmplifier() + 1, got.isAmbient(), got.hasParticles(), got.hasIcon());
+        e.setCancelled(true);
+        Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) p.addPotionEffect(boosted); }); // next tick, outside this event
+    }
+
     /** Flux Tireless: Hunger, Slowness and Weakness never stick. */
     @EventHandler
     public void onFluxImmune(EntityPotionEffectEvent e) {
