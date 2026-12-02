@@ -637,7 +637,7 @@ final class RevenantMace implements Listener, CommandExecutor, TabCompleter {
         }
         Suspension s = new Suspension();
         s.anchor = anchor;
-        s.allowFlight = p.getAllowFlight();
+        s.allowFlight = p.getAllowFlight() && !GemListener.puffGranted(p); // Puff's isn't saved: Puff gives it back itself
         s.flying = p.isFlying();
         s.gravity = p.hasGravity();
         p.getPersistentDataContainer().set(flagsKey, PersistentDataType.BYTE_ARRAY,

@@ -445,6 +445,7 @@ public class GemListener implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             drawChadDots(p, now);
             ItemStack gem = findGem(p);
+            puffFlightTick(p, gem); // everyone, every pass: Puff's allowFlight goes off the moment it isn't needed
             // Broken (D11): nothing on the gem works, so its HUD is the word itself, always (held or not).
             if ((gem == null || standardGem(gem) && gems.getEnergy(gem) <= 0) && isBroken(p)) {
                 if (!plugin.hudHeld(p)) p.sendActionBar(BROKEN_BAR);
@@ -487,14 +488,6 @@ public class GemListener implements Listener {
                 Entity horse = p.getVehicle();
                 horse.eject();
                 horse.remove();
-            }
-
-            // Puff Double Jump: grant flight while grounded so space-double-tap can jump
-            if (type == GemType.PUFF && EnergyStage.allowsPassives(energy)
-                    && (p.getGameMode() == org.bukkit.GameMode.SURVIVAL || p.getGameMode() == org.bukkit.GameMode.ADVENTURE)) {
-                boolean blockedJump = plugin.eventBlocks(p, "double-jump"); // a Pantheon event (Motion): no double jump
-                if (blockedJump && p.getAllowFlight() && !p.isFlying()) p.setAllowFlight(false);
-                else if (!blockedJump && p.isOnGround() && !p.getAllowFlight()) p.setAllowFlight(true);
             }
 
             // Flux Flow State: momentum builds speed + mining haste, then decays
@@ -1928,6 +1921,7 @@ public class GemListener implements Listener {
 
     void shutdown() {
         for (Player p : Bukkit.getOnlinePlayers()) restoreHearts(p);
+        for (Player p : Bukkit.getOnlinePlayers()) puffFlightOff(p); // nobody keeps Puff's allowFlight past the plugin
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (pockets.containsValue(p.getOpenInventory().getTopInventory())) p.closeInventory(); // nothing left on the cursor
         }
@@ -3467,17 +3461,101 @@ public class GemListener implements Listener {
         }
     }
 
-    /** Double-tap space Double Jump for Puff holders (consumes the ability cooldown). */
-    @EventHandler
+    // ---------- Puff's flight trick: allowFlight only to catch the double-tap, never real flight ----------
+
+    /** Marks allowFlight that Puff turned on (saved with the player, so a crash can't leave it on). */
+    static final org.bukkit.NamespacedKey PUFF_FLIGHT = new org.bukkit.NamespacedKey("soulboundgems", "puff_flight");
+    /** Set once a player has had the one-time clean-up of flight an older version of Puff left on. */
+    private static final org.bukkit.NamespacedKey FLIGHT_CHECKED = new org.bukkit.NamespacedKey("soulboundgems", "puff_flight_checked");
+
+    /** This player's allowFlight is Puff's (not /fly, creative or another plugin's). */
+    static boolean puffGranted(Player p) {
+        return p.getPersistentDataContainer().has(PUFF_FLIGHT, org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+
+    private static boolean survivalLike(Player p) {
+        return p.getGameMode() == org.bukkit.GameMode.SURVIVAL || p.getGameMode() == org.bukkit.GameMode.ADVENTURE;
+    }
+
+    /**
+     * Every pass for every online player: Puff's allowFlight is turned on only on the ground while the double jump is
+     * usable (PuffMath.flightWanted), off the moment it isn't (swapped out, cooldown, disabled, Broken, a blocking
+     * event), and a player it was given to is never left flying. Creative and spectator players are never touched.
+     */
+    private void puffFlightTick(Player p, ItemStack gem) {
+        clearOldFlight(p); // players already online at enable (a reload) get the one-time clean-up too
+        boolean granted = puffGranted(p);
+        if (!survivalLike(p)) { if (granted) p.getPersistentDataContainer().remove(PUFF_FLIGHT); return; }
+        boolean puff = gem != null && gems.getType(gem) == GemType.PUFF;
+        boolean wanted = PuffMath.flightWanted(true, puff, puff && EnergyStage.allowsPowers(gems.getEnergy(gem)), puff && isGemDisabled(p),
+                puff && plugin.eventBlocks(p, "double-jump"), puff && cdRemain(p, "doublejump") <= 0);
+        if (granted && !wanted) { puffFlightOff(p); return; }
+        if (granted && p.isFlying()) p.setFlying(false); // the safety net: never real flight
+        if (PuffMath.grantNow(wanted, p.isOnGround(), p.getAllowFlight())) {
+            p.getPersistentDataContainer().set(PUFF_FLIGHT, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+            p.setAllowFlight(true);
+        }
+    }
+
+    /** Puff's allowFlight off (and any flight with it). Never touches flight Puff didn't give. */
+    void puffFlightOff(Player p) {
+        if (!puffGranted(p)) return;
+        p.getPersistentDataContainer().remove(PUFF_FLIGHT);
+        if (!survivalLike(p)) return;
+        p.setFlying(false);
+        p.setAllowFlight(false);
+    }
+
+    /**
+     * Once per player (puff.clear-old-flight): an older Puff left allowFlight on, so a survival player could fly. It's
+     * turned off unless they may fly anyway (soulbound.flight.keep, essentials.fly, op).
+     */
+    private void clearOldFlight(Player p) {
+        var pdc = p.getPersistentDataContainer();
+        if (pdc.has(FLIGHT_CHECKED, org.bukkit.persistence.PersistentDataType.BYTE)) return;
+        pdc.set(FLIGHT_CHECKED, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+        if (!plugin.getConfig().getBoolean("puff.clear-old-flight", true) || !survivalLike(p) || !p.getAllowFlight() || puffGranted(p)) return;
+        if (p.isOp() || p.hasPermission("soulbound.flight.keep") || p.hasPermission("essentials.fly")) return;
+        p.setFlying(false);
+        p.setAllowFlight(false);
+        plugin.getLogger().info("Turned off flight an older Puff gem left on for " + p.getName() + ".");
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPuffFlightJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        puffFlightOff(p); // a crash with it on: off (the tick gives it back on the ground if they still hold Puff)
+        clearOldFlight(p);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPuffFlightDeath(org.bukkit.event.entity.PlayerDeathEvent e) { puffFlightOff(e.getEntity()); }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPuffFlightWorld(org.bukkit.event.player.PlayerChangedWorldEvent e) { puffFlightOff(e.getPlayer()); }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPuffFlightQuit(PlayerQuitEvent e) { puffFlightOff(e.getPlayer()); }
+
+    /** A game mode change sets flight itself (creative on, survival off): Puff just forgets its part. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPuffFlightMode(org.bukkit.event.player.PlayerGameModeChangeEvent e) {
+        e.getPlayer().getPersistentDataContainer().remove(PUFF_FLIGHT);
+    }
+
+    /**
+     * Double-tap space Double Jump for Puff holders (consumes the ability cooldown). Puff's allowFlight only ever
+     * catches the double-tap: the flight is always cancelled and allowFlight goes off until they land again. Flight
+     * from /fly, creative or another plugin is never touched here.
+     */
+    @EventHandler(priority = EventPriority.LOW)
     public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent e) {
         Player p = e.getPlayer();
-        if (p.getGameMode() != org.bukkit.GameMode.SURVIVAL && p.getGameMode() != org.bukkit.GameMode.ADVENTURE) return;
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.PUFF) return;
-        if (!EnergyStage.allowsPowers(gems.getEnergy(gem))) return;
+        if (!survivalLike(p) || !puffGranted(p)) return;
         e.setCancelled(true);
-        p.setAllowFlight(false);
-        p.setFlying(false);
+        puffFlightOff(p);
+        ItemStack gem = findGem(p);
+        if (gem == null || gems.getType(gem) != GemType.PUFF || !EnergyStage.allowsPowers(gems.getEnergy(gem)) || isGemDisabled(p)) return;
         long rem = cdRemain(p, "doublejump");
         if (rem > 0) return;
         if (plugin.eventRefuses(p, "double-jump")) return;

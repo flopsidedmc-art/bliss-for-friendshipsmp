@@ -260,7 +260,7 @@ final class TemporalFlow implements org.bukkit.event.Listener {
             c.getDouble(d+"swim-drag",0.86),c.getDouble(d+"swim-stroke",0.10));
     }
     private Swim startSwim(Player p) {
-        Swim s=new Swim(); s.allowFlight=p.getAllowFlight(); s.flying=p.isFlying(); s.gravity=p.hasGravity();
+        Swim s=new Swim(); s.allowFlight=p.getAllowFlight()&&!GemListener.puffGranted(p); /* Puff's isn't saved: Puff gives it back itself */ s.flying=p.isFlying(); s.gravity=p.hasGravity();
         // Written to the player so a crash mid-swim cannot leave them without gravity (restored on join).
         p.getPersistentDataContainer().set(swimKey,org.bukkit.persistence.PersistentDataType.BYTE_ARRAY,
             new byte[]{(byte)(s.allowFlight?1:0),(byte)(s.flying?1:0),(byte)(s.gravity?1:0)});

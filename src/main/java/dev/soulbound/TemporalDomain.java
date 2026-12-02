@@ -46,7 +46,7 @@ final class TemporalDomain implements Listener {
         boolean allowFlight,flying,gravity,collidable; int maxNoDamage,noDamage; double lastDamage;
         Saved(Player p) {
             Location l=p.getLocation();world=l.getWorld().getName();x=l.getX();y=l.getY();z=l.getZ();yaw=l.getYaw();pitch=l.getPitch();
-            fall=p.getFallDistance();velocity=p.getVelocity().clone();allowFlight=p.getAllowFlight();flying=p.isFlying();flySpeed=p.getFlySpeed();
+            fall=p.getFallDistance();velocity=p.getVelocity().clone();allowFlight=p.getAllowFlight()&&!GemListener.puffGranted(p);flying=p.isFlying();flySpeed=p.getFlySpeed();
             gravity=p.hasGravity();collidable=p.isCollidable();maxNoDamage=p.getMaximumNoDamageTicks();noDamage=p.getNoDamageTicks();lastDamage=p.getLastDamage();
         }
         Saved(ConfigurationSection c) {

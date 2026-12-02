@@ -100,4 +100,21 @@ final class PuffMath {
 
         int count() { return count; }
     }
+
+    // ------------------------------------------------------------------ Double Jump's flight trick
+
+    /**
+     * Double Jump is detected with allowFlight (a double-tap of space asks to start flying; Puff cancels that and
+     * jumps instead). Puff keeps its allowFlight on only while all of this holds: survival or adventure, Puff in
+     * either hand, its energy allows powers, the gem isn't disabled, no event blocks double-jump, and the jump is off
+     * cooldown. Anything else and it goes off at once.
+     */
+    static boolean flightWanted(boolean survivalLike, boolean puffHeld, boolean powers, boolean disabled, boolean blocked, boolean ready) {
+        return survivalLike && puffHeld && powers && !disabled && !blocked && ready;
+    }
+
+    /** Turned on only on the ground, and never over someone else's flight (/fly, an admin, another plugin). */
+    static boolean grantNow(boolean wanted, boolean onGround, boolean allowFlightAlready) {
+        return wanted && onGround && !allowFlightAlready;
+    }
 }

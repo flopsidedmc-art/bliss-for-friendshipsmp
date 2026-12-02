@@ -1,3 +1,68 @@
+# Puff: no more creative flight
+
+## Cause
+Double Jump is detected the usual way: Puff turns on `allowFlight`, so a double-tap of space asks to start flying, and Puff cancels that and jumps instead. Two things went wrong:
+1. **Nothing ever turned `allowFlight` off again**, except inside a blocking event. Swap Puff out of your hands, log out and back in, die, or change worlds, and you still have `allowFlight`, but the double-tap no longer belongs to Puff. The toggle wasn't cancelled, so you flew for real. Logging out also saved `allowFlight` with the player, so it survived relogs and restarts.
+2. **Energy mismatch:** flight was turned on at any energy where passives work, but the double-tap was only cancelled at an energy where powers work. Damaged (2) allows passives but not powers, so a Puff holder at energy 2 could fly while holding it.
+
+## Fix
+- **Real flight is never possible.** Puff's `allowFlight` is marked on the player. That mark is saved with the player, so a crash can't leave one without the other.
+  - A double-tap with Puff's flight is always cancelled, whatever the gem, energy or cooldown. When the jump is usable, it's a Double Jump as before.
+  - A player with Puff's flight is never left flying; this is checked every 2 ticks.
+- **When it's on:** Puff turns it on only on the ground, while all of this holds:
+  - Puff is in either hand and its energy allows powers;
+  - the gem isn't disabled;
+  - no event blocks double-jump (Motion, the Heretic's Games' rests);
+  - the jump is off cooldown.
+- **When it goes off:**
+  - right after you double jump, while the jump cools down;
+  - when Puff leaves your hands;
+  - when the gem is disabled, Broken or blocked;
+  - on death, logout, world change and plugin disable;
+  - after a crash, on the next join.
+- **Other flight is never touched.** Flight from `/fly`, creative, spectator or another plugin isn't Puff's: Puff never turns it on over someone else's flight, never turns it off, and never cancels its double-tap. A game mode change makes Puff forget its part.
+- **One-time clean-up** (`puff.clear-old-flight: true`): the first time each player joins on this version (or is online when it loads), flight an older Puff left on is turned off. Ops and players with `soulbound.flight.keep` or `essentials.fly` are skipped.
+
+## The other abilities, checked
+- **Saved and put back flight, now fixed:** Relay's air-swim (Temporal Divinity), the Time Dilate domain, the Revenant's suspension, and the Heretic's Games stash all saved `allowFlight` and restored it later. A Puff grant saved by them would have come back after Puff stopped wanting it. They now save it without Puff's part; Puff gives it back itself when it's wanted.
+  - Each of them turns `allowFlight` on only for its own duration, to stop vanilla's anti-hover kick, and cancels any attempt to fly meanwhile. That part was already fine.
+- **No change needed:**
+  - Auratus only reads whether you're flying.
+  - The Golden Drill uses velocity, not flight.
+  - Astra's projection and Unbounded go through spectator mode, and leaving spectator resets flight itself.
+  - The Heretic's Games' low gravity is an attribute.
+
+## Not handled
+- A survival player whose flight came from somewhere other than Puff is left alone: the plugin can't tell `/fly` from any other source. The one-time clean-up covers the leak from older versions.
+
+## Files
+- **`GemListener.java`:**
+  - the Puff flight tick for every player and the new double-tap handler;
+  - the death, quit, join, world and game mode handlers;
+  - the one-time clean-up and the shutdown.
+- **`PuffMath.java`:** the flight rules.
+- **`TemporalFlow.java`, `TemporalDomain.java`, `RevenantMace.java`, `HereticGames.java`:** they no longer save Puff's flight.
+- **`config.yml`:** `puff.clear-old-flight`.
+- **`plugin.yml`:** `soulbound.flight.keep`.
+- **New test:** `PuffFlightTest.java` (5 tests).
+
+## Tested
+- Compiles against paper-api 1.21.11; **all 363 tests pass**.
+- Covered:
+  - the flight rules (every condition);
+  - the always-cancelled toggle, and that only Puff's own flight is ever touched;
+  - every way out turning it off;
+  - the clean-up's exemptions;
+  - the four systems not saving Puff's flight.
+
+## Not tested
+- Nothing in game.
+
+## In-game test plan
+1. **Survival with Puff:** a double-tap of space gives a double jump, never flight. Double-tap and hold, spam it, try it mid-air: no flight.
+2. **Ways out:** swap Puff out, die, log out and back in, change worlds: no flight.
+3. **Others' flight:** `/fly`, or creative from an admin, still works with Puff held.
+
 # Speedy Storm: only the aimed strike
 
 - **What changed:** Speedy Storm is now only the strike where you aim. Each cast is one particle bolt where you're looking, within 30 blocks. Everyone within 3 blocks of it, except you and your trusted players, goes up one Slowness level (I, II, then III at most) and can't use wind charges for 6 s. The 3 charges and their 120 s recharges are unchanged.

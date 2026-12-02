@@ -73,6 +73,8 @@ commands:
     permission: soulbound.rules.admin
     permission-message: You lack permission.
 permissions:
+  soulbound.flight.keep:
+    default: op
   soulbound.halo.admin:
     default: op
   soulbound.hgames.admin:

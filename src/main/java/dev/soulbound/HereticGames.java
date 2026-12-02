@@ -449,7 +449,7 @@ final class HereticGames implements Listener {
         s.health = p.getHealth();
         s.food = p.getFoodLevel();
         s.saturation = p.getSaturation();
-        s.allowFlight = p.getAllowFlight();
+        s.allowFlight = p.getAllowFlight() && !GemListener.puffGranted(p); // Puff's isn't saved: Puff gives it back itself
         s.effects.addAll(p.getActivePotionEffects());
         s.back = p.getLocation().clone();
         stashes.put(p.getUniqueId(), s);

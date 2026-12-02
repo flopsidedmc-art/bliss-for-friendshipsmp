@@ -969,6 +969,7 @@ flux:
 # the last, and they float for levitation-ticks so you can juggle them. Then that target can't be combo-levitated again
 # for cooldown-seconds. Being hit by them starts your combo over.
 puff:
+  clear-old-flight: true # once per player: turn off flight an older Puff left on (not for op, soulbound.flight.keep, essentials.fly)
   combo:
     hits: 5
     window-seconds: 1.5
