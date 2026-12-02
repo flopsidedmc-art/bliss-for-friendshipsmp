@@ -25,11 +25,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Speed's Blur clones (the rules and the damage stay in GemListener). Each melee hit brings one lightning clone: a
- * Mannequin with the caster's skin and a copy of their armour, holding an unenchanted diamond sword, beside or behind
- * the target and facing it. A cosmetic bolt strikes it as it appears, it swings once (that's when its hit lands), and
- * it vanishes in yellow sparks when the bolt's flash is over. Without Mannequins (before Paper 1.21.9) it's a vex.
- * Clones can't be hit, pushed, targeted or collided with, make no sounds, drop nothing and are never saved.
+ * Speed's Blur clones (the rules and the damage stay in GemListener). Each melee hit brings one lightning clone beside
+ * or behind the target, facing it: a copy of the caster's armour and an unenchanted diamond sword. A cosmetic bolt
+ * strikes it as it appears, it swings once (that's when its hit lands), and it vanishes in yellow sparks when the
+ * bolt's flash is over. What it is (abilities.blur.clone-type):
+ *   fallback (default): an armour stand with arms and the caster's head; its "swing" is the arm raised and brought down.
+ *   mannequin: a Mannequin with the caster's skin. Suspected of getting players kicked when ViaVersion translates it
+ *     for newer clients, so it's off by default.
+ *   citizens: a Citizens player NPC with the caster's skin (CitizensClone), if Citizens is installed.
+ * Any clone that fails to spawn is logged and replaced by the armour stand; if that fails too, the hit just has no
+ * clone. Clones can't be hit, pushed, targeted or collided with, make no sounds, drop nothing and are never saved.
  */
 final class BlurClones {
     static final String TEAM = "sg_blur_clones";
@@ -68,14 +73,14 @@ final class BlurClones {
         UUID id = owner.getUniqueId();
         int slot = count(id);
         LivingEntity c = spawn(owner, spot(slot, owner, target));
-        if (c == null) return;
+        if (c == null) return; // logged; the hit itself is untouched
         live.computeIfAbsent(id, k -> new ArrayList<>()).add(c);
         cloneIds.add(c.getUniqueId());
         Location at = c.getLocation();
         at.getWorld().strikeLightningEffect(at); // looks only: no fire, no damage, nobody else hurt
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!c.isValid()) return;
-            c.swingMainHand();
+            try { swing(c); } catch (Throwable t) { logFail("swing", "Blur clone swing failed: " + t); }
             onSwing.run();
         }, Math.max(1, swingTicks));
         Bukkit.getScheduler().runTaskLater(plugin, () -> vanish(id, c), Math.max(2, lifeTicks));
@@ -116,6 +121,7 @@ final class BlurClones {
         cloneIds.remove(c.getUniqueId());
         Team t = team(false);
         if (t != null) t.removeEntry(c.getUniqueId().toString());
+        if (CitizensClone.remove(c)) return; // a Citizens NPC is destroyed through Citizens
         if (c.isValid()) c.remove();
     }
 
@@ -134,20 +140,40 @@ final class BlurClones {
         return t;
     }
 
+    /** A spawn that may fail: any exception becomes null (and one log line), never a broken hit (BlurTest). */
+    static LivingEntity safely(String what, java.util.concurrent.Callable<LivingEntity> spawn, java.util.function.Consumer<String> log) {
+        try {
+            return spawn.call();
+        } catch (Throwable t) {
+            log.accept("Blur clone (" + what + ") couldn't spawn: " + t);
+            return null;
+        }
+    }
+
+    private final Map<String, Long> lastLog = new HashMap<>();
+
+    /** A failure line in the console, at most once a minute per clone type (so the cause shows, without spam). */
+    private void logFail(String type, String line) {
+        long now = System.currentTimeMillis();
+        Long last = lastLog.get(type);
+        if (last != null && now - last < 60_000) return;
+        lastLog.put(type, now);
+        plugin.getLogger().warning(line + " (using the armour stand clone instead)");
+    }
+
     private LivingEntity spawn(Player owner, Location at) {
+        String type = String.valueOf(plugin.getConfig().getString("abilities.blur.clone-type", "fallback")).trim().toLowerCase(java.util.Locale.ROOT);
         LivingEntity c = null;
-        if (MannequinBody.available()) {
-            try { c = MannequinBody.spawnClone(owner, at); }
-            catch (Throwable t) { plugin.getLogger().warning("Blur clone Mannequin failed (" + t + "), using a vex."); }
-        }
-        if (c == null) {
-            try {
-                org.bukkit.entity.Vex vex = at.getWorld().spawn(at, org.bukkit.entity.Vex.class);
-                vex.setAI(false); // it stands where the clone goes; it never attacks on its own
-                dress(vex, owner);
-                c = vex;
-            } catch (Exception ex) { return null; }
-        }
+        if (type.equals("mannequin") && MannequinBody.available())
+            c = safely("mannequin", () -> MannequinBody.spawnClone(owner, at), l -> logFail("mannequin", l));
+        else if (type.equals("citizens") && CitizensClone.available())
+            c = safely("citizens", () -> {
+                LivingEntity npc = CitizensClone.spawn(owner, at);
+                if (npc != null) dress(npc, owner);
+                return npc;
+            }, l -> logFail("citizens", l));
+        if (c == null) c = safely("fallback", () -> standClone(owner, at), l -> logFail("fallback", l));
+        if (c == null) return null;
         c.setPersistent(false); // never saved: a crash can't leave clones behind
         c.setInvulnerable(true);
         c.setSilent(true);
@@ -157,6 +183,37 @@ final class BlurClones {
         c.setRemoveWhenFarAway(false);
         team(true).addEntry(c.getUniqueId().toString());
         return c;
+    }
+
+    /** The safe clone: an armour stand with arms and your head (no Mannequin, no copied player profile entity). */
+    private static LivingEntity standClone(Player owner, Location at) {
+        return at.getWorld().spawn(at, org.bukkit.entity.ArmorStand.class, a -> {
+            a.setPersistent(false);
+            a.setArms(true);
+            a.setBasePlate(false);
+            a.setInvulnerable(true);
+            a.setSilent(true);
+            a.setGravity(false);
+            a.setCanTick(false);
+            dress(a, owner);
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            if (head.getItemMeta() instanceof org.bukkit.inventory.meta.SkullMeta sm) {
+                sm.setOwningPlayer(owner);
+                head.setItemMeta(sm);
+            }
+            a.getEquipment().setHelmet(head);
+            a.setRightArmPose(new org.bukkit.util.EulerAngle(Math.toRadians(-20), 0, Math.toRadians(10)));
+        });
+    }
+
+    /** The swing: a real arm swing, or (an armour stand) the sword arm raised high then brought down through the target. */
+    private void swing(LivingEntity c) {
+        if (c instanceof org.bukkit.entity.ArmorStand a) {
+            a.setRightArmPose(new org.bukkit.util.EulerAngle(Math.toRadians(-150), 0, Math.toRadians(10)));
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (a.isValid()) a.setRightArmPose(new org.bukkit.util.EulerAngle(Math.toRadians(-40), 0, Math.toRadians(-10)));
+            }, 2L);
+        } else c.swingMainHand();
     }
 
     /** A copy of your armour and an unenchanted diamond sword, whatever you hit with (looks only: never dropped). */
@@ -170,7 +227,7 @@ final class BlurClones {
         eq.setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD));
         eq.setItemInOffHand(null);
         for (org.bukkit.inventory.EquipmentSlot s : org.bukkit.inventory.EquipmentSlot.values()) {
-            try { eq.setDropChance(s, 0f); } catch (IllegalArgumentException ignored) { } // not every slot takes one
+            try { eq.setDropChance(s, 0f); } catch (RuntimeException ignored) { } // not every slot (or entity) takes one
         }
     }
 

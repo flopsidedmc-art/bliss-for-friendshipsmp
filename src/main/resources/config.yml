@@ -69,6 +69,7 @@ sounds:
   custom-enabled: true # false: pack sounds (blissgems:...) are skipped and their fallback plays
   volume: 1.0 # scales every gem sound
   general: # Shared by every gem
+    hold-charge: {event: BLOCK_AMETHYST_CLUSTER_STEP, volume: 0.35, pitch: 0.8, enabled: true}  # you only: an off-hand ability filling while you hold right-click (pitch rises)
     not-ready: {event: BLOCK_NOTE_BLOCK_BASS, volume: 1.0, pitch: 0.5, enabled: true}  # you only: not enough energy, or the Relay bar isn't full
     gem-disabled: {event: BLOCK_BEACON_DEACTIVATE, volume: 0.8, pitch: 0.8, enabled: true}  # only the player whose gem was disabled hears it
   strength: # Strength: heavy, brutal (ravager, mace)
@@ -626,6 +627,15 @@ fire:
 
 # Abilities that hold several charges, each recharging on its own.
 abilities:
+  # The off-hand abilities (Crisp, Thunderstep, Pockets, Vitality Vortex, Dimensional Drift, the Bounty board, Kinetic
+  # Burst, Double Jump's off-hand trigger) fire only after right-click is HELD this long with the gem in the off hand.
+  # Letting go early costs nothing. Eating, placing blocks, using items, doors and containers never count.
+  hold-ticks: 15 # 0.75 s
+  hold-ticks-per-gem: {} # e.g. {fire: 20, puff: 8}
+  hold-release-ticks: 6 # the client repeats a held click about every 4 ticks: no click for longer than this is a let-go
+  hold-cancel-on-hit: false # true: taking a hit cancels a hold in progress
+  thunderstep:
+    dash-distance: 5.0 # blocks, the level way you face; it steps up over anything up to a block high, stops at a 2-high wall
   storm: # Speed gem, Speedy Storm
     charges: 3
     cursor: # each cast strikes once where you aim (a block within range, or that far ahead on the ground); that's all it does
@@ -636,7 +646,7 @@ abilities:
     # Each charge takes cooldowns.storm seconds to come back (also editable in /config).
     # Add "charge-recharge-seconds: <n>" here to override that.
   dash: # Puff gem, Dash: a fast dash where you look; it stops when the distance is used up (no flying off)
-    contact-damage: 4.0 # before ability-damage.multiplier: anyone whose hitbox touches yours, at most once per target every 10 ticks
+    contact-damage: 3.7 # before ability-damage.multiplier (x3 = 11.1 HP, armour-piercing): 2 hearts through Protection IV, 5.5 with no Protection; at most once per target every 10 ticks
     distance: 16 # blocks, in any direction
     max-rise: 16 # never more than this far up, so looking straight up isn't a trip to space
     ticks: 8 # how long it takes
@@ -647,7 +657,12 @@ abilities:
     damage: 2.0 # before ability-damage.multiplier
     hit-cooldown-seconds: 8 # the [hit] version (launch and slam) at most this often
     affect-trusted: false # true: your trusted players are pushed and hurt too
-  blur: # Speed gem, Blur [Hit]: Tier 2 Speed gem in either hand (so you can hit with a sword)
+  blur: # Speed gem, Blur [Hit]: the Tier 2 Speed gem in your main hand
+    trigger: main-hand # or either-hand (a sword in the main hand with the gem in the off hand counts too)
+    # What the clone is: fallback (an armour stand with arms and your head: safe for every client), mannequin (a
+    # Mannequin with your skin: suspected of getting players kicked through ViaVersion on newer clients), or citizens
+    # (a Citizens player NPC with your skin, if Citizens is installed). A clone that fails falls back to the armour stand.
+    clone-type: fallback
     # Each melee hit summons one lightning clone beside or behind the target (left, right, then behind): your skin, a
     # copy of your armour, an unenchanted diamond sword. A cosmetic bolt strikes it, it swings, its hit lands, and it
     # vanishes in yellow sparks. Clones can't be hit, pushed, targeted or collided with, and drop nothing.

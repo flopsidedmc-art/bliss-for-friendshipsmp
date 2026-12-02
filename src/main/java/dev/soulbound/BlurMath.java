@@ -18,6 +18,11 @@ final class BlurMath {
         return melee && !cloneHit && tier2 && powers;
     }
 
+    /** abilities.blur.trigger: "main-hand" (the default: the gem itself in your main hand) or "either-hand". */
+    static boolean handOk(String trigger, boolean gemInMainHand) {
+        return gemInMainHand || "either-hand".equalsIgnoreCase(trigger == null ? "" : trigger.trim());
+    }
+
     /**
      * Clone {@code i}'s spot, {@code dist} blocks from the target, given the target's front ({@code fx}, {@code fz},
      * a flat unit vector). Returns {x, z} offsets from the target.

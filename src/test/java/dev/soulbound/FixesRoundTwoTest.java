@@ -105,7 +105,7 @@ class FixesRoundTwoTest {
     @Test void thunderstepSwapsAndDashes() throws Exception {
         String g = read("GemListener.java");
         int a = g.indexOf("private void useThunderstep(Player p, int energy) {");
-        String t = g.substring(a, g.indexOf("/** The furthest spot", a));
+        String t = g.substring(a, g.indexOf("static Location thunderstepTarget(", a));
         assertTrue(t.contains("aimPlayerWithin(p, 10.0)"), "swap with the player you aim at within 10 blocks");
         assertTrue(t.contains("o.teleport(mine)") && t.contains("p.teleport(theirs)"));
         assertTrue(t.contains("!plugin.inPantheonEvent(o)"), "never someone in an event");

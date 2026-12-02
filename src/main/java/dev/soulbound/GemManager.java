@@ -422,7 +422,7 @@ public class GemManager {
             lore.add("§7— Soul Healing");
             lore.add("§7— Soul Capture");
             lore.add("§d● §bABILITY");
-            lore.add("§7— §dDimensional Drift §8[Offhand: right-click]");
+            lore.add("§7— §dDimensional Drift §8[Hold right-click (off hand)]");
             lore.add("§d● §bPOWERS");
             if (tier >= 2) {
                 lore.add("§7— §d🔪 DAGGERS §c🔥 §8[Left-click]");
@@ -454,7 +454,7 @@ public class GemManager {
             lore.add("§7— Bonus Absorption");
             lore.add("§7— Wither Immune");
             lore.add("§c● §bABILITY");
-            lore.add("§7— §dVitality Vortex §8[Offhand: right-click, anywhere]");
+            lore.add("§7— §dVitality Vortex §8[Hold right-click (off hand), anywhere]");
             lore.add("§c● §bPOWERS");
             if (tier >= 2) {
                 lore.add("§7— §c♥ HEART DRAINER §c🔥");

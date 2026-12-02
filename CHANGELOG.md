@@ -1,3 +1,104 @@
+# Round 3: hold-to-use off-hand abilities, Dash, Blur main hand; Blur kick, Thunderstep 5 blocks
+
+## Blur kicks players
+- **Most likely cause (not confirmed; there's no log):** each clone was a Mannequin, a new entity (1.21.9) copying the caster's full profile and skin. Clients on 26.3 joining a 1.21.11/26.2 server go through ViaVersion, which has to rewrite the Mannequin's entity data for them. If that rewrite is wrong, the client can't read the packet and disconnects with a protocol error, which looks like a kick for everyone who sees the clone.
+  - Blur never actually triggered before round 2, so round 2 was the first time testers saw these Mannequins.
+  - The swing, the diamond-sword equipment, the cosmetic lightning and the clone's removal are standard packets, so they're unlikely causes. Clones aren't teleported any more either.
+- **Fix:**
+  - **`abilities.blur.clone-type`:**
+    - **`fallback` (default):** an armour stand with arms, your head, a copy of your armour and a diamond sword. Its swing is the sword arm raised and brought down. No Mannequin and no copied-profile entity.
+    - **`mannequin`:** the round 2 clone.
+    - **`citizens`:** a Citizens player NPC with your skin, if Citizens is installed.
+  - **Every spawn is wrapped:** a failure is logged ("Blur clone (type) couldn't spawn: …", at most once a minute per type) and replaced by the armour stand. If that fails too, the hit simply has no clone. The swing is wrapped the same way. A clone failure can never break the hit.
+- **Citizens is optional** (`softdepend`). It isn't compiled against, because its download site is blocked from this build machine: it's reached by reflection through its public API, and any mismatch falls back to the armour stand.
+  - NPCs live in an in-memory registry, so nothing is written to Citizens' files.
+  - Your own skin comes from your profile, so nothing is looked up online.
+  - The diamond sword goes through Citizens' Equipment trait.
+- Everything else about Blur is as in round 2: the lightning, the 7 HP hit with armour counting, the 10-tick limit and max 3.
+- **ViaVersion:** I couldn't see your `plugins/` folder (this session only has the plugin source). A 26.3 client can only join an older server through ViaVersion, so it's almost certainly installed. Update it; if a newer ViaVersion translates Mannequins correctly, `clone-type: mannequin` can come back.
+- **Not changed:** Astral Projection's body is also a Mannequin. If projecting kicks people too, that confirms the cause, and it should get the same switch.
+
+## Thunderstep only moved about 1 block
+- **Cause:** round 2's path check treated any rise in the ground as a wall, even 1/16 of a block, because it measured from your exact feet height. A dirt-path or farmland edge, a slab you step onto, or a 1-block rise stopped the dash, so in a normal field it rarely got past a block or two. The dash was also only 3 blocks, as an instant teleport.
+- **Fix:**
+  - **Distance:** `abilities.thunderstep.dash-distance: 5` blocks, the level way you face, still an instant teleport plus Speed IV for 5 s.
+  - **Steps:** it steps up onto anything up to 1 block higher (slabs, stairs, path edges, a step in the ground) when there's room on top.
+  - **What stops it:** only a wall 2 or more blocks high, or no headroom on the step.
+  - **Never stops it:** the floor or the block you stand in (slabs, carpet, stairs), grass, flowers or thin snow.
+  - **The swap** (aiming at a player within 10 blocks) is unchanged.
+
+## Off-hand abilities need a hold
+- **What changed:** Crisp, Thunderstep, Pockets, Vitality Vortex, Dimensional Drift, the Bounty Hunter board, Kinetic Burst and Double Jump's off-hand trigger now fire only after right-click is held with the gem in the off hand.
+  - **How long:** `abilities.hold-ticks: 15` (0.75 s), with `abilities.hold-ticks-per-gem.<gem>` overrides.
+  - **While it fills:** a bar in the gem's colour on the action bar (the gem HUD stays off it), a soft rising chime (`sounds.general.hold-charge`) and gem-coloured particles at the off hand.
+- **What cancels it**, costing nothing and starting no cooldown:
+  - letting go (no click for more than `abilities.hold-release-ticks: 6`; the client repeats a held click about every 4 ticks);
+  - a hotbar change, the gem leaving the off hand, or the hand-swap key;
+  - death, logout, world change;
+  - a hit, with `abilities.hold-cancel-on-hit: true` (default false).
+- **Firing:** when full it fires once; holding on doesn't repeat it, so you let go and hold again for the next use.
+- **Never starts or fills a hold:**
+  - eating or drinking;
+  - placing a block;
+  - bows, crossbows, shields, tridents, buckets, pearls and other usable items;
+  - an item already in use;
+  - doors, chests, buttons and other interactable blocks (unless sneaking);
+  - right-clicking an entity.
+- **Unchanged:** Double Jump on double-tap space, feeding Flux an ingot (a click), every main-hand power, and mythics in the off hand.
+- **Lore lines changed:**
+  - `GemType`: every gem's ability line now says "[Hold right-click (off hand)]":
+    - Bounty Hunter, Crisp, Thunderstep (also "dash 5 blocks"), Pockets, Kinetic Burst, Dimensional Drift and Vitality Vortex;
+    - Double Jump reads "[double-tap space, or hold right-click (off hand)]".
+  - `GemManager`: the Drift and Vortex item lines.
+
+## Dash damage
+- **New value:** `abilities.dash.contact-damage: 3.7` (was 4.0). It's still armour-piercing and still at most once per target every 10 ticks.
+- **What a player takes:** ×3 multiplier = 11.1 HP before Protection. Through Protection IV on all four pieces (−64%) that's 4.0 HP, **2 hearts per hit**. With no Protection it's 11.1 HP (5.5 hearts), whatever the armour.
+- **Existing servers:** a config still on 4.0 moves to 3.7 once (balance-version 13).
+
+## Blur only with the gem in the main hand
+- **`abilities.blur.trigger: main-hand`** (or `either-hand`, kept for later). A sword hit with the gem in the off hand makes no clone.
+- **No config to move:** round 2 had no such key, so there's nothing to update. The default makes it main-hand everywhere; a config that was set to `either-hand` moves once.
+- **Lore:** "Blur [Hit with the gem in your main hand]".
+
+## Files
+- **New:**
+  - `AbilityHold.java` (the hold), `HoldMath.java` (its rules), `CitizensClone.java` (optional Citizens clones);
+  - tests `HoldTest.java` (4) and `RoundThreeTest.java` (8).
+- **Changed:**
+  - `GemListener.java`: the off-hand clicks go to the hold; the Blur main-hand check; the Dash default; the 5-block step-up Thunderstep.
+  - `BlurClones.java`: the clone types, safe spawning with logging, the armour stand and its swing.
+  - `BlurMath.java` (`handOk`) and `ThunderstepMath.java` (`path` with step-up).
+  - `GemType.java` and `GemManager.java` (lore).
+  - `SoulboundGemsPlugin.java`: registering the hold; the balance-version 13 update.
+  - `config.yml` and `plugin.yml` (`softdepend: [Citizens]`).
+  - Tests `BlurTest`, `AuditFixesTest` and `FixesRoundTwoTest`: their checks of the old code updated.
+
+## Tested
+- Compiles against paper-api 1.21.11; **all 375 tests pass**.
+- **Covered:**
+  - **The hold:** fires once at 15 ticks, not before and not twice; a tap or a halfway let-go does nothing; the ignored clicks; the bar.
+  - **Thunderstep:** full 5 blocks on open ground and on slabs, carpet, stairs and a dirt-path edge; stops before a 2-high wall at 3 blocks; steps up 1 block but not under a low ceiling; the swap is kept.
+  - **Dash:** 2 hearts through Protection IV, and the 4.0 → 3.7 update.
+  - **Blur:** the main-hand rule, and that a failing spawn (even a missing class) returns no clone and logs instead of throwing.
+
+## Not tested
+- **Nothing in game.** That includes:
+  - whether the Mannequin really is what kicked players (no log);
+  - the armour stand's look and arm swing;
+  - the Citizens path: written by reflection without its jar; any mismatch falls back to the armour stand;
+  - how the hold feels with real client click timing.
+
+## In-game test plan
+1. **Blur:** hit a friend 10 times with the Speed gem in your main hand. Clones appear with lightning, and nobody is kicked (check both players and a third watching). Hit with a sword and the gem in the off hand: no clone.
+2. **Thunderstep:** in an open field you dash 5 blocks. Toward a wall you stop at the wall. On slabs and carpet, and across a dirt path: the full distance. Aimed at a player: you swap.
+3. **Dash** into a friend in Protection IV diamond: about 2 hearts.
+4. **The hold:** Fire gem in the off hand.
+   - Tap right-click: nothing.
+   - Hold under a second: the bar fills and Crisp fires once.
+   - Let go halfway: nothing, and no cooldown.
+5. **No accidents:** eat food and place blocks with the gem in the off hand: no ability fires. Double Jump still works on double-tap space.
+
 # Puff: no more creative flight
 
 ## Cause

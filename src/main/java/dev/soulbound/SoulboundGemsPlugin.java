@@ -157,6 +157,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         captures = new CaptureManager(this);
 
         Bukkit.getPluginManager().registerEvents(listener, this);
+        Bukkit.getPluginManager().registerEvents(listener.abilityHold(), this); // off-hand abilities fire on a held right-click
         Bukkit.getPluginManager().registerEvents(mythics, this);
         Bukkit.getPluginManager().registerEvents(auratus, this);
         Bukkit.getPluginManager().registerEvents(relay, this);
@@ -354,7 +355,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 12) return;
+        if (version >= 13) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -417,7 +418,12 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             for (String k : new String[] {"abilities.blur.combo-window-seconds", "abilities.blur.clone-delay-step-ticks", "cooldowns.blur"})
                 if (c.contains(k, true)) { c.set(k, null); changed.add("removed " + k); }
         }
-        c.set("balance-version", 12);
+        // 13: Dash contact damage 4 -> 3.7 (2 hearts through Protection IV, armour-piercing); Blur only from the main hand.
+        if (version < 13) {
+            if (c.getDouble("abilities.dash.contact-damage", 3.7) == 4.0) { c.set("abilities.dash.contact-damage", 3.7); changed.add("Dash contact damage 4 -> 3.7"); }
+            if ("either-hand".equalsIgnoreCase(c.getString("abilities.blur.trigger", "main-hand"))) { c.set("abilities.blur.trigger", "main-hand"); changed.add("Blur trigger -> main-hand"); }
+        }
+        c.set("balance-version", 13);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

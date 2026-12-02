@@ -4,6 +4,7 @@ main: dev.soulbound.SoulboundGemsPlugin
 api-version: '1.21.11'
 author: Amon
 description: Original Bliss-inspired gem system with Mythics Auratus and Heretic. Not affiliated with Bliss SMP.
+softdepend: [Citizens]
 commands:
   halo:
     description: The Lost Halo, how the Auratus enters a season.

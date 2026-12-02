@@ -112,6 +112,13 @@ public class GemListener implements Listener {
     private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
     private final Map<UUID, Long> lastHurt = new HashMap<>(); // player -> when they last took damage (Life's absorption refill)
     private BlurClones blurClones;
+    private AbilityHold abilityHold;
+
+    /** The off-hand abilities fire only after a held right-click (AbilityHold), then through the usual dispatch. */
+    AbilityHold abilityHold() {
+        if (abilityHold == null) abilityHold = new AbilityHold(plugin, (p, off) -> handleOffhandRightClick(p, off, Action.RIGHT_CLICK_AIR, null));
+        return abilityHold;
+    }
 
     BlurClones blurClones() {
         if (blurClones == null) blurClones = new BlurClones(plugin);
@@ -947,13 +954,14 @@ public class GemListener implements Listener {
         // With the Revenant in the main hand, clicks belong to its powers, not to a gem in the other hand.
         if (plugin.revenant() != null && plugin.revenant().holdsMace(p)) return;
 
-        // Offhand gem activation: Crisp + Bounty Hunter are offhand-hold right-click.
+        // Off-hand gem abilities need a held right-click (AbilityHold); feeding Flux an ingot stays a click.
         if (e.getHand() == EquipmentSlot.OFF_HAND) {
             if (!right) return;
             ItemStack off = p.getInventory().getItemInOffHand();
             if (!gems.isGem(off)) return;
             if (gems.isMythic(off)) { plugin.mythics().handleInteract(e); return; }
-            handleOffhandRightClick(p, off, a, e.getClickedBlock());
+            if (gems.getType(off) == GemType.FLUX && tryIngotCollect(p, p.getInventory().getItemInMainHand())) return;
+            abilityHold().click(p, off, e.getClickedBlock());
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND) return;
@@ -986,7 +994,7 @@ public class GemListener implements Listener {
                 if (gems.isGem(off)) {
                     if (gems.isMythic(off)) { plugin.mythics().handleInteract(e); return; }
                     if (gems.getType(off) == GemType.FLUX && tryIngotCollect(p, inHand)) return;
-                    handleOffhandRightClick(p, off, a, e.getClickedBlock());
+                    abilityHold().click(p, off, e.getClickedBlock()); // eating, placing, using an item: ignored there
                 } else {
                     String offKind = gems.getKind(off);
                     if (offKind != null) handleSpecial(p, off, offKind);
@@ -1921,6 +1929,7 @@ public class GemListener implements Listener {
 
     void shutdown() {
         for (Player p : Bukkit.getOnlinePlayers()) restoreHearts(p);
+        if (abilityHold != null) abilityHold.shutdown();
         for (Player p : Bukkit.getOnlinePlayers()) puffFlightOff(p); // nobody keeps Puff's allowFlight past the plugin
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (pockets.containsValue(p.getOpenInventory().getTopInventory())) p.closeInventory(); // nothing left on the cursor
@@ -2060,7 +2069,7 @@ public class GemListener implements Listener {
             o.setFallDistance(0);
             o.getWorld().spawnParticle(Particle.PORTAL, o.getLocation(), 40, 0.5, 1, 0.5, 0.2);
         } else {
-            p.teleport(thunderstepTarget(p.getLocation(), 3.0));
+            p.teleport(thunderstepTarget(p.getLocation(), Math.max(0.5, plugin.getConfig().getDouble("abilities.thunderstep.dash-distance", 5.0))));
             p.setFallDistance(0);
             p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 3, true, false, true)); // Speed IV, 5 s
         }
@@ -2069,13 +2078,18 @@ public class GemListener implements Listener {
         used(p, GemNames.tx("Thunderstep"));
     }
 
-    /** The furthest spot (up to {@code max}) the level way you face where your body fits (ThunderstepMath). */
+    /**
+     * The furthest spot (up to {@code max}) the level way you face where your body fits, stepping up over anything up
+     * to a block high on the way (ThunderstepMath.path): only a wall 2 or more blocks high stops it.
+     */
     static Location thunderstepTarget(Location from, double max) {
         Vector dir = from.getDirection().setY(0);
-        World w = from.getWorld();
-        double d = ThunderstepMath.reach(from.getX(), from.getY(), from.getZ(), dir.getX(), dir.getZ(), max, (x, y, z) -> solidTop(w.getBlockAt(x, y, z)));
         if (dir.lengthSquared() < 1e-6) return from.clone();
-        return from.clone().add(dir.normalize().multiply(d));
+        World w = from.getWorld();
+        double[] to = ThunderstepMath.path(from.getX(), from.getY(), from.getZ(), dir.getX(), dir.getZ(), max, (x, y, z) -> solidTop(w.getBlockAt(x, y, z)));
+        Location out = from.clone().add(dir.normalize().multiply(to[0]));
+        out.setY(to[1]);
+        return out;
     }
 
     /** A block's solid top (world Y), or NaN when you pass through it: no collision, or a thin snow layer. */
@@ -2373,7 +2387,7 @@ public class GemListener implements Listener {
         var c = plugin.getConfig();
         double distance = Math.max(1, c.getDouble("abilities.dash.distance", 16)), maxRise = Math.max(0, c.getDouble("abilities.dash.max-rise", 16));
         int ticks = Math.max(2, c.getInt("abilities.dash.ticks", 8));
-        double speed = PuffMath.dashSpeed(distance, ticks), dmg = Math.max(0, c.getDouble("abilities.dash.contact-damage", 4.0));
+        double speed = PuffMath.dashSpeed(distance, ticks), dmg = Math.max(0, c.getDouble("abilities.dash.contact-damage", 3.7));
         Vector dir = p.getLocation().getDirection().normalize();
         double startY = p.getLocation().getY();
         p.setFallDistance(0);
@@ -3150,11 +3164,13 @@ public class GemListener implements Listener {
             return;
         }
         if (gtype == GemType.SPEED) {
-            // Blur T2: any melee hit while the Tier 2 Speed gem is in either hand (a sword with the gem in the offhand
-            // counts), never a clone's own hit. One lightning clone per hit (BlurClones).
+            // Blur T2: a melee hit with the Tier 2 Speed gem in the main hand (abilities.blur.trigger: main-hand, or
+            // either-hand), never a clone's own hit. One lightning clone per hit (BlurClones).
             boolean melee = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
                     || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
-            if (BlurMath.triggers(melee, abilityHits > 0, gems.getTier(gem) >= 2, EnergyStage.allowsPowers(gems.getEnergy(gem)))
+            boolean inMain = gems.isGem(p.getInventory().getItemInMainHand()); // heldGem takes the main hand first, so this is that gem
+            if (BlurMath.handOk(plugin.getConfig().getString("abilities.blur.trigger", "main-hand"), inMain)
+                    && BlurMath.triggers(melee, abilityHits > 0, gems.getTier(gem) >= 2, EnergyStage.allowsPowers(gems.getEnergy(gem)))
                     && e.getEntity() instanceof LivingEntity le && !blurClones().isClone(le) && !plugin.eventBlocks(p, "blur")) {
                 useBlur(p, le);
             }
