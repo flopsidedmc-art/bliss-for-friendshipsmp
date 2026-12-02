@@ -640,9 +640,11 @@ public class GemListener implements Listener {
                 // User kit: dodge handled on hit (Phasing). No aura potion.
                 break;
             case LIFE:
-                // User kit: regen + endless Absorption 2, bonus saturation, wither scrubbed
+                // User kit: regen, Absorption 2, bonus saturation, wither scrubbed. Absorption is given only when it has
+                // run out: re-adding it every tick refilled the yellow hearts every 2 s (endless absorption).
                 p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 80, 0, true, false, false));
-                p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));
+                if (!p.hasPotionEffect(PotionEffectType.ABSORPTION))
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));
                 p.addPotionEffect(new PotionEffect(PotionEffectType.SATURATION, 80, 0, true, false, false));
                 p.removePotionEffect(PotionEffectType.WITHER);
                 break;

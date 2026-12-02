@@ -1,3 +1,12 @@
+# Life: no more endless absorption
+
+- **The bug:** Life's passive re-added Absorption II on every passive tick (about every 2 s), which refilled the 4 yellow hearts each time. In a fight that was nearly unlimited absorption.
+- **The fix:** Absorption II (15 s) is now given only when you don't already have it. Hearts you lose come back only after the effect runs out and the next tick gives it again. Regeneration, Saturation and the Wither removal are unchanged.
+- **Files:** `GemListener.java` (the Life passive) and `LifeTest.java` (1 new test).
+- **Tested:** compiles against paper-api 1.21.11; all 349 tests pass.
+- **Not tested in game.**
+- **In-game test plan:** hold a Life gem and get hit until the yellow hearts are gone. They should stay gone until the 15 s effect ends, not come back within about 2 s.
+
 # Mythic events: The Lost Halo and The Heretic's Games
 
 How the Auratus and the Heretic enter a season. Both are run by admins (one of each at a time), saved to disk, and configured under `events.halo` and `events.heretic-games` in config.yml (every key commented). Built with your six defaults, and your change to 6: fragments float on lava and never burn, and the void sends them to world spawn.

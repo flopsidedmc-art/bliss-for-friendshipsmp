@@ -123,4 +123,10 @@ class LifeTest {
         assertEquals("BLOCK_AZALEA_LEAVES_PLACE", c.getString("sounds.life.regrow.event"));
         assertEquals(60, c.getInt("cooldowns.vortex"), "the Vortex keeps its 60 s");
     }
+
+    @org.junit.jupiter.api.Test void absorptionIsNotRefilledEveryTick() throws Exception {
+        String g = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/GemListener.java"));
+        org.junit.jupiter.api.Assertions.assertTrue(g.contains("if (!p.hasPotionEffect(PotionEffectType.ABSORPTION))\n                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));"),
+                "Absorption only once it has run out, not every passive tick");
+    }
 }
