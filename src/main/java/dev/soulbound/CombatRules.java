@@ -121,6 +121,9 @@ final class CombatRules implements Listener {
 
     // ------------------------------------------------------------------ the combat tag
 
+    /** In a fight right now (the combat tag; the Energy Games' combat log reads it before onQuit ends the fight). */
+    boolean tagged(Player p) { return p != null && core.inFight(p); }
+
     /** The player behind some damage: themselves, the shooter of a projectile, whoever lit the TNT, a pet's owner, a cloud's thrower. */
     static Player attacker(Entity damager) {
         if (damager instanceof Player p) return p;

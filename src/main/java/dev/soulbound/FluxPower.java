@@ -232,6 +232,7 @@ final class FluxPower implements Listener {
         }
         if (FluxMath.canGround(w)) {
             Player target = aimedPlayer(p, range(w));
+            if (target != null && plugin.apart(p, target)) target = null; // the Energy Games: the other world can't be grounded
             if (target != null && (gl().isTrusted(p, target))) {
                 p.sendActionBar(LegacyComponentSerializer.legacySection().deserialize("§7" + SmallCaps.of("You can't ground a trusted player")));
                 return false;
@@ -271,7 +272,7 @@ final class FluxPower implements Listener {
         Set<UUID> hit = new HashSet<>();
         Location end = eye.clone().add(dir.clone().multiply(len));
         for (Entity e : world.getNearbyEntities(eye.clone().add(dir.clone().multiply(len / 2)), len / 2 + 2, len / 2 + 2, len / 2 + 2)) {
-            if (!(e instanceof LivingEntity le) || e.equals(p) || (e instanceof Player o && gl().isTrusted(p, o))) continue;
+            if (!(e instanceof LivingEntity le) || e.equals(p) || (e instanceof Player o && gl().isTrusted(p, o)) || plugin.apart(p, e)) continue;
             Vector to = le.getLocation().add(0, le.getHeight() / 2, 0).toVector().subtract(eye.toVector());
             double along = to.dot(dir);
             if (along < 0 || along > len) continue;
@@ -451,6 +452,7 @@ final class FluxPower implements Listener {
         GemManager gems = plugin.gems();
         if (g == null || gems.getType(g) != GemType.FLUX || !EnergyStage.allowsPassives(gems.getEnergy(g)) || gl().isGemDisabled(p)) return;
         if (v instanceof Player o && gl().isTrusted(p, o)) return; // trusted players are never shocked
+        if (plugin.apart(p, v)) return; // nor the other Energy Games world
         long now = System.currentTimeMillis();
         if (!FluxMath.shock(rnd.nextDouble(), cfg("shock.chance", 0.10), shockedAt.get(v.getUniqueId()), now, (long) (cfg("shock.cooldown-seconds", 3) * 1000))) return;
         shockedAt.put(v.getUniqueId(), now);

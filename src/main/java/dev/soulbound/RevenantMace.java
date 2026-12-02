@@ -556,6 +556,7 @@ final class RevenantMace implements Listener, CommandExecutor, TabCompleter {
     /** Hostile mobs, and players who are in survival or adventure and not trusted either way. */
     private boolean isEnemy(Player p, LivingEntity v) {
         if (v.equals(p) || v.isDead() || v instanceof ArmorStand) return false;
+        if (plugin.apart(p, v)) return false; // the Energy Games: the other world is never a target
         if (v instanceof Player o) {
             if (o.getGameMode() != GameMode.SURVIVAL && o.getGameMode() != GameMode.ADVENTURE) return false;
             return !plugin.listener().isTrusted(p, o) && !plugin.listener().isTrusted(o, p);

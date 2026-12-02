@@ -78,6 +78,17 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     HaloHunt halo() { return halo; }
     private HereticGames games;
     HereticGames games() { return games; }
+    private EnergyGames energy;
+    EnergyGames energyGames() { return energy; }
+
+    /**
+     * The Energy Games keep their two groups in separate worlds: true when {@code a} and {@code b} (players, or a pet
+     * and a player) are on opposite sides, so nothing either does may reach the other. False outside the game.
+     */
+    boolean apart(org.bukkit.entity.Entity a, org.bukkit.entity.Entity b) { return energy != null && energy.apart(a, b); }
+
+    /** Combat-tagged right now (the combat rule's tag; false with rules.combat off). */
+    boolean inCombat(Player p) { return combatRules != null && combatRules.tagged(p); }
 
     /** In a Pantheon event where this power is blocked: says so (at most every 2 s) and returns true. */
     boolean eventRefuses(Player p, String power) { return eventBlock != null && eventBlock.refuse(p, power); }
@@ -105,6 +116,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
      */
     public boolean isInSoulboundEvent(Player p) {
         if (p == null) return false;
+        if (energy != null && energy.noKillPoints(p)) return true; // the Energy Games with energy-games.kill-points off
         return finale != null && finale.inBattle(p) || revenant != null && revenant.inBossFight(p) || games != null && games.playing(p);
     }
 
@@ -220,6 +232,15 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(games.kits, this);
             games.start(); // a tournament a restart cut off is cancelled cleanly
         }
+        if (getConfig().getBoolean("events.energy-games.enabled", true)) { // the Energy Games (port of energy_games.sk)
+            energy = new EnergyGames(this);
+            Bukkit.getPluginManager().registerEvents(energy, this);
+        }
+        EnergyCommand energyCommand = new EnergyCommand(this);
+        if (getCommand("eg") != null) {
+            getCommand("eg").setExecutor(energyCommand);
+            getCommand("eg").setTabCompleter(energyCommand);
+        }
         GamesCommand gamesCommand = new GamesCommand(this);
         if (getCommand("hgames") != null) {
             getCommand("hgames").setExecutor(gamesCommand);
@@ -316,6 +337,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         Bukkit.getScheduler().runTaskTimer(this, () -> revenant.tick(), 1L, 1L);
         Bukkit.getScheduler().runTaskTimer(this, () -> auratus.tick(), 1L, 1L);
 
+        if (energy != null) energy.start(); // last: the Gold Gem and the combat rules are up; a running game resumes
         registerRecipes();
         getLogger().info("Soulbound Gems enabled.");
     }
@@ -323,6 +345,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (astral != null) astral.shutdown(); // first: anyone projected or Unbounded is back in their body and game mode
+        if (energy != null) energy.shutdown(); // saved, then every bar, merchant and team colour goes (back on enable)
         if (games != null) games.shutdown(); // every player's things, game mode and gem back, the rising lava gone
         if (halo != null) halo.shutdown(); // a claim in progress is given; the reliquary displays go (rebuilt on enable)
         if (land != null) land.shutdown(); // every Crisp and Vitality Vortex change goes back at once

@@ -162,6 +162,7 @@ final class TemporalDomain implements Listener {
             .filter(p->p.getLocation().distanceSquared(owner.getLocation())<=radius*radius && !p.isDead() && !contains(p.getUniqueId())
                 && !p.isInsideVehicle() && !plugin.listener().isTrusted(owner,p) && !plugin.listener().isTrusted(p,owner)
                 && !plugin.inPantheonEvent(p) // never taken out of a Pantheon event
+                && !plugin.apart(owner,p) // nor across the Energy Games' two worlds
                 && (p.getGameMode()==GameMode.SURVIVAL||p.getGameMode()==GameMode.ADVENTURE))
             .sorted(Comparator.comparingDouble(p->p.getLocation().distanceSquared(owner.getLocation())))
             .limit(Math.max(1,Math.min(16,(int)cfg("max-opponents",8)))).forEach(caught::add);

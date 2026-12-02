@@ -325,7 +325,8 @@ public final class RelayGem implements Listener {
             if (v.getGameMode() != GameMode.SURVIVAL && v.getGameMode() != GameMode.ADVENTURE) return;
             if (plugin.listener().isTrusted(attacker, v) || plugin.listener().isTrusted(v, attacker)) return;
             var team = attacker.getScoreboard().getEntryTeam(attacker.getName());
-            if (team != null && team.hasEntry(v.getName())) return;
+            // a shared team is your side, except the Energy Games' teams (every participant is on one, and they fight)
+            if (team != null && team.hasEntry(v.getName()) && !team.getName().startsWith("sg_eg_")) return;
             long cutoff = now() - cfgL("temporal.charge.afk-timeout-seconds", 30) * 1000;
             if (lastActive.getOrDefault(v.getUniqueId(), 0L) < cutoff || lastActive.getOrDefault(attacker.getUniqueId(), 0L) < cutoff) return;
             gain(v, cfgI("temporal.charge.received", 4));

@@ -350,6 +350,7 @@ final class HereticGames implements Listener {
 
     String open() {
         if (phase != GamesMath.Phase.IDLE) return "A tournament is already open or running.";
+        if (plugin.energyGames() != null && plugin.energyGames().running()) return "The Energy Games are running (/eg end first).";
         String why = notReady();
         if (why != null) return why;
         arena = arenas.get(current);

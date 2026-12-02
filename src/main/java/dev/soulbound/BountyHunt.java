@@ -202,6 +202,10 @@ final class BountyHunt implements Listener {
 
     /** The 5-slot offering for {@code target}. */
     void openOffer(Player p, Player target) {
+        if (plugin.apart(p, target)) { // the Energy Games: nobody hunts across the two worlds
+            p.sendMessage(Component.text("You can't hunt someone in the other Energy Games world.", NamedTextColor.RED));
+            return;
+        }
         OfferHolder h = new OfferHolder(target.getUniqueId(), target.getName());
         Inventory inv = Bukkit.createInventory(h, InventoryType.HOPPER, Component.text("Offer to the hunt: ").append(nameFor(p, target)));
         h.inv = inv;
