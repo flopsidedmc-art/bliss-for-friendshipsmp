@@ -2123,12 +2123,47 @@ public class GemListener implements Listener {
     private void useSpeedyStorm(Player p, int energy) {
         storms.put(p.getUniqueId(), new SpeedStorm(p.getLocation().clone(), System.currentTimeMillis() + 30_000L, 8));
         stormLastStrike.put(p.getUniqueId(), 0L);
+        stormCursorStrike(p);
         // Store cloud count in a field so subsequent clicks can summon more
         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 600, 1, true, false, false));
         GemSounds.play(plugin, "speed.speedy-storm", p.getLocation());
         p.sendMessage(ChatColor.AQUA + GemNames.tx("Speedy Storm unleashed. Charges left: ")
                 + ChargePools.available(plugin, p, "storm") + "/" + ChargePools.maxCharges(plugin, "storm") + ".");
         used(p, GemNames.tx("Speedy Storm"));
+    }
+
+    /**
+     * Speedy Storm also strikes once where you aim (abilities.storm.cursor): everyone but you and your trusted players
+     * within its radius gets one more level of Slowness (I, II, then III; each cast's strike stacks) and can't use wind
+     * charges while it lasts.
+     */
+    private void stormCursorStrike(Player p) {
+        var c = plugin.getConfig();
+        String k = "abilities.storm.cursor.";
+        double range = Math.max(1, c.getDouble(k + "range", 30));
+        Block aimed = p.getTargetBlockExact((int) Math.ceil(range), org.bukkit.FluidCollisionMode.NEVER);
+        World w = p.getWorld();
+        Location at;
+        if (aimed != null) at = aimed.getLocation().add(0.5, 1, 0.5);
+        else {
+            at = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(range));
+            at.setY(w.getHighestBlockYAt(at) + 1);
+        }
+        particleBolt(at);
+        GemSounds.play(plugin, "speed.storm-bolt", at);
+        double r = Math.max(0.5, c.getDouble(k + "radius", 3));
+        int ticks = (int) Math.max(1, c.getDouble(k + "seconds", 6) * 20);
+        int max = Math.max(1, Math.min(3, c.getInt(k + "max-slowness", 3)));
+        for (Entity e : w.getNearbyEntities(at, r, r + 1, r)) {
+            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
+            if (o.getLocation().distanceSquared(at) > (r + 1) * (r + 1)) continue;
+            PotionEffect had = o.getPotionEffect(PotionEffectType.SLOWNESS);
+            int amp = StormMath.stackedSlowness(had == null ? -1 : had.getAmplifier(), max);
+            o.removePotionEffect(PotionEffectType.SLOWNESS); // a lower level never replaces a longer one on its own
+            o.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, amp, true, false, true));
+            o.setCooldown(Material.WIND_CHARGE, Math.max(o.getCooldown(Material.WIND_CHARGE), ticks)); // no wind charges meanwhile
+            o.sendMessage(ChatColor.GRAY + "The storm strikes you: Slowness " + (amp + 1) + ", and no wind charges for " + (ticks / 20) + "s.");
+        }
     }
 
     /**

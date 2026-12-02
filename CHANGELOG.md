@@ -1,3 +1,18 @@
+# Speedy Storm: a strike where you aim
+
+- **What it does:** each Speedy Storm cast now also strikes once where you aim, alongside the storm that follows you as before. The spot is the block you're looking at within 30 blocks, or 30 blocks ahead on the ground if you aren't looking at one. The bolt is drawn in particles like the storm's own, so there's no loud thunder.
+- **Who it hits:** everyone within 3 blocks of the strike, except you and your trusted players.
+  - **Stacking Slowness:** they get one more level than they have now: I, then II, then III at most. Each cast's strike adds a level, and Speedy Storm has 3 charges.
+  - **No wind charges:** they can't use them while the Slowness lasts (6 s, restarted by each strike).
+- **Config:** `abilities.storm.cursor`: `range` 30, `radius` 3, `seconds` 6, `max-slowness` 3.
+- **Lore:** it mentions the strike.
+- **Files:** `GemListener.java` (`stormCursorStrike`), new `StormMath.java` (the stacking), `GemType.java`, `config.yml`, new `StormTest.java` (2 tests).
+- **Tested:** compiles against paper-api 1.21.11; all 358 tests pass. **Not tested in game.**
+- **In-game test plan:**
+  1. Aim at a friend who isn't trusted, 15 blocks away, and cast Speedy Storm: a bolt lands at them. They get Slowness I and can't throw a wind charge.
+  2. Cast twice more: Slowness II, then III.
+  3. A trusted player standing in the strike is untouched.
+
 # Fixes from the practice server, round 2
 
 ## 1. Life: infinite absorption

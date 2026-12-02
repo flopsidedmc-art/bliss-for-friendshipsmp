@@ -628,6 +628,11 @@ fire:
 abilities:
   storm: # Speed gem, Speedy Storm
     charges: 3
+    cursor: # each cast also strikes once where you aim (a block within range, or that far ahead on the ground)
+      range: 30
+      radius: 3 # everyone this close but you and your trusted players
+      seconds: 6 # their Slowness and the wind charge lock last this long (each strike starts it again)
+      max-slowness: 3 # each strike adds a level: I, II, then III at most
     # Each charge takes cooldowns.storm seconds to come back (also editable in /config).
     # Add "charge-recharge-seconds: <n>" here to override that.
   dash: # Puff gem, Dash: a fast dash where you look; it stops when the distance is used up (no flying off)
