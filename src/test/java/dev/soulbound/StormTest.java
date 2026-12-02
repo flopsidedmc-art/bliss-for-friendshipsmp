@@ -24,7 +24,8 @@ class StormTest {
         String g = Files.readString(Path.of("src/main/java/dev/soulbound/GemListener.java"));
         int a = g.indexOf("private void stormCursorStrike(Player p) {");
         String b = g.substring(a, g.indexOf("/**", a));
-        assertTrue(g.contains("stormLastStrike.put(p.getUniqueId(), 0L);\n        stormCursorStrike(p);"), "once per cast");
+        assertTrue(g.contains("private void useSpeedyStorm(Player p, int energy) {\n        stormCursorStrike(p);"), "once per cast");
+        assertFalse(g.contains("SpeedStorm") || g.contains("stormTick("), "only the aimed strike: no storm following you");
         assertTrue(b.contains("p.getTargetBlockExact("), "where you aim");
         assertTrue(b.contains("isTrusted(p, o)") && b.contains("o.getUniqueId().equals(p.getUniqueId())"), "never you or your trusted players");
         assertTrue(b.contains("o.setCooldown(Material.WIND_CHARGE,"), "no wind charges");

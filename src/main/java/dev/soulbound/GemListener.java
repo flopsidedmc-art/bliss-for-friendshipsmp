@@ -117,8 +117,6 @@ public class GemListener implements Listener {
         if (blurClones == null) blurClones = new BlurClones(plugin);
         return blurClones;
     }
-    private final Map<UUID, SpeedStorm> storms = new HashMap<>();
-    private final Map<UUID, Long> stormLastStrike = new HashMap<>();
     private final Map<UUID, Long> amplifyCooldown = new HashMap<>();
     // Astra systems (user-supplied kit). Abilities are offhand-right-click only.
     private final Map<UUID, Long> gemDisabledUntil = new HashMap<>();
@@ -144,13 +142,6 @@ public class GemListener implements Listener {
     private final Map<UUID, Long> overdriveUntil = new HashMap<>();
     private final Map<UUID, Integer> overdriveTaken = new HashMap<>();
     private final Map<UUID, Boolean> overdriveArmed = new HashMap<>();
-
-    private static class SpeedStorm {
-        Location loc;
-        long until;
-        int radius;
-        SpeedStorm(Location loc, long until, int radius) { this.loc = loc; this.until = until; this.radius = radius; }
-    }
 
     private static class FireCamp {
         Location loc;
@@ -451,7 +442,6 @@ public class GemListener implements Listener {
     public void tick() {
         long now = System.currentTimeMillis();
         fireTick(now);
-        stormTick(now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             drawChadDots(p, now);
             ItemStack gem = findGem(p);
@@ -765,11 +755,6 @@ public class GemListener implements Listener {
 
     private String tier2Glyph() {
         return "\uA43A"; // pack icon: blissgems:gems/icons/tier2.png
-    }
-
-    private boolean isLiveStorm(UUID ownerId, long now) {
-        SpeedStorm storm = storms.get(ownerId);
-        return storm != null && storm.until > now;
     }
 
     private boolean isLiveCampfire(UUID ownerId, long now) {
@@ -2119,13 +2104,9 @@ public class GemListener implements Listener {
         return best;
     }
 
-    /** Speedy Storm [Right Click]: summon up to 3 cloud projectiles that create AoE zones. */
+    /** Speedy Storm [Right Click]: one strike where you aim (stormCursorStrike); 3 charges. */
     private void useSpeedyStorm(Player p, int energy) {
-        storms.put(p.getUniqueId(), new SpeedStorm(p.getLocation().clone(), System.currentTimeMillis() + 30_000L, 8));
-        stormLastStrike.put(p.getUniqueId(), 0L);
         stormCursorStrike(p);
-        // Store cloud count in a field so subsequent clicks can summon more
-        p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 600, 1, true, false, false));
         GemSounds.play(plugin, "speed.speedy-storm", p.getLocation());
         p.sendMessage(ChatColor.AQUA + GemNames.tx("Speedy Storm unleashed. Charges left: ")
                 + ChargePools.available(plugin, p, "storm") + "/" + ChargePools.maxCharges(plugin, "storm") + ".");
@@ -2195,54 +2176,6 @@ public class GemListener implements Listener {
         }
         w.spawnParticle(Particle.ELECTRIC_SPARK, ground.clone().add(0, 0.3, 0), 30, 0.4, 0.2, 0.4, 0.6);
         w.spawnParticle(Particle.END_ROD, ground.clone().add(0, 0.2, 0), 10, 0.3, 0.1, 0.3, 0.12);
-    }
-
-    /** A low grey storm cloud hanging over the storm while it lasts. */
-    private void stormClouds(SpeedStorm storm) {
-        World w = storm.loc.getWorld();
-        if (w == null) return;
-        for (int i = 0; i < 6; i++) {
-            Location c = storm.loc.clone().add((Math.random() - 0.5) * storm.radius * 2, 9 + Math.random() * 2, (Math.random() - 0.5) * storm.radius * 2);
-            w.spawnParticle(Particle.CLOUD, c, 6, 1.2, 0.3, 1.2, 0.005);
-            w.spawnParticle(Particle.LARGE_SMOKE, c, 2, 1.0, 0.2, 1.0, 0.002);
-        }
-    }
-
-    private void stormTick(long now) {
-        for (var entry : new java.util.HashMap<>(storms).entrySet()) {
-            UUID ownerId = entry.getKey();
-            SpeedStorm storm = entry.getValue();
-            if (storm.until < now) { storms.remove(ownerId); stormLastStrike.remove(ownerId); continue; }
-            Player owner = Bukkit.getPlayer(ownerId);
-            World w = storm.loc.getWorld();
-            if (w == null) continue;
-            if (owner != null && owner.isOnline()) {
-                storm.loc = owner.getLocation().clone();
-                owner.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, true, false, false));
-            }
-            stormClouds(storm);
-            Long last = stormLastStrike.get(ownerId);
-            if (last != null && now - last < 2000) continue;
-            stormLastStrike.put(ownerId, now);
-            for (int i = 0; i < 3; i++) {
-                Location at = storm.loc.clone().add((Math.random() - 0.5) * storm.radius * 2, 0,
-                        (Math.random() - 0.5) * storm.radius * 2);
-                at.setY(w.getHighestBlockYAt(at) + 1);
-                particleBolt(at);
-                GemSounds.play(plugin, "speed.storm-bolt", at);
-                for (Entity e : w.getNearbyEntities(at, 3, 4, 3)) {
-                    if (!(e instanceof Player o)) continue;
-                    if (owner != null && (o.getUniqueId().equals(ownerId) || isTrusted(owner, o))) {
-                        o.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 2, true, false, false));
-                        o.sendMessage(ChatColor.AQUA + "Storm surge: Speed 3!");
-                    } else if (owner == null || !o.getUniqueId().equals(ownerId)) {
-                        o.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, true, false, false));
-                        o.setCooldown(Material.WIND_CHARGE, 100);
-                        o.sendMessage(ChatColor.GRAY + "The storm roots you and disables your wind charges...");
-                    }
-                }
-            }
-        }
     }
 
     /**

@@ -1,3 +1,15 @@
+# Speedy Storm: only the aimed strike
+
+- **What changed:** Speedy Storm is now only the strike where you aim. Each cast is one particle bolt where you're looking, within 30 blocks. Everyone within 3 blocks of it, except you and your trusted players, goes up one Slowness level (I, II, then III at most) and can't use wind charges for 6 s. The 3 charges and their 120 s recharges are unchanged.
+- **Removed:** the 30 s storm that followed you:
+  - its clouds and the random bolts every 2 s;
+  - Speed III for your team from those bolts, and Slowness III for enemies;
+  - the Speed II the caster got.
+- **Lore:** "Speedy Storm [Right-click] a lightning strike where you aim (stacking Slowness I-III, no wind charges), 3 charges."
+- **Files:** `GemListener.java` (the following storm, its tick and clouds removed), `GemType.java`, `config.yml` (a comment), `StormTest.java`.
+- **Tested:** compiles against paper-api 1.21.11; all 358 tests pass. **Not tested in game.**
+- **In-game test plan:** cast Speedy Storm at an untrusted friend. A bolt lands on them, they're slowed and can't throw wind charges, and nothing follows you around afterwards.
+
 # Speedy Storm: a strike where you aim
 
 - **What it does:** each Speedy Storm cast now also strikes once where you aim, alongside the storm that follows you as before. The spot is the block you're looking at within 30 blocks, or 30 blocks ahead on the ground if you aren't looking at one. The bolt is drawn in particles like the storm's own, so there's no loud thunder.
