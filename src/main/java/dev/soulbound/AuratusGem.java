@@ -1607,13 +1607,19 @@ final class AuratusGem implements Listener {
 
     /** Hauling Strike's extra reach, only while the gem is held. */
     private void updateReach(Player p) {
-        boolean want = holds(p) && cfgD("passives.hauling-strike-extra-reach", 1.0) > 0;
-        if (want == reachApplied.contains(p.getUniqueId())) return;
+        double amount = holds(p) ? Math.max(0, cfgD("passives.hauling-strike-extra-reach", 1.0)) : 0;
+        if (amount > 0 && plugin.prismaticEdge() != null && plugin.prismaticEdge().holds(p)) { // with the Edge too: never past prismatic-edge.reach.max
+            double cap = plugin.getConfig().getDouble("prismatic-edge.reach.max", 5.0) - 3.0 - plugin.getConfig().getDouble("prismatic-edge.reach.bonus", 1.5);
+            amount = Math.max(0, Math.min(amount, cap));
+        }
         AttributeInstance a = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         if (a == null) return;
-        if (a.getModifier(reachKey) != null) a.removeModifier(reachKey);
-        if (want) {
-            a.addTransientModifier(new AttributeModifier(reachKey, cfgD("passives.hauling-strike-extra-reach", 1.0), AttributeModifier.Operation.ADD_NUMBER));
+        AttributeModifier cur = a.getModifier(reachKey);
+        if (cur != null && Math.abs(cur.getAmount() - amount) < 1e-9 && amount > 0 == reachApplied.contains(p.getUniqueId())) return;
+        if (cur == null && amount <= 0 && !reachApplied.contains(p.getUniqueId())) return;
+        if (cur != null) a.removeModifier(reachKey);
+        if (amount > 0) {
+            a.addTransientModifier(new AttributeModifier(reachKey, amount, AttributeModifier.Operation.ADD_NUMBER));
             reachApplied.add(p.getUniqueId());
         } else {
             reachApplied.remove(p.getUniqueId());

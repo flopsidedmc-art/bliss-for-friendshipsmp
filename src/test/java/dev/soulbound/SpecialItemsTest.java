@@ -24,7 +24,7 @@ class SpecialItemsTest {
     }
 
     @Test void thePackHasThem() throws Exception {
-        try (ZipFile z = new ZipFile("resource-pack/Relay-Temporal-Pack.zip")) {
+        try (ZipFile z = new ZipFile("resource-pack/Solstice-SMP-Pack.zip")) {
             for (String n : new String[] {"upgrader", "trader", "energy_bottle"}) {
                 assertNotNull(z.getEntry("assets/blissgems/items/" + n + ".json"), n + " item definition");
                 assertNotNull(z.getEntry("assets/blissgems/models/item/" + n + ".json"), n + " model");

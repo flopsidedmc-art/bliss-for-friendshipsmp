@@ -1,3 +1,13 @@
+# Resource pack
+
+`Solstice-SMP-Pack.zip` is the complete Solstice SMP pack (Minecraft Java 1.21.11 to 26.2, pack format 75-88): no other
+pack is needed. It replaces the old `Relay-Temporal-Pack.zip` overlay and already contains everything that overlay had
+(the Relay, Revenant, finale, Auratus, Gold Gem, Halo, the special items and the repurpose overlays) plus the glowing
+gems and the Prismatic Edge (`blissgems:prismatic_edge`: an iridescent greatsword, held bigger than a normal sword;
+the plugin sets it as the Edge's item model). The notes below describe the parts it took over from the overlay.
+
+---
+
 # Relay temporal resource pack
 
 `Relay-Temporal-Pack.zip` is an **overlay**, not a complete pack. It only works together with the main Bliss / Soulbound Gems pack:

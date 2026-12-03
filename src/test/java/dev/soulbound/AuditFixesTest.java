@@ -116,7 +116,7 @@ class AuditFixesTest {
         }
         assertEquals(List.of(), missing);
         assertTrue(c.getBoolean("energy.glint-at-max"));
-        assertEquals(6.5, c.getDouble("prismatic-edge.reach"));
+        assertEquals(1.5, c.getDouble("prismatic-edge.reach.bonus")); // the Edge rebuilt: reach is a bonus now
         assertEquals(30, c.getInt("shadow-stalker.base-seconds"));
     }
 }

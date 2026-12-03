@@ -1,3 +1,190 @@
+# The Prismatic Edge, rebuilt from scratch
+
+## What I found first
+- **The old PrismaticEdge.java** had:
+  - Dismantle and Cleave on left-click, and a 1.25 s parry on right-click;
+  - an aim tracer, reach markers and an orbit, drawn by a task that never stopped;
+  - `createEdge`, `isEdge` and `give` (`/blissop pris`).
+- **Outside it,** item provenance and Wealth's Amplification skip the Edge.
+- **Not in this code:** the Energy Games prize, a two-worlds rule, an "only one Edge" check, or any protection on the Edge. So there was nothing of those to keep. Uniqueness is new, as you asked.
+- **The hidden `prismatic` tag is kept,** so anything that recognised an Edge still does.
+
+## The item
+- **Look:**
+  - a netherite sword with `item_model blissgems:prismatic_edge` (in the new pack);
+  - the rainbow name "ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ (14/20)", or "(ʀᴇᴀᴅʏ)";
+  - lore listing the abilities, their controls and "+1.5 reach";
+  - unbreakable.
+- **Existing Edges** are restyled when a player joins, picks one up or holds it.
+- **Glint:** the enchantment glint is always off, even when enchanted, except while the drill is ready. The shimmer only ever means READY.
+- **Only one exists.** `prismatic-edge.yml` holds its id. Any other copy is deleted wherever it's seen, with a console line:
+  - an Edge that isn't the current one;
+  - a second copy in one inventory;
+  - a copy while someone online really has it;
+  - a copy dropped on the ground.
+  - `/blissop pris` makes a new Edge, and any older one becomes a copy. An Edge from before this version becomes the one, if none is registered yet.
+- **Drops on death** like any item, so the killer can take it. Its drill charge resets.
+- **Never in a container:**
+  - not chests, barrels, the ender chest, shulkers, bundles, hoppers, droppers or furnaces;
+  - not item frames, allays, armour stands, pots or shelves;
+  - not crafting grids.
+  - Enchanting tables and anvils are allowed, since you said it will be enchanted.
+- **On the ground:** it floats on lava and never burns, cactus and explosions can't destroy it, it never despawns, and the void returns it to the world's spawn. Mobs can't pick it up.
+- **Pickup is announced:** "<player> now holds the Prismatic Edge".
+
+## Reach
+- **+1.5 reach** (`prismatic-edge.reach.bonus`) as an attribute on the item, main hand only, so it never sticks to a player. Block reach gets the same (`reach.blocks: true`).
+- **The sword's own damage is kept.** A modifier on the item replaces the sword's built-in damage and speed, so 8 damage and 1.6 speed are added back on the item.
+- **With the Auratus** held at the same time, its +1 shrinks so the total never passes `reach.max` (5.0).
+- **The indicator** is shown only to you, every 2 ticks, about 50 particles:
+  - a 90° arc at your full reach, chest high, white with a scrolling rainbow line on it;
+  - a dot where your look meets your reach, white with a rainbow dot on top, placed on the block or entity you'd actually hit, never through a wall.
+  - It's off when the Edge isn't in your main hand, in spectator, or with `reach.indicator: false`.
+
+## Every hit
+- **Sound:** a high sweep, `ENTITY_PLAYER_ATTACK_SWEEP` at pitch 1.7 ±0.1, volume 0.8. That's the Heretic's sound pitched up; the sound check allows that one share (`sounds.prismatic-edge.hit`).
+- **The arc:** a flat 140° arc around you at chest height, from your right to your left, 1.6 blocks out. Grey dust with white wax sparks. Once per hit, seen by everyone.
+
+## Prism mana
+- **The bar:** 0–100, refilling 10 a second (empty to full in 10 s), full on join, per player.
+- **Costs:** dash 15, slash 35, parry 15. A successful parry refunds 10. Too little mana does nothing, with a soft tick.
+- **No cooldowns** apart from anti-spam gaps: slash 1 s, parry 0.75 s.
+- **Shown on the XP bar, not the hotbar sweep.** While an item is on cooldown, the vanilla client doesn't send a right-click in the air for it, so the parry would only have worked when clicking a block.
+  - While the Edge is in your main hand, the bar's fill is your mana and the level number stays your real one. It's sent only to you, re-sent every 2 ticks, and your real bar comes back when the Edge leaves your hand.
+
+## Movement: the air dash
+- **Trigger:** in the air (not swimming, gliding or riding), double-tap W, A, S or D: press, release, press within 250 ms. It uses Paper's `PlayerInputEvent`, which Paper 1.21.11 has. A server without it logs one line and turns the dash and parry off.
+- **The move:** 6 blocks across and 2.5 up over 4 ticks, then normal falling. A wall stops it.
+- **Charges:** 2 per airtime, all back on landing.
+- **Look and sound:**
+  - a quiet amethyst sound (`BLOCK_AMETHYST_CLUSTER_FALL`, pitch 1.3–1.7);
+  - breadcrumb circles every 0.6 blocks, alternating rainbow and white, 0.4 across and facing the dash, fading over 1 s.
+- **Rules:** it's an event-blocked movement power (`edge-dash`), so Motion blocks it.
+
+## Damage: the Shrine slash
+- **Trigger:** double left-click a block within 350 ms.
+- **The arc:** it lies in your swing plane, your look and your flat right. Its radius is the distance to the block you clicked (at least 3), its middle is that block, and it runs 10 blocks along the curve from your right to your left, 1 block thick.
+  - Looking level, it's flat.
+  - Looking down, it digs in diagonally, deepest at the middle, its ends curving back up toward eye level.
+  - Looking up, it's tilted the other way.
+- **The show:** white squares sweep along it over 3 ticks, then rainbow squares burst, then every block on it breaks at once with a sharp cut (`ITEM_TRIDENT_RIPTIDE_2` high, plus `BLOCK_AMETHYST_BLOCK_BREAK`).
+  - I used Riptide 2 because Riptide 1 is already Speed's Blur sound.
+- **What breaks** (the same rules as the drill):
+  - **Drops** are as if mined with the right tool: a pickaxe for stone and ores, a shovel for dirt, an axe for wood, a hoe for leaves, otherwise the sword. Fortune or Silk Touch only if the Edge has it.
+  - **Containers** drop what's in them.
+  - **Liquids** are passed through.
+  - **Never broken:**
+    - unbreakable blocks (bedrock, barriers, command, structure and jigsaw blocks, end portal frames, light blocks, portals);
+    - the land keep-out (`land.protected` boxes, the spawn radius, Pantheon arena points, running capture points, Rift areas, the finale arena);
+    - the repair Pedestal, Halo reliquaries, and land a gem has changed for a while.
+- **Damage:** everyone whose hitbox touches the cut, or the block above it, takes `slash.damage` once per slash. Never you; trusted players only with `slash.hit-trusted`.
+- **Damage numbers, my call:** both `slash.damage` and `drill.damage` are 10 HP before armour (5 hearts), the ability cap and Broken ×2 apply, and armour counts.
+  - That matches your "10 = 5 hearts" for the drill.
+  - With the ×3 ability multiplier on top it would be 30 HP, so it isn't applied. Say if you want it.
+- **Easy to extend:** it lives in its own class, `ShrineSlash.java`.
+
+## Defence: the parry
+- **The window:** right-click opens 500 ms. The first melee or projectile hit in it is negated.
+- **Reflect:** half of that hit goes back to the attacker, and a projectile bounces back.
+- **Mana:** costs 15; a successful parry refunds 10.
+- **A hit that was already cancelled** never triggers it.
+- **The show:**
+  - white and pale-lavender four-point stars in an arc around you;
+  - rainbow sparks and end rods;
+  - a bright chime and a clang (`BLOCK_NOTE_BLOCK_IRON_XYLOPHONE` high plus `ITEM_ARMOR_EQUIP_NETHERITE`), not the Aegis sound.
+
+## Ultimate: the Prismatic Drill
+- **Charge:** 20 hits on untrusted players, melee and slash both counting. Mobs, yourself, and cancelled or parried hits don't count. The name shows it, and at 20 it shimmers, says READY, chimes and pops rainbow squares. Death resets it.
+- **Activation:**
+  - While ready, a backstep (double-tap S in the air) opens a 2 s window.
+  - A double left-click in it (air, a block or a player) fires the drill, always the drill and never the slash.
+  - Mana must have been full before the backstep, and the drill then empties it. If it wasn't, the double left-click just gives the "not ready" tick.
+- **The phases:**
+  1. **Spin-up (20 ticks):** a white double helix winds up about 6 blocks with rainbow sparks and a rising breeze whir (`ENTITY_BREEZE_WHIRL`). You're held in place but can look around.
+  2. **The drill (up to 40 ticks):** you launch the way you look at 0.6 blocks a tick for up to 20 blocks, inside a 3-block-wide spinning helix.
+     - It carves a 3×3 tunnel, at most 9 blocks a tick, with the slash's rules; a never-break block stops it there.
+     - Anyone within 2.5 blocks of the path is pulled in and hit once for 10 HP, credited to you. The vanilla death message then names the item.
+  3. **The end:** a big rainbow burst, a crack and a deep note (`BLOCK_HEAVY_CORE_BREAK` plus a low didgeridoo). The charge goes back to 0 and the glint goes off.
+- **No damage** from blocks, suffocation, cramming or falling during it and for 2 s after.
+- **It ends at once** on death, logout, world change, a disabled gem or an event block, with no tasks left behind. It's a movement power for the event blocks (`edge-drill`).
+
+## Config and clean-up
+- **Config:** `prismatic-edge:` has `reach`, `mana`, `dash`, `slash`, `parry` and `drill`, all commented, and sounds are under `sounds.prismatic-edge`.
+- **Old keys removed once** (balance-version 14): `cleave-*`, `dismantle-*`, `parry-window-ms`, `parry-reflect-hp`, `parry-cooldown-seconds` and `marker-interval-ticks`. `reach: 6.5` becomes the new `reach:` section.
+- **Nothing lingers:**
+  - every repeating task stops on its own;
+  - per-player state is dropped on logout, death and world change;
+  - plugin disable ends any drill and gives everyone's real XP bar back.
+
+## The pack
+- `resource-pack/Solstice-SMP-Pack.zip` (your new complete pack) replaces `Relay-Temporal-Pack.zip`.
+- It already contains everything the old one had, plus the glowing gems and the Edge.
+- Three tests that read the pack now point at it, and the pack README says so.
+
+## Files
+- **New:**
+  - `EdgeMath.java` (the maths), `EdgeMoves.java` (dash and parry), `ShrineSlash.java`, `EdgeDrill.java`, `EdgeBreak.java` (what breaks and its drops);
+  - the test `EdgeTest.java` (13 tests).
+- **Rewritten:** `PrismaticEdge.java` (the item, uniqueness, guards, reach, indicator, hits, mana, charge).
+- **Changed:**
+  - `SoulboundGemsPlugin.java`: registering the parts; shutdown; balance-version 14.
+  - `GemListener.java`: `abilityHitting()`.
+  - `EventBlock.java`: `edge-dash` and `edge-drill` in the movement group.
+  - `AuratusGem.java`: its reach capped with the Edge.
+  - `HaloHunt.java`: `isShrine` usable by the Edge.
+  - `config.yml`.
+  - Tests:
+    - `GemSoundsTest` (the shared sweep);
+    - `AuditFixesTest` and `RoundThreeTest` (pinned values);
+    - `SpecialItemsTest`, `OverlayAnimTest` and `CameraOverlayTest` (the pack's name).
+  - `resource-pack/`.
+
+## Tested
+- Compiles against paper-api 1.21.11; **all 387 tests pass**.
+- Covered:
+  - mana costs, refill, refund, the time to full, and the bar's fill;
+  - the drill charge (what counts, the 20 cap, the glint rule, reset on death);
+  - the drill path (20 blocks, the 40-tick cap) and the 3×3 tunnel at right angles to it;
+  - double-tap timing (too slow, held, a third tap) and per-key detection;
+  - 2 charges with ground recharge, and the dash direction for each key and facing;
+  - the slash arc: every point at the radius, 10 blocks along the curve, its middle where you look, flat when level, at 45° down deepest in the middle with its ends rising, at 45° up tilted the other way, and its blocks gap-free;
+  - the never-break list, the keep-out checks and the right-tool drops;
+  - slash damage once per target, the cut band, never yourself;
+  - the parry window, reflect and gaps, never on a cancelled hit;
+  - the item, uniqueness and ground-protection code, and the old keys gone.
+
+## Not tested
+- **Nothing in game.** That includes:
+  - every particle, sound and timing;
+  - the reach in practice;
+  - whether the XP-bar display holds when you pick up real XP (it's re-sent every 2 ticks);
+  - the dash's feel and wall stop;
+  - the slash and drill breaking real terrain;
+  - the parry against real arrows;
+  - the pack model in a client.
+
+## In-game test plan
+1. **Reach:** `/blissop pris` gives the new greatsword. Hit a friend from about 4.5 blocks: it lands. Swap to another item: 3-block reach again.
+2. **Dash:** jump and double-tap D. You dash right and up with a soft chime, and rainbow and white circles hang and fade. Dash again with A. A third double-tap does nothing until you land.
+3. **Slash:**
+   - Double left-click a wall while looking level: a flat curved cut.
+   - Look diagonally down at the ground and do it again: it digs in diagonally.
+   - A friend on the line takes damage.
+   - At spawn and on bedrock nothing breaks.
+4. **Parry:**
+   - Right-click just as a friend swings: no damage for you, they take some back, and white star sparkles burst.
+   - Right-click more than half a second early: the hit lands.
+5. **Drill:**
+   - Enchant the Edge: no shimmer.
+   - Hit friends 20 times: it shimmers and says READY.
+   - With full mana, jump, double-tap S, then double left-click within 2 s: the helix spins up, then you drill forward through the terrain, and a friend near the path is pulled in and takes 5 hearts before armour, once.
+6. **Mana:** use abilities until mana is low. The XP bar's fill shows your mana and your level number stays. The parry still works when you have 15.
+7. **Uniqueness:**
+   - Die with the Edge: it drops and the killer can pick it up (announced).
+   - Try a chest, a bundle or an item frame: refused.
+   - Throw it in lava: it floats.
+   - `/blissop pris` again: the old one vanishes when seen, with a console line.
+
 # Round 3: hold-to-use off-hand abilities, Dash, Blur main hand; Blur kick, Thunderstep 5 blocks
 
 ## Blur kicks players

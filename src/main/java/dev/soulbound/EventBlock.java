@@ -26,7 +26,7 @@ final class EventBlock {
             "astral", List.of("projection", "unbounded"),
             "repurpose", List.of("repurpose"),
             "movement", List.of("dash", "double-jump", "drift", "golden-drill", "bloodlinking", "auratus-chains", "flagpole",
-                    "overdrive-speed", "thunderstep", "blur", "speedy-storm", "speed-passive", "flow-speed"));
+                    "overdrive-speed", "thunderstep", "blur", "speedy-storm", "speed-passive", "flow-speed", "edge-dash", "edge-drill"));
 
     /** Groups become their powers; anything else is a single power (lower case). */
     static Set<String> expand(Collection<String> entries) {

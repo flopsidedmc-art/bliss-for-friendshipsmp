@@ -28,7 +28,7 @@ class OverlayAnimTest {
     }
 
     @Test void frameNamesPerGem() throws Exception {
-        try (ZipFile z = new ZipFile("resource-pack/Relay-Temporal-Pack.zip")) {
+        try (ZipFile z = new ZipFile("resource-pack/Solstice-SMP-Pack.zip")) {
             for (String gem : GEMS) {
                 String style = RepurposeMath.overlayStyle("repurpose_<gem>", gem.toUpperCase());
                 assertEquals("repurpose_" + gem, style);

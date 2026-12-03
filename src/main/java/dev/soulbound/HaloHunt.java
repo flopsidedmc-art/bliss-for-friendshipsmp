@@ -757,7 +757,7 @@ final class HaloHunt implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onBlockBlast(org.bukkit.event.block.BlockExplodeEvent e) { e.blockList().removeIf(this::isShrine); }
 
-    private boolean isShrine(Block b) {
+    boolean isShrine(Block b) {
         for (Reliquary r : reliquaries.values()) if (r.world.equals(b.getWorld().getName()) && r.x == b.getX() && r.y == b.getY() && r.z == b.getZ()) return true;
         return false;
     }

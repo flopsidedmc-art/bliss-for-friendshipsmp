@@ -24,7 +24,8 @@ class GemSoundsTest {
             "ENTITY_ENDERMAN_TELEPORT", Set.of("astra", "relay"),
             "BLOCK_BEACON_DEACTIVATE", Set.of("general", "relay"),
             "BLOCK_AMETHYST_BLOCK_CHIME", Set.of("relay", "life", "astra"), // Life's blessing and Astra's daggers-summon, as asked
-            "ENTITY_GENERIC_EXPLODE", Set.of("fire", "flux")); // the 200 W beam's boom, as asked
+            "ENTITY_GENERIC_EXPLODE", Set.of("fire", "flux"), // the 200 W beam's boom, as asked
+            "ENTITY_PLAYER_ATTACK_SWEEP", Set.of("heretic", "prismatic-edge")); // the Edge's hit: the same sweep pitched high, as asked
     private static final List<String> BANNED = List.of("ENTITY_ELDER_GUARDIAN_CURSE", "ENTITY_WITHER_SPAWN",
             "ENTITY_LIGHTNING_BOLT_THUNDER", "BLOCK_PORTAL_TRAVEL", "ENTITY_EXPERIENCE_ORB_PICKUP");
 

@@ -308,6 +308,9 @@ public class GemListener implements Listener {
         if (plugin.flux().fire(p)) fluxBeamCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("beam", energy)));
     }
 
+    /** An ability hit is landing right now (the Prismatic Edge doesn't count those as its own melee hits). */
+    boolean abilityHitting() { return abilityHits > 0; }
+
     /** The Auratus' chains, Aegis and slam: raw HP (no multiplier), the ability-damage cap, armour counts (AuratusGem drops Protection). */
     void rawAbilityHit(LivingEntity victim, double raw, Player source) {
         abilityHits++;

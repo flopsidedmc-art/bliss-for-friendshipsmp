@@ -82,7 +82,7 @@ class RoundThreeTest {
         assertTrue(read("GemListener.java").contains("c.getDouble(\"abilities.dash.contact-damage\", 3.7)"));
         String m = read("SoulboundGemsPlugin.java");
         assertTrue(m.contains("if (c.getDouble(\"abilities.dash.contact-damage\", 3.7) == 4.0) { c.set(\"abilities.dash.contact-damage\", 3.7);"), "4.0 moves to 3.7 once");
-        assertTrue(m.contains("c.set(\"balance-version\", 13);"));
+        assertTrue(m.contains("if (version < 13) {"), "the version 13 move is kept (later versions build on it)");
     }
 
     // ------------------------------------------------------------------ Blur clones never break the hit

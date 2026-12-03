@@ -198,6 +198,14 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(flux, this);
         flux.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
+        Bukkit.getPluginManager().registerEvents(edge.slash, this);
+        Bukkit.getPluginManager().registerEvents(edge.drill, this);
+        try { // the air dash reads movement keys (PlayerInputEvent, Paper 1.21.3+)
+            Class.forName("org.bukkit.event.player.PlayerInputEvent");
+            Bukkit.getPluginManager().registerEvents(edge.moves, this);
+        } catch (ClassNotFoundException ex) {
+            getLogger().warning("This server has no PlayerInputEvent: the Prismatic Edge's air dash and parry are off.");
+        }
         Bukkit.getPluginManager().registerEvents(stalker, this);
         Bukkit.getPluginManager().registerEvents(turmoil, this);
         Bukkit.getPluginManager().registerEvents(finale, this);
@@ -325,7 +333,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     public void onDisable() {
         if (astral != null) astral.shutdown(); // first: anyone projected or Unbounded is back in their body and game mode
         if (games != null) games.shutdown(); // every player's things, game mode and gem back, the rising lava gone
-        if (halo != null) halo.shutdown(); // a claim in progress is given; the reliquary displays go (rebuilt on enable)
+        if (halo != null) halo.shutdown();
+        if (edge != null) edge.shutdown(); // no drill, crumbs or mana bar left behind // a claim in progress is given; the reliquary displays go (rebuilt on enable)
         if (land != null) land.shutdown(); // every Crisp and Vitality Vortex change goes back at once
         if (blessing != null) blessing.shutdown(); // no blessed hearts outlive the plugin
         if (captures != null) captures.shutdown(); // removes every capture display and boss bar
@@ -355,7 +364,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 13) return;
+        if (version >= 14) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -423,7 +432,18 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getDouble("abilities.dash.contact-damage", 3.7) == 4.0) { c.set("abilities.dash.contact-damage", 3.7); changed.add("Dash contact damage 4 -> 3.7"); }
             if ("either-hand".equalsIgnoreCase(c.getString("abilities.blur.trigger", "main-hand"))) { c.set("abilities.blur.trigger", "main-hand"); changed.add("Blur trigger -> main-hand"); }
         }
-        c.set("balance-version", 13);
+        // 14: the Prismatic Edge rebuilt: Dismantle, Cleave, the aim tracer, reach markers and orbit are gone with their keys.
+        if (version < 14) {
+            for (String k : new String[] {"cleave-damage-hp", "cleave-cooldown-seconds", "dismantle-damage-hp", "dismantle-cooldown-seconds",
+                    "parry-window-ms", "parry-reflect-hp", "parry-cooldown-seconds", "marker-interval-ticks"})
+                if (c.contains("prismatic-edge." + k, true)) { c.set("prismatic-edge." + k, null); changed.add("removed prismatic-edge." + k); }
+            if (c.contains("prismatic-edge.reach", true) && !c.isConfigurationSection("prismatic-edge.reach")) {
+                c.set("prismatic-edge.reach", null); // was a number (6.5); now a section
+                copyDefault(c, "prismatic-edge.reach");
+                changed.add("prismatic-edge.reach is a section now");
+            }
+        }
+        c.set("balance-version", 14);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 
