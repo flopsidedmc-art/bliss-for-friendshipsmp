@@ -1,3 +1,28 @@
+# Puff: every particle is white dust
+
+## What changed
+- **All of Puff's particles are now plain white dust** (size 1.0), one shared setting `PUFF_DUST`:
+  - **Double Jump:** the cloud puff under you is now 15 white dust specks.
+  - **Dash trail:** the cloud trail is now 10 white dust specks a tick.
+  - **Combo float:** the cloud burst under the floated target is now 12 white dust specks.
+  - **Breezy Bash wind blast:**
+    - **The ring:** the drifting clouds and the gust/gust-emitter bursts are now one white dust speck per point of the ring, which still grows outward over 8 ticks.
+    - **The streaks:** the cloud streaks flying out are now short white dust lines (4 specks each, 6 a tick for the first 3 ticks).
+- **The hold particles at your off hand** were already white dust (the gem's colour is white).
+- **Unchanged:** sounds, timings, damage and everything else.
+
+## Files
+- `GemListener.java` (the five Puff particle spots and `PUFF_DUST`) and `PuffTest.java` (+1 test).
+
+## Tested (408 tests pass; `mvn -B -o clean package`)
+- **Puff's power code:** every particle in Double Jump, Breezy Bash (both kinds), the wind ring and the Dash is `Particle.DUST` with the white `PUFF_DUST`. No cloud or gust is left there.
+- **The combo float:** its particles are white dust too.
+
+## Not tested (nothing was run on a Paper server)
+- How the white dust looks in game.
+
+## In-game test plan
+1. Double jump, dash, wind blast (left-click) and float someone with a 5-hit combo. Everything shows as white dust specks: no clouds, no gusts.
 # Puff: no more "random" dash damage
 
 ## What was happening

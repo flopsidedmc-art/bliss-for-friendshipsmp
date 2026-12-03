@@ -247,4 +247,21 @@ class PuffTest {
         for (String s : List.of("private void useDoubleJump(Player p) {", "public void onToggleFlight(", "passives.puff-no-fall"))
             assertTrue(g.contains(s), s);
     }
+
+    @Test void everyPuffParticleIsWhiteDust() throws Exception {
+        String g = read("GemListener.java");
+        assertTrue(g.contains("PUFF_DUST = new Particle.DustOptions(org.bukkit.Color.WHITE, 1.0f)"));
+        for (String m : new String[] {"private void useDoubleJump(", "private void useBreezyHit(", "private void useWindBlast(", "private void windRing(", "private void useDash("}) {
+            int a = g.indexOf(m);
+            assertTrue(a > 0, m);
+            String body = g.substring(a, g.indexOf("\n    private ", a + 1));
+            String[] parts = body.split("spawnParticle\\(");
+            for (int i = 1; i < parts.length; i++)
+                assertTrue(parts[i].startsWith("Particle.DUST,") && parts[i].contains("PUFF_DUST"), m + " particle " + i);
+            assertFalse(body.contains("Particle.CLOUD") || body.contains("Particle.GUST"), m);
+        }
+        int c = g.indexOf("// Hit combo (both tiers)");
+        String combo = g.substring(c, g.indexOf("// Breezy Bash [Hit] T2", c));
+        assertTrue(combo.contains("spawnParticle(Particle.DUST,") && combo.contains("PUFF_DUST") && !combo.contains("Particle.CLOUD"), "the combo float");
+    }
 }

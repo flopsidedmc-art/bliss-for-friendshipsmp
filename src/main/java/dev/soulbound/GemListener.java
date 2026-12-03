@@ -2298,8 +2298,11 @@ public class GemListener implements Listener {
         p.setVelocity(jump);
         p.setFallDistance(0);
         GemSounds.play(plugin, "puff.double-jump", p.getLocation());
-        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 15, 0.4, 0.2, 0.4, 0.05);
+        p.getWorld().spawnParticle(Particle.DUST, p.getLocation(), 15, 0.4, 0.2, 0.4, 0, PUFF_DUST);
     }
+
+    /** Every Puff particle is plain white dust. */
+    private static final Particle.DustOptions PUFF_DUST = new Particle.DustOptions(org.bukkit.Color.WHITE, 1.0f);
 
     /**
      * Breezy Bash [Hit]: launch the victim straight up (about 16 blocks), then crash them into the ground. The landing
@@ -2340,7 +2343,7 @@ public class GemListener implements Listener {
         used(p, GemNames.tx("Breezy Bash"));
     }
 
-    /** The blast's look: a ring of gusts and white cloud spreading out from you at chest height, with streaks flying outward. */
+    /** The blast's look: a ring of white dust spreading out from you at chest height, with short white streaks outward. */
     private void windRing(Player p, double radius) {
         World w = p.getWorld();
         Location centre = p.getLocation().add(0, 1.1, 0);
@@ -2354,13 +2357,12 @@ public class GemListener implements Listener {
                     double a = Math.PI * 2 * i / points;
                     double cx = Math.cos(a), cz = Math.sin(a);
                     Location at = centre.clone().add(cx * r, 0, cz * r);
-                    w.spawnParticle(Particle.CLOUD, at, 0, cx, 0.02, cz, 0.25); // drifting outward
-                    if (i % 4 == tick % 4) w.spawnParticle(i % 8 == 0 ? Particle.GUST_EMITTER_SMALL : Particle.GUST, at, 1, 0, 0, 0, 0);
+                    w.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, PUFF_DUST); // the ring grows outward tick by tick
                 }
-                if (tick < 3) for (int k = 0; k < 6; k++) { // white streaks flying out
-                    double a = Math.random() * Math.PI * 2;
-                    w.spawnParticle(Particle.CLOUD, centre.clone().add(Math.cos(a) * 0.5, (Math.random() - 0.5) * 0.6, Math.sin(a) * 0.5), 0,
-                            Math.cos(a), 0, Math.sin(a), 0.9);
+                if (tick < 3) for (int k = 0; k < 6; k++) { // short white streaks outward
+                    double a = Math.random() * Math.PI * 2, y = (Math.random() - 0.5) * 0.6;
+                    for (double d = 0.5; d <= 1.7; d += 0.4)
+                        w.spawnParticle(Particle.DUST, centre.clone().add(Math.cos(a) * (d + r), y, Math.sin(a) * (d + r)), 1, 0, 0, 0, 0, PUFF_DUST);
                 }
             }, t);
         }
@@ -2403,7 +2405,7 @@ public class GemListener implements Listener {
                 dashContact(p, lastBox[0], box, dmg);
                 lastBox[0] = box;
                 p.setFallDistance(0);
-                p.getWorld().spawnParticle(Particle.CLOUD, now, 10, 0.3, 0.3, 0.3, 0.05);
+                p.getWorld().spawnParticle(Particle.DUST, now, 10, 0.3, 0.3, 0.3, 0, PUFF_DUST);
                 double risen = now.getY() - startY;
                 if (PuffMath.dashOver(travelled[0], distance, risen, maxRise, tick, ticks)) {
                     Vector v = p.getVelocity();
@@ -3185,7 +3187,7 @@ public class GemListener implements Listener {
                         Math.max(1, cfg.getInt("puff.combo.hits", 5)), (long) (cfg.getDouble("puff.combo.window-seconds", 1.5) * 1000),
                         (long) (cfg.getDouble("puff.combo.cooldown-seconds", 6) * 1000))) {
                     le.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, Math.max(1, cfg.getInt("puff.combo.levitation-ticks", 20)), 0));
-                    le.getWorld().spawnParticle(Particle.CLOUD, le.getLocation().add(0, 0.2, 0), 12, 0.3, 0.1, 0.3, 0.02);
+                    le.getWorld().spawnParticle(Particle.DUST, le.getLocation().add(0, 0.2, 0), 12, 0.3, 0.1, 0.3, 0, PUFF_DUST);
                 }
             }
             // Breezy Bash [Hit] T2: launch up + slam down. Only your own melee hits: never the dash's bump, the wind blast
