@@ -18,6 +18,17 @@ final class BlurMath {
         return melee && !cloneHit && tier2 && powers;
     }
 
+    /**
+     * Which clone a hit gets: citizens while Citizens is enabled, mannequin where Mannequins exist, else (and for
+     * "fallback") the armour stand. Citizens configured but missing: the armour stand.
+     */
+    static String cloneType(String configured, boolean citizensEnabled, boolean mannequinAvailable) {
+        String c = configured == null ? "citizens" : configured.trim().toLowerCase(java.util.Locale.ROOT);
+        if (c.equals("citizens") && citizensEnabled) return "citizens";
+        if (c.equals("mannequin") && mannequinAvailable) return "mannequin";
+        return "fallback";
+    }
+
     /** abilities.blur.trigger: "main-hand" (the default: the gem itself in your main hand) or "either-hand". */
     static boolean handOk(String trigger, boolean gemInMainHand) {
         return gemInMainHand || "either-hand".equalsIgnoreCase(trigger == null ? "" : trigger.trim());

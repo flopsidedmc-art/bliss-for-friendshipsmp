@@ -4,7 +4,12 @@
 pack is needed. It replaces the old `Relay-Temporal-Pack.zip` overlay and already contains everything that overlay had
 (the Relay, Revenant, finale, Auratus, Gold Gem, Halo, the special items and the repurpose overlays) plus the glowing
 gems and the Prismatic Edge (`blissgems:prismatic_edge`: an iridescent greatsword, held bigger than a normal sword;
-the plugin sets it as the Edge's item model). The notes below describe the parts it took over from the overlay.
+the plugin sets it as the Edge's item model). The menu icon (`pack.png`) is the Prismatic Edge.
+
+Current SHA-1: `19e0dd7b64780f941606523699cd18a372bdbe98`. The plugin doesn't send the pack, so nothing in it stores the
+hash; if your `server.properties` sets `resource-pack-sha1`, put this value there.
+
+The notes below describe the parts it took over from the overlay.
 
 ---
 

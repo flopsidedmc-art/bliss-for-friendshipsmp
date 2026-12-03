@@ -98,11 +98,11 @@ class RoundThreeTest {
 
     @Test void theCloneTypes() throws Exception {
         String b = read("BlurClones.java");
-        assertTrue(b.contains("getString(\"abilities.blur.clone-type\", \"fallback\")"));
+        assertTrue(b.contains("getString(\"abilities.blur.clone-type\", \"citizens\")"));
         assertTrue(b.contains("if (c == null) c = safely(\"fallback\", () -> standClone(owner, at), l -> logFail(\"fallback\", l));"), "any failure: the armour stand");
         assertTrue(b.contains("a.setArms(true)") && b.contains("Material.PLAYER_HEAD"), "arms and your head");
         String cz = read("CitizensClone.java");
-        assertTrue(cz.contains("createInMemoryNPCRegistry") && cz.contains("\"should-save\", false"), "never saved to Citizens' files");
+        assertTrue(cz.contains("createInMemoryNPCRegistry") && cz.contains("NPC.Metadata.SHOULD_SAVE, false"), "never saved to Citizens' files");
         assertTrue(cz.contains("setSkinPersistent"), "your own skin, no lookup");
         assertTrue(Files.readString(Path.of("src/main/resources/plugin.yml")).contains("softdepend: [Citizens]"), "optional");
     }

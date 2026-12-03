@@ -326,6 +326,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         Bukkit.getScheduler().runTaskTimer(this, () -> auratus.tick(), 1L, 1L);
 
         registerRecipes();
+        BlurClones.startupCheck(this); // clone-type citizens without Citizens: one warning, then armour stands
         getLogger().info("Soulbound Gems enabled.");
     }
 
@@ -364,7 +365,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 14) return;
+        if (version >= 15) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -443,7 +444,12 @@ public class SoulboundGemsPlugin extends JavaPlugin {
                 changed.add("prismatic-edge.reach is a section now");
             }
         }
-        c.set("balance-version", 14);
+        // 15: the drill is READY at full mana and off its own cooldown (no more 20 hits); Blur clones are Citizens NPCs.
+        if (version < 15) {
+            if (c.contains("prismatic-edge.drill.hits-needed", true)) { c.set("prismatic-edge.drill.hits-needed", null); changed.add("removed prismatic-edge.drill.hits-needed"); }
+            if ("fallback".equalsIgnoreCase(c.getString("abilities.blur.clone-type", "citizens"))) { c.set("abilities.blur.clone-type", "citizens"); changed.add("Blur clone-type fallback -> citizens"); }
+        }
+        c.set("balance-version", 15);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

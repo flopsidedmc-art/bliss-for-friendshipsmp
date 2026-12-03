@@ -1,3 +1,93 @@
+# Prismatic Drill without hits, any number of Edges, Blur clones as Citizens NPCs
+
+## The Prismatic Drill: READY at full mana, off cooldown
+- **The 20-hit charge is gone:** no counting, no reset on death, no "(14/20)", and no hidden charge tag on the item (old Edges lose it when restyled).
+  - The config key was `prismatic-edge.drill.hits-needed` (your prompt called it `charge-hits`). It's removed from existing configs once (balance-version 15).
+- **READY** means mana is full (100) and the drill is off its own cooldown: `prismatic-edge.drill.cooldown-seconds: 45`.
+  - The cooldown starts when a drill ends, including when one is cut short.
+  - It's stored on the Edge itself, so passing it to someone or restarting the server doesn't skip it.
+- **Activation is unchanged:** a backstep (double-tap S in the air) while READY opens the 2 s window; a double left-click fires the drill and empties the mana.
+  - READY is checked before the backstep pays its 15 mana. If it isn't ready, the backstep is just a dash.
+- **The signal:**
+  - **Glint:** off at all times, on only while READY.
+  - **When it updates:** at once when mana is spent or reaches full, and once a second for the countdown. The item is rewritten only when what it shows changes.
+  - **Name:** "ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ" normally, "… (ʀᴇᴀᴅʏ)" while READY, "… (32ꜱ)" while the drill cools down.
+  - **Chime:** the rising chime and rainbow burst fire once each time the Edge in your main hand becomes ready. Staying ready never repeats them, so mana bouncing at 99/100 can't spam it.
+  - **Lore:** "Prismatic Drill [full mana: backstep, then double left-click · 45s]".
+
+## Any number of Edges
+- **As you asked:** the "only one Edge" rule is gone. No copies are deleted, there's no id, and `prismatic-edge.yml` isn't written any more.
+- **`/blissop pris`** just gives another Edge.
+- **Every Edge keeps its other protections:**
+  - drops on death like any item;
+  - never goes into a container, bundle, hopper or frame;
+  - on the ground can't be destroyed, never despawns, and comes back from the void;
+  - picking it up is announced.
+
+## Blur: Citizens clones by default
+- **Compiled against the real Citizens API:** Citizens 2.0.44-SNAPSHOT (build 4278), your jar.
+  - It's in `lib/` as a compile-only (system-scope) dependency and is never shaded into our jar, which has no Citizens classes in it.
+- **`CitizensClone`, rewritten on that API:**
+  - an in-memory NPC registry, so nothing goes to `saves.yml`;
+  - a PLAYER NPC with the attacker's skin through `SkinTrait`, from their own profile textures, no web lookup;
+  - the diamond sword through the Equipment trait;
+  - no nameplate, not collidable, no Minecraft AI or pathing, protected, silent;
+  - the swing is `PlayerAnimation.ARM_SWING`;
+  - destroyed and deregistered when the clone goes (after its 8 ticks), on plugin disable and on any spawn failure.
+- **Only `CitizensClone` imports Citizens.** BlurClones only calls it while the Citizens plugin is enabled, and only for its own NPC clones, so the plugin starts without Citizens with no NoClassDefFoundError.
+- **The clone type:**
+  - **Default:** `abilities.blur.clone-type: citizens`. Configs on `fallback` move to `citizens` once (balance-version 15).
+  - **Without Citizens:** with `citizens` set but Citizens missing or disabled, there's one startup warning, "Citizens not found: Blur uses armour stand clones", and armour stands from then on.
+  - **Checked on every hit,** so installing or removing Citizens is picked up after a restart or reload.
+  - **A failed Citizens spawn** uses the armour stand for that hit, logged at most once a minute. If that fails too, there's no clone and the hit still lands.
+  - **`mannequin`** stays an option.
+
+## The pack
+- **The new zip:** `resource-pack/Solstice-SMP-Pack.zip` is the one you sent (only `pack.png` changed: the menu icon is the Prismatic Edge). SHA-1 `19e0dd7b64780f941606523699cd18a372bdbe98`, checked.
+- **The hash:** nothing in the plugin or tests stores it, because the plugin doesn't send the pack. The pack README now notes it. Update `resource-pack-sha1` in your `server.properties` if you set it there.
+
+## Files
+- **Changed:**
+  - `PrismaticEdge.java`: no charge or uniqueness; READY, the cooldown on the item, the name states, the once-per-readiness chime.
+  - `EdgeDrill.java`: the window opens when READY; the cooldown starts at the end.
+  - `EdgeMoves.java`: READY checked before the backstep pays.
+  - `ShrineSlash.java`: no hit counting.
+  - `EdgeMath.java`: `drillReady`, `state`, `nameSuffix`, `rising` (the charge maths removed).
+  - `CitizensClone.java` (rewritten on the API), `BlurClones.java` (type choice, startup warning, Citizens only for its own clones), `BlurMath.java` (`cloneType`).
+  - `SoulboundGemsPlugin.java` (balance-version 15, the startup check).
+  - `config.yml`, `pom.xml`, `resource-pack/`.
+  - Tests: `EdgeTest`, `BlurTest`, `RoundThreeTest`.
+- **New:** `lib/Citizens-2.0.44-b4278.jar` and `CitizensCloneTest.java` (5 tests).
+
+## Tested
+- Compiles against paper-api 1.21.11 and Citizens 2.0.44-SNAPSHOT (build 4278); **all 395 tests pass**.
+- **The drill:**
+  - READY only at full mana and off cooldown;
+  - the cooldown starts when the drill ends, on the Edge;
+  - READY checked before the backstep pays;
+  - the chime once per readiness (a full, dash, refill, full sequence gives two, never one per regen tick);
+  - the name states (ready, "32ꜱ" rounded up, plain);
+  - the old charge key and tag removed.
+- **Citizens:**
+  - the clone type with Citizens present, absent or disabled, and for mannequin and fallback;
+  - a failing Citizens spawn falls back without throwing;
+  - one startup warning, never per hit;
+  - no other class imports Citizens;
+  - the config move and the compile-only dependency.
+
+## Not tested
+- **Nothing in game.** In particular:
+  - the Citizens NPC's skin, swing and clean removal (whether `/npc list` stays empty);
+  - the glint and countdown in a real inventory.
+
+## In-game test plan
+1. **READY without hits:** get the Edge. With full mana it shimmers and says (ʀᴇᴀᴅʏ), no hits needed.
+2. **The chime:** dash once and the shimmer goes off. When mana refills it comes back with one chime.
+3. **The drill:** jump, double-tap S, double left-click: the drill fires. Afterwards the name counts down from 45s, with no shimmer until it's done and mana is full.
+4. **Enchanted:** still no shimmer unless READY.
+5. **Blur with Citizens:** hit a friend with the Speed gem in your main hand. A clone with your skin and a diamond sword swings and vanishes, nobody is kicked, and `/npc list` shows nothing left over.
+6. **Blur without Citizens:** remove Citizens and restart. One warning in the console, then armour stand clones.
+
 # The Prismatic Edge, rebuilt from scratch
 
 ## What I found first

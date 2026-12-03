@@ -51,23 +51,52 @@ class EdgeTest {
 
     // ------------------------------------------------------------------ the drill's charge
 
-    @Test void drillCharge() throws Exception {
-        assertTrue(EdgeMath.countsForDrill(true, false, false, false));
-        assertFalse(EdgeMath.countsForDrill(false, false, false, false), "mobs don't count");
-        assertFalse(EdgeMath.countsForDrill(true, true, false, false), "trusted players don't");
-        assertFalse(EdgeMath.countsForDrill(true, false, true, false), "nor yourself");
-        assertFalse(EdgeMath.countsForDrill(true, false, false, true), "nor a cancelled or parried hit");
-        int c = 0;
-        for (int i = 0; i < 25; i++) c = EdgeMath.addCharge(c, 20);
-        assertEquals(20, c, "it stops at 20");
-        assertTrue(EdgeMath.ready(20, 20) && !EdgeMath.ready(19, 20));
+    @Test void readyOnlyAtFullManaAndOffCooldown() throws Exception {
+        assertTrue(EdgeMath.drillReady(100, 100, 0), "full mana, off cooldown: READY, no hits needed");
+        assertFalse(EdgeMath.drillReady(99.5, 100, 0), "below full: not ready");
+        assertFalse(EdgeMath.drillReady(100, 100, 1), "on cooldown: not ready");
+        assertEquals(45, config().getInt("prismatic-edge.drill.cooldown-seconds"));
+        String d = read("EdgeDrill.java");
+        String end = section(d, "void end(Player p, boolean burst) {", "/** No damage");
+        assertTrue(end.contains("edge.startCooldown(it); // the cooldown starts when the drill ends"), "the cooldown starts when the drill ends");
+        assertTrue(read("PrismaticEdge.java").contains("PersistentDataType.LONG, System.currentTimeMillis() + cooldownMs()"), "on the Edge itself");
+        String m = read("EdgeMoves.java");
+        assertTrue(m.indexOf("boolean wasReady = edge.drillReady(p,") < m.indexOf("edge.spend(p, edge.cfg(\"mana.cost.dash\""), "READY is checked before the backstep pays");
+        assertTrue(d.contains("if (!wasReady) return;"), "not ready: the backstep is just a dash");
+    }
+
+    @Test void theChimeFiresOncePerReadiness() {
+        boolean was = false;
+        int chimes = 0;
+        // full, then 99 (a dash), refilling to full, then staying full for a while: two readinesses, two chimes
+        boolean[] states = {true, true, true, false, false, true, true, true, true};
+        for (boolean ready : states) {
+            if (EdgeMath.rising(was, ready)) chimes++;
+            was = ready;
+        }
+        assertEquals(2, chimes, "once each time it becomes ready, never while it stays ready");
+        assertFalse(EdgeMath.rising(true, true), "no chime on every regen tick while full");
+    }
+
+    @Test void theNameStates() throws Exception {
+        assertEquals("ready", EdgeMath.state(true, 0));
+        assertEquals("cd:32", EdgeMath.state(false, 31_200), "seconds rounded up");
+        assertEquals("", EdgeMath.state(false, 0));
+        assertEquals(" (ʀᴇᴀᴅʏ)", EdgeMath.nameSuffix("ready"));
+        assertEquals(" (32ꜱ)", EdgeMath.nameSuffix("cd:32"));
+        assertEquals("", EdgeMath.nameSuffix(""), "normally just ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ");
         String e = read("PrismaticEdge.java");
-        assertTrue(e.contains("m.setEnchantmentGlintOverride(ready); // the shimmer only ever means READY"), "glint off, except at 20/20");
-        assertTrue(e.contains("ready ? \" (ʀᴇᴀᴅʏ)\" : \" (\" + charge + \"/\" + need + \")\""), "the name shows it");
-        String death = section(e, "public void onDeath(PlayerDeathEvent e) {", "@EventHandler");
-        assertTrue(death.contains("setCharge(it, 0)"), "reset on the holder's death");
-        assertTrue(e.contains("@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)\n    public void onHit("), "cancelled hits never count");
-        assertEquals(20, config().getInt("prismatic-edge.drill.hits-needed"));
+        assertTrue(e.contains("if (!want.equals(now)) style(it, want);"), "the item is only rewritten when what it shows changes (once a second at most)");
+        assertTrue(e.contains("m.setEnchantmentGlintOverride(ready); // the shimmer only ever means READY"));
+        assertTrue(e.contains("Prismatic Drill [full mana: backstep, then double left-click · "), "the lore line");
+        assertFalse(e.contains("countHit") || e.contains("hits-needed"), "no hit counter left");
+    }
+
+    @Test void theOldChargeKeyIsGone() throws Exception {
+        assertFalse(config().contains("prismatic-edge.drill.hits-needed"));
+        assertTrue(read("SoulboundGemsPlugin.java").contains("c.set(\"prismatic-edge.drill.hits-needed\", null)"), "removed from old configs once");
+        assertTrue(read("SoulboundGemsPlugin.java").contains("c.set(\"balance-version\", 15);"));
+        assertTrue(read("PrismaticEdge.java").contains("m.getPersistentDataContainer().remove(keyCharge); // the old 20-hit charge"), "and from old Edges");
     }
 
     // ------------------------------------------------------------------ the drill's path
@@ -206,13 +235,13 @@ class EdgeTest {
 
     // ------------------------------------------------------------------ the item, uniqueness, the old keys
 
-    @Test void theItemAndOnlyOne() throws Exception {
+    @Test void theItemAndItsProtections() throws Exception {
         String e = read("PrismaticEdge.java");
         assertTrue(e.contains("new NamespacedKey(\"blissgems\", \"prismatic_edge\")"));
         assertTrue(e.contains("new NamespacedKey(plugin, \"prismatic\")"), "the same tag as before: anything that recognised an Edge still does");
         assertTrue(e.contains("EquipmentSlotGroup.MAINHAND") && e.contains("Attribute.ENTITY_INTERACTION_RANGE") && e.contains("Attribute.BLOCK_INTERACTION_RANGE"));
         assertTrue(e.contains("NamespacedKey.minecraft(\"base_attack_damage\"), 7.0"), "the sword's own damage kept");
-        assertTrue(e.contains("plugin.getLogger().warning(\"Deleted a Prismatic Edge from \""), "a second copy is deleted and logged");
+        assertFalse(e.contains("Deleted a Prismatic Edge"), "any number of Edges may exist");
         assertTrue(e.contains("now holds the "), "picking it up is announced");
         assertTrue(e.contains("item.setUnlimitedLifetime(true);") && e.contains("m.setDamageResistant(org.bukkit.tag.DamageTypeTags.IS_FIRE);"), "on the ground: no despawn, lava, fire");
         assertTrue(e.contains("e.getCause() != EntityRemoveEvent.Cause.OUT_OF_WORLD"), "the void: world spawn");
@@ -229,7 +258,7 @@ class EdgeTest {
             assertFalse(c.contains("prismatic-edge." + k), k);
         assertTrue(c.isConfigurationSection("prismatic-edge.reach"), "reach is a section now (was 6.5)");
         String m = read("SoulboundGemsPlugin.java");
-        assertTrue(m.contains("c.set(\"balance-version\", 14);") && m.contains("\"dismantle-damage-hp\""), "old configs cleaned once");
+        assertTrue(m.contains("if (version < 14) {") && m.contains("\"dismantle-damage-hp\""), "old configs cleaned once");
         String e = read("PrismaticEdge.java");
         for (String gone : List.of("useDismantle", "useCleave", "drawAimLine", "drawSukunaAmbient")) assertFalse(e.contains(gone), gone);
     }

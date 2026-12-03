@@ -115,7 +115,6 @@ final class ShrineSlash implements Listener {
             for (BoundingBox bb : band) if (bb.overlaps(box)) { touches = true; break; }
             if (!touches) continue;
             if (plugin.listener() != null) plugin.listener().rawAbilityHit(le, dmg, p); else le.damage(dmg, p);
-            if (le instanceof Player o) edge.countHit(p, o);
         }
     }
 }

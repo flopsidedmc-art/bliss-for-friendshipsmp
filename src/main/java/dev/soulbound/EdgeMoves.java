@@ -100,10 +100,10 @@ final class EdgeMoves implements Listener {
         int max = (int) edge.cfg("dash.charges", 2), left = dashes.getOrDefault(p.getUniqueId(), max);
         if (left <= 0) return;
         if (plugin.eventRefuses(p, "edge-dash")) return;
-        boolean wasFull = edge.full(p); // the drill checks full mana before the backstep's own cost
+        boolean wasReady = edge.drillReady(p, p.getInventory().getItemInMainHand()); // READY is checked before the backstep's own cost
         if (!edge.spend(p, edge.cfg("mana.cost.dash", 15))) return;
         dashes.put(p.getUniqueId(), left - 1);
-        if (key == EdgeMath.Key.BACK) edge.drill.backstep(p, wasFull);
+        if (key == EdgeMath.Key.BACK) edge.drill.backstep(p, wasReady);
         double[] d = EdgeMath.dashDir(key, p.getLocation().getYaw());
         int ticks = Math.max(1, (int) edge.cfg("dash.ticks", 4));
         double across = edge.cfg("dash.distance", 6) / ticks, up = edge.cfg("dash.rise", 2.5) / ticks;

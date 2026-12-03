@@ -29,10 +29,11 @@ import java.util.UUID;
  * or behind the target, facing it: a copy of the caster's armour and an unenchanted diamond sword. A cosmetic bolt
  * strikes it as it appears, it swings once (that's when its hit lands), and it vanishes in yellow sparks when the
  * bolt's flash is over. What it is (abilities.blur.clone-type):
- *   fallback (default): an armour stand with arms and the caster's head; its "swing" is the arm raised and brought down.
+ *   citizens (default): a Citizens player NPC with the caster's skin (CitizensClone), while Citizens is enabled;
+ *     without it, the armour stand (one warning at startup, BlurClones.startupCheck).
+ *   fallback: an armour stand with arms and the caster's head; its "swing" is the arm raised and brought down.
  *   mannequin: a Mannequin with the caster's skin. Suspected of getting players kicked when ViaVersion translates it
- *     for newer clients, so it's off by default.
- *   citizens: a Citizens player NPC with the caster's skin (CitizensClone), if Citizens is installed.
+ *     for newer clients, so it's only an option.
  * Any clone that fails to spawn is logged and replaced by the armour stand; if that fails too, the hit just has no
  * clone. Clones can't be hit, pushed, targeted or collided with, make no sounds, drop nothing and are never saved.
  */
@@ -42,6 +43,8 @@ final class BlurClones {
 
     private final SoulboundGemsPlugin plugin;
     private final Map<UUID, List<LivingEntity>> live = new HashMap<>(); // caster -> their clones on screen now
+    private final Set<UUID> citizensIds = new HashSet<>(); // the clones that are Citizens NPCs (CitizensClone removes them)
+    private boolean citizensUsed;
     private final Set<UUID> cloneIds = new HashSet<>();
 
     BlurClones(SoulboundGemsPlugin plugin) { this.plugin = plugin; }
@@ -107,6 +110,25 @@ final class BlurClones {
 
     void removeAll() {
         for (UUID id : new ArrayList<>(live.keySet())) removeOwner(id);
+        if (citizensUsed && citizensEnabled()) CitizensClone.shutdown(); // every NPC gone, the registry emptied
+    }
+
+    /** Citizens is there and enabled now (checked each time: an install, removal or reload picks the right clone). */
+    static boolean citizensEnabled() {
+        org.bukkit.plugin.Plugin c = Bukkit.getPluginManager().getPlugin("Citizens");
+        return c != null && c.isEnabled();
+    }
+
+    /** The configured clone type (citizens by default). */
+    String configured() {
+        return String.valueOf(plugin.getConfig().getString("abilities.blur.clone-type", "citizens")).trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** At startup: clone-type citizens without Citizens gets ONE warning (never one per hit). */
+    static void startupCheck(SoulboundGemsPlugin plugin) {
+        String t = String.valueOf(plugin.getConfig().getString("abilities.blur.clone-type", "citizens")).trim().toLowerCase(java.util.Locale.ROOT);
+        if (BlurMath.cloneType(t, citizensEnabled(), MannequinBody.available()).equals("fallback") && t.equals("citizens"))
+            plugin.getLogger().warning("Citizens not found: Blur uses armour stand clones");
     }
 
     /** A clone that's gone some other way (its chunk unloaded): forget it. */
@@ -121,7 +143,7 @@ final class BlurClones {
         cloneIds.remove(c.getUniqueId());
         Team t = team(false);
         if (t != null) t.removeEntry(c.getUniqueId().toString());
-        if (CitizensClone.remove(c)) return; // a Citizens NPC is destroyed through Citizens
+        if (citizensIds.remove(c.getUniqueId()) && citizensEnabled() && CitizensClone.remove(c)) return; // destroyed and deregistered through Citizens
         if (c.isValid()) c.remove();
     }
 
@@ -162,16 +184,21 @@ final class BlurClones {
     }
 
     private LivingEntity spawn(Player owner, Location at) {
-        String type = String.valueOf(plugin.getConfig().getString("abilities.blur.clone-type", "fallback")).trim().toLowerCase(java.util.Locale.ROOT);
+        String type = BlurMath.cloneType(configured(), citizensEnabled(), MannequinBody.available());
         LivingEntity c = null;
-        if (type.equals("mannequin") && MannequinBody.available())
+        if (type.equals("mannequin"))
             c = safely("mannequin", () -> MannequinBody.spawnClone(owner, at), l -> logFail("mannequin", l));
-        else if (type.equals("citizens") && CitizensClone.available())
-            c = safely("citizens", () -> {
-                LivingEntity npc = CitizensClone.spawn(owner, at);
-                if (npc != null) dress(npc, owner);
-                return npc;
-            }, l -> logFail("citizens", l));
+        else if (type.equals("citizens")) {
+            citizensUsed = true;
+            c = safely("citizens", () -> CitizensClone.spawn(owner, at), l -> logFail("citizens", l));
+            if (c != null) {
+                citizensIds.add(c.getUniqueId());
+                try { dress(c, owner); } catch (RuntimeException ignored) { } // the armour copy; the sword is Citizens' Equipment
+                cloneIds.add(c.getUniqueId());
+                team(true).addEntry(c.getUniqueId().toString());
+                return c; // an NPC: Citizens keeps it unsaved, protected, silent and still
+            }
+        }
         if (c == null) c = safely("fallback", () -> standClone(owner, at), l -> logFail("fallback", l));
         if (c == null) return null;
         c.setPersistent(false); // never saved: a crash can't leave clones behind
@@ -213,7 +240,8 @@ final class BlurClones {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (a.isValid()) a.setRightArmPose(new org.bukkit.util.EulerAngle(Math.toRadians(-40), 0, Math.toRadians(-10)));
             }, 2L);
-        } else c.swingMainHand();
+        } else if (citizensIds.contains(c.getUniqueId()) && citizensEnabled()) CitizensClone.swing(c);
+        else c.swingMainHand();
     }
 
     /** A copy of your armour and an unenchanted diamond sword, whatever you hit with (looks only: never dropped). */

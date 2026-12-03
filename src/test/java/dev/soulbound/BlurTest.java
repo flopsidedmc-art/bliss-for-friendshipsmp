@@ -117,7 +117,7 @@ class BlurTest {
         assertFalse(c.contains("cooldowns.blur"), "the 15 s cooldown is gone");
         assertTrue(read("GemType.java").contains("Blur [Hit with the gem in your main hand]: each hit summons a lightning clone that strikes with your weapon"));
         assertEquals("main-hand", c.getString("abilities.blur.trigger"));
-        assertEquals("fallback", c.getString("abilities.blur.clone-type"), "the armour stand: no Mannequin for ViaVersion to trip on");
+        assertEquals("citizens", c.getString("abilities.blur.clone-type"), "a Citizens NPC by default (the armour stand without Citizens)");
         String m = read("SoulboundGemsPlugin.java");
         assertTrue(m.contains("c.set(\"abilities.blur.clone-damage\", 7.0)") && m.contains("\"cooldowns.blur\""), "old configs move once");
     }

@@ -32,6 +32,15 @@
       <version>1.21.11-R0.1-SNAPSHOT</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Compile-only: Citizens 2.0.44 (build 4278), the build the server runs, for Blur's player-NPC clones
+         (CitizensClone, the only class that uses it). System scope: never shaded into the plugin JAR. -->
+    <dependency>
+      <groupId>net.citizensnpcs</groupId>
+      <artifactId>citizens</artifactId>
+      <version>2.0.44-b4278</version>
+      <scope>system</scope>
+      <systemPath>${project.basedir}/lib/Citizens-2.0.44-b4278.jar</systemPath>
+    </dependency>
     <!-- Test-only: unit tests for the pure-math AirSwim controller. Not shaded into the plugin JAR. -->
     <dependency>
       <groupId>org.junit.jupiter</groupId>

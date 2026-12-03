@@ -669,10 +669,11 @@ abilities:
     affect-trusted: false # true: your trusted players are pushed and hurt too
   blur: # Speed gem, Blur [Hit]: the Tier 2 Speed gem in your main hand
     trigger: main-hand # or either-hand (a sword in the main hand with the gem in the off hand counts too)
-    # What the clone is: fallback (an armour stand with arms and your head: safe for every client), mannequin (a
-    # Mannequin with your skin: suspected of getting players kicked through ViaVersion on newer clients), or citizens
-    # (a Citizens player NPC with your skin, if Citizens is installed). A clone that fails falls back to the armour stand.
-    clone-type: fallback
+    # What the clone is: citizens (a Citizens player NPC with your skin; without Citizens installed and enabled, the
+    # armour stand, with one warning at startup), fallback (an armour stand with arms and your head), or mannequin (a
+    # Mannequin with your skin: suspected of getting players kicked through ViaVersion on newer clients). A clone that
+    # fails to spawn falls back to the armour stand for that hit.
+    clone-type: citizens
     # Each melee hit summons one lightning clone beside or behind the target (left, right, then behind): your skin, a
     # copy of your armour, an unenchanted diamond sword. A cosmetic bolt strikes it, it swings, its hit lands, and it
     # vanishes in yellow sparks. Clones can't be hit, pushed, targeted or collided with, and drop nothing.
@@ -1106,8 +1107,8 @@ prismatic-edge:
     window-ms: 500 # the first melee or projectile hit in this is negated
     reflect: 0.5 # this share of it goes back to the attacker (a projectile bounces back)
     gap-ms: 750 # the anti-spam gap between two parries
-  drill: # The Prismatic Drill: 20 hits on players, then a backstep (double-tap S) and a double left-click
-    hits-needed: 20 # hits on untrusted players (melee and slash), shown in the name; reset when it's used or you die
+  drill: # The Prismatic Drill: READY at full mana and off cooldown (it shimmers), then a backstep (double-tap S) and a double left-click
+    cooldown-seconds: 45 # from when a drill ends; on the Edge itself, shown in its name
     combo-window-ms: 2000 # after the backstep
     speed: 0.6 # blocks a tick
     distance: 20 # blocks at most

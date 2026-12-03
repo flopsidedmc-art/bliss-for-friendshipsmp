@@ -67,11 +67,11 @@ import java.util.UUID;
  * The Prismatic Edge (prismatic-edge: in config.yml; EdgeTest): a netherite greatsword (item model
  * blissgems:prismatic_edge) with three abilities and an ultimate, all paid from Prism mana shown on the XP bar.
  *   Passive: +1.5 reach while in the main hand (an attribute on the item itself), and a reach indicator only you see.
- *   Every hit: a high sweep and a grey arc around you. Hits on players charge the drill (20).
+ *   Every hit: a high sweep and a grey arc around you.
  *   Movement: the air dash (EdgeMoves). Damage: the Shrine slash (ShrineSlash). Defence: the parry (EdgeMoves).
- *   Ultimate: the Prismatic Drill (EdgeDrill).
- * Only one Edge exists (prismatic-edge.yml holds its id; any other copy is deleted and logged). It drops on death like
- * any item, never goes into a container, and on the ground can't be destroyed, never despawns and comes back from the void.
+ *   Ultimate: the Prismatic Drill (EdgeDrill), READY at full mana with the drill off its own cooldown (on the Edge).
+ * Any number of Edges may exist. Each drops on death like any item, never goes into a container, and on the ground
+ * can't be destroyed, never despawns and comes back from the void.
  */
 public class PrismaticEdge implements Listener {
 
@@ -79,10 +79,8 @@ public class PrismaticEdge implements Listener {
     static final String SECTION = "prismatic-edge.";
 
     private final SoulboundGemsPlugin plugin;
-    private final NamespacedKey keyEdge, keyId, keyCharge, keyReach, keyBlockReach;
-    private final File file;
-    private String edgeId; // the one Edge allowed to exist
-    private UUID holder; // who last had it (copies held by someone else are deleted)
+    private final NamespacedKey keyEdge, keyCharge, keyDrillAt, keyState, keyReach, keyBlockReach;
+    private final Set<UUID> readyNow = new HashSet<>(); // players whose Edge is READY right now (the chime fires once per readiness)
 
     private final Map<UUID, Double> mana = new HashMap<>();
     private final Set<UUID> barShown = new HashSet<>();
@@ -96,15 +94,11 @@ public class PrismaticEdge implements Listener {
     public PrismaticEdge(SoulboundGemsPlugin plugin) {
         this.plugin = plugin;
         this.keyEdge = new NamespacedKey(plugin, "prismatic"); // as before: anything that recognised an Edge still does
-        this.keyId = new NamespacedKey(plugin, "prismatic_id");
-        this.keyCharge = new NamespacedKey(plugin, "prismatic_charge");
+        this.keyCharge = new NamespacedKey(plugin, "prismatic_charge"); // the old 20-hit charge: stripped when restyled
+        this.keyDrillAt = new NamespacedKey(plugin, "prismatic_drill_at"); // when this Edge's drill is off cooldown (epoch ms)
+        this.keyState = new NamespacedKey(plugin, "prismatic_state"); // what the name and glint show now (rewritten only on change)
         this.keyReach = new NamespacedKey(plugin, "prismatic_reach");
         this.keyBlockReach = new NamespacedKey(plugin, "prismatic_block_reach");
-        this.file = new File(plugin.getDataFolder(), "prismatic-edge.yml");
-        YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
-        edgeId = y.getString("id");
-        String h = y.getString("holder");
-        try { holder = h == null ? null : UUID.fromString(h); } catch (IllegalArgumentException ex) { holder = null; }
         moves = new EdgeMoves(plugin, this);
         slash = new ShrineSlash(plugin, this);
         drill = new EdgeDrill(plugin, this);
@@ -117,13 +111,6 @@ public class PrismaticEdge implements Listener {
 
     boolean cfgB(String k, boolean d) { return plugin.getConfig().getBoolean(SECTION + k, d); }
 
-    private void save() {
-        YamlConfiguration y = new YamlConfiguration();
-        y.set("id", edgeId);
-        y.set("holder", holder == null ? null : holder.toString());
-        try { y.save(file); } catch (IOException ex) { plugin.getLogger().warning("Couldn't save prismatic-edge.yml: " + ex.getMessage()); }
-    }
-
     // ------------------------------------------------------------------ the item
 
     public boolean isEdge(ItemStack item) {
@@ -132,50 +119,82 @@ public class PrismaticEdge implements Listener {
 
     boolean holds(Player p) { return p != null && isEdge(p.getInventory().getItemInMainHand()); }
 
-    /** The one Edge: a new id (any Edge made before is a copy from now on and goes when it's seen). */
+    /** A new Edge (any number may exist). */
     public ItemStack createEdge() {
-        edgeId = UUID.randomUUID().toString();
-        holder = null;
-        save();
         ItemStack sword = new ItemStack(Material.NETHERITE_SWORD);
         ItemMeta m = sword.getItemMeta();
         m.getPersistentDataContainer().set(keyEdge, PersistentDataType.BYTE, (byte) 1);
-        m.getPersistentDataContainer().set(keyId, PersistentDataType.STRING, edgeId);
         sword.setItemMeta(m);
-        style(sword);
+        style(sword, "");
         return sword;
     }
 
-    int charge(ItemStack it) {
-        return isEdge(it) ? it.getItemMeta().getPersistentDataContainer().getOrDefault(keyCharge, PersistentDataType.INTEGER, 0) : 0;
+    // ------------------------------------------------------------------ the drill: READY, its cooldown
+
+    long cooldownMs() { return (long) (Math.max(0, cfg("drill.cooldown-seconds", 45)) * 1000); }
+
+    /** How long this Edge's drill is still cooling down (0 when it's off cooldown). */
+    long cooldownLeft(ItemStack it) {
+        if (!isEdge(it)) return 0;
+        long at = it.getItemMeta().getPersistentDataContainer().getOrDefault(keyDrillAt, PersistentDataType.LONG, 0L);
+        return Math.max(0, at - System.currentTimeMillis());
     }
 
-    int needed() { return Math.max(1, (int) cfg("drill.hits-needed", 20)); }
-
-    boolean ready(ItemStack it) { return EdgeMath.ready(charge(it), needed()); }
-
-    void setCharge(ItemStack it, int charge) {
+    /** The drill has ended: this Edge's cooldown starts now (on the item, so passing it on or a restart doesn't skip it). */
+    void startCooldown(ItemStack it) {
         if (!isEdge(it)) return;
         ItemMeta m = it.getItemMeta();
-        m.getPersistentDataContainer().set(keyCharge, PersistentDataType.INTEGER, Math.max(0, charge));
+        m.getPersistentDataContainer().set(keyDrillAt, PersistentDataType.LONG, System.currentTimeMillis() + cooldownMs());
         it.setItemMeta(m);
-        style(it);
+    }
+
+    /** READY: full mana and this Edge's drill off cooldown. */
+    boolean drillReady(Player p, ItemStack it) {
+        return isEdge(it) && EdgeMath.drillReady(mana(p), max(), cooldownLeft(it));
     }
 
     /**
-     * The look, every time: item model, the rainbow name (with the drill's charge, or READY), the lore, the reach (on
-     * the item, main hand only, with the sword's own damage and speed kept), unbreakable, fire-proof on the ground,
-     * and the glint only while the drill is ready (enchantments never shimmer otherwise).
+     * Brings every Edge the player carries up to date (the name and glint), rewriting an item only when what it shows
+     * changed (at most once a second for the countdown). The READY chime and burst fire once each time the Edge in
+     * their main hand becomes ready, never again while it stays ready.
      */
+    void refresh(Player p) {
+        ItemStack[] c = p.getInventory().getContents();
+        for (ItemStack it : c) {
+            if (!isEdge(it)) continue;
+            String want = EdgeMath.state(drillReady(p, it), cooldownLeft(it));
+            String now = it.getItemMeta().getPersistentDataContainer().get(keyState, PersistentDataType.STRING);
+            if (!want.equals(now)) style(it, want);
+        }
+        boolean ready = drillReady(p, p.getInventory().getItemInMainHand());
+        if (EdgeMath.rising(readyNow.contains(p.getUniqueId()), ready)) {
+            GemSounds.playTo(plugin, "prismatic-edge.ready", p);
+            Location at = p.getLocation().add(0, 1, 0);
+            for (int i = 0; i < 24; i++) p.getWorld().spawnParticle(Particle.DUST, at, 1, 0.6, 0.6, 0.6, 0, dust(EdgeMath.rainbow(i), 1.2f));
+        }
+        if (ready) readyNow.add(p.getUniqueId()); else readyNow.remove(p.getUniqueId());
+    }
+
+    /** As it should look on its own (on the ground, before a holder's mana is known). */
     void style(ItemStack it) {
+        if (isEdge(it)) style(it, EdgeMath.state(false, cooldownLeft(it)));
+    }
+
+    /**
+     * The look for a state (EdgeMath.state: "ready", "cd:<seconds>" or ""): item model, the rainbow name with
+     * (ʀᴇᴀᴅʏ) or the cooldown's seconds, the lore, the reach (on the item, main hand only, with the sword's own damage
+     * and speed kept), unbreakable, fire-proof on the ground, and the glint only while READY.
+     */
+    void style(ItemStack it, String state) {
         if (!isEdge(it)) return;
         ItemMeta m = it.getItemMeta();
-        int charge = m.getPersistentDataContainer().getOrDefault(keyCharge, PersistentDataType.INTEGER, 0), need = needed();
-        boolean ready = EdgeMath.ready(charge, need);
+        boolean ready = "ready".equals(state);
+        m.getPersistentDataContainer().remove(keyCharge); // the old 20-hit charge
+        m.getPersistentDataContainer().set(keyState, PersistentDataType.STRING, state);
         m.setItemModel(new NamespacedKey("blissgems", "prismatic_edge"));
-        Component name = rainbowName("ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ")
-                .append(Component.text(ready ? " (ʀᴇᴀᴅʏ)" : " (" + charge + "/" + need + ")", ready ? NamedTextColor.WHITE : NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false));
+        Component name = rainbowName("ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ");
+        String suffix = EdgeMath.nameSuffix(state);
+        if (!suffix.isEmpty()) name = name.append(Component.text(suffix, ready ? NamedTextColor.WHITE : NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
         m.displayName(name);
         double reach = cfg("reach.bonus", 1.5);
         m.lore(List.of(
@@ -183,8 +202,7 @@ public class PrismaticEdge implements Listener {
                 line("ᴍᴏᴠᴇᴍᴇɴᴛ · Air Dash: in the air, double-tap W, A, S or D", NamedTextColor.GRAY),
                 line("ᴅᴀᴍᴀɢᴇ · Shrine Slash: double left-click a block", NamedTextColor.GRAY),
                 line("ᴅᴇꜰᴇɴᴄᴇ · Parry: right-click as a hit comes", NamedTextColor.GRAY),
-                line("ᴜʟᴛɪᴍᴀᴛᴇ · Prismatic Drill: " + need + " hits on players,", NamedTextColor.GRAY),
-                line("   then backstep (double-tap S) and double left-click", NamedTextColor.GRAY),
+                line("ᴜʟᴛɪᴍᴀᴛᴇ · Prismatic Drill [full mana: backstep, then double left-click · " + trim(cooldownMs() / 1000.0) + "s]", NamedTextColor.GRAY),
                 line("Prism mana shows on your XP bar", NamedTextColor.DARK_GRAY)));
         m.setUnbreakable(true);
         m.setAttributeModifiers(null);
@@ -220,59 +238,13 @@ public class PrismaticEdge implements Listener {
     /** /blissop pris. */
     public void give(Player player) {
         for (ItemStack left : player.getInventory().addItem(createEdge()).values()) player.getWorld().dropItemNaturally(player.getLocation(), left);
-        holder = player.getUniqueId();
-        save();
-        player.sendMessage(Component.text("Prismatic Edge granted. Any older Edge is a copy now and will vanish.", NamedTextColor.LIGHT_PURPLE));
+        player.sendMessage(Component.text("Prismatic Edge granted.", NamedTextColor.LIGHT_PURPLE));
     }
 
-    // ------------------------------------------------------------------ only one
+    // ------------------------------------------------------------------ restyled when it's seen
 
-    private boolean valid(ItemStack it) {
-        if (!isEdge(it)) return false;
-        String id = it.getItemMeta().getPersistentDataContainer().get(keyId, PersistentDataType.STRING);
-        return id != null && id.equals(edgeId);
-    }
-
-    /** An Edge from before ids (or the first one seen with none registered): it becomes the one, if there isn't one yet. */
-    private void adopt(ItemStack it) {
-        if (edgeId != null || !isEdge(it)) return;
-        edgeId = UUID.randomUUID().toString();
-        ItemMeta m = it.getItemMeta();
-        m.getPersistentDataContainer().set(keyId, PersistentDataType.STRING, edgeId);
-        it.setItemMeta(m);
-        save();
-    }
-
-    private boolean carries(Player p) {
-        for (ItemStack it : p.getInventory().getContents()) if (valid(it)) return true;
-        return valid(p.getItemOnCursor());
-    }
-
-    /**
-     * A player's inventory: any Edge that isn't the one is deleted, so is a second copy of it, and so is one while
-     * someone else online really has it. Restyled while we're here.
-     */
-    void scan(Player p) {
-        ItemStack[] c = p.getInventory().getContents();
-        boolean kept = false;
-        for (int i = 0; i < c.length; i++) {
-            if (!isEdge(c[i])) continue;
-            adopt(c[i]);
-            String why = null;
-            if (!valid(c[i])) why = "not the current Edge";
-            else if (kept) why = "a second copy in one inventory";
-            else if (holder != null && !holder.equals(p.getUniqueId()) && Bukkit.getPlayer(holder) instanceof Player h && h.isOnline() && carries(h))
-                why = "a copy: " + h.getName() + " has the Edge";
-            if (why != null) {
-                p.getInventory().setItem(i, null);
-                plugin.getLogger().warning("Deleted a Prismatic Edge from " + p.getName() + " (" + why + ").");
-                continue;
-            }
-            kept = true;
-            style(c[i]);
-            if (!p.getUniqueId().equals(holder)) { holder = p.getUniqueId(); save(); }
-        }
-    }
+    /** Every Edge the player carries, up to date (Edges from before restyle themselves here). */
+    void scan(Player p) { refresh(p); }
 
     private void scanSoon(Player p) { Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) scan(p); }); }
 
@@ -296,9 +268,6 @@ public class PrismaticEdge implements Listener {
     public void onPickup(EntityPickupItemEvent e) {
         if (!isEdge(e.getItem().getItemStack())) return;
         if (!(e.getEntity() instanceof Player p)) { e.setCancelled(true); return; }
-        if (!valid(e.getItem().getItemStack())) { e.setCancelled(true); e.getItem().remove(); return; }
-        holder = p.getUniqueId();
-        save();
         Bukkit.broadcast(Component.text(plugin.shownName(p) + " now holds the ", NamedTextColor.GRAY).append(rainbowName("Prismatic Edge")));
         scanSoon(p);
     }
@@ -370,8 +339,6 @@ public class PrismaticEdge implements Listener {
     public void onSpawn(ItemSpawnEvent e) {
         ItemStack it = e.getEntity().getItemStack();
         if (!isEdge(it)) return;
-        adopt(it);
-        if (!valid(it)) { e.setCancelled(true); plugin.getLogger().warning("Deleted a dropped Prismatic Edge (not the current Edge)."); return; }
         Item item = e.getEntity();
         item.setUnlimitedLifetime(true);
         item.setInvulnerable(true);
@@ -391,18 +358,18 @@ public class PrismaticEdge implements Listener {
         if (!(e.getEntity() instanceof Item it) || !isEdge(it.getItemStack()) || e.getCause() != EntityRemoveEvent.Cause.OUT_OF_WORLD) return;
         ItemStack copy = it.getItemStack().clone();
         World w = it.getWorld();
-        if (valid(copy) && plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> w.dropItem(w.getSpawnLocation(), copy));
+        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> w.dropItem(w.getSpawnLocation(), copy));
     }
 
-    // ------------------------------------------------------------------ death: it drops, the charge resets
+    // ------------------------------------------------------------------ death: it drops like any item
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent e) {
         Player p = e.getEntity();
-        for (ItemStack it : e.getDrops()) if (isEdge(it)) setCharge(it, 0);
-        for (ItemStack it : p.getInventory().getContents()) if (isEdge(it)) setCharge(it, 0); // a kept inventory
+        for (ItemStack it : e.getDrops()) style(it); // dropped: no READY shimmer (that's the holder's mana)
         drill.end(p, false);
         moves.forget(p.getUniqueId());
+        readyNow.remove(p.getUniqueId());
     }
 
     @EventHandler
@@ -411,6 +378,7 @@ public class PrismaticEdge implements Listener {
         if (barShown.remove(id)) e.getPlayer().sendExperienceChange(e.getPlayer().getExp(), e.getPlayer().getLevel());
         mana.remove(id);
         fxTick.remove(id);
+        readyNow.remove(id);
         drill.end(e.getPlayer(), false);
         moves.forget(id);
         slash.forget(id);
@@ -433,12 +401,13 @@ public class PrismaticEdge implements Listener {
         double m = mana(p);
         if (!EdgeMath.canPay(m, cost)) { GemSounds.playTo(plugin, "prismatic-edge.no-mana", p); return false; }
         mana.put(p.getUniqueId(), EdgeMath.pay(m, cost));
+        refresh(p); // below full: the shimmer goes off at once
         return true;
     }
 
-    void refund(Player p, double amount) { mana.put(p.getUniqueId(), EdgeMath.refund(mana(p), amount, max())); }
+    void refund(Player p, double amount) { mana.put(p.getUniqueId(), EdgeMath.refund(mana(p), amount, max())); refresh(p); }
 
-    void empty(Player p) { mana.put(p.getUniqueId(), 0.0); }
+    void empty(Player p) { mana.put(p.getUniqueId(), 0.0); refresh(p); }
 
     boolean full(Player p) { return mana(p) >= max() - 1e-9; }
 
@@ -448,7 +417,11 @@ public class PrismaticEdge implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             UUID id = p.getUniqueId();
             Double m = mana.get(id);
-            if (m != null && m < max) mana.put(id, Math.min(max, m + perTick));
+            if (m != null && m < max) {
+                mana.put(id, Math.min(max, m + perTick));
+                if (m + perTick >= max) refresh(p); // full: READY the moment it is (if the drill is off cooldown)
+            }
+            if (tick % 20 == 0) refresh(p); // the countdown, and the cooldown running out
             boolean holding = holds(p) && p.getGameMode() != GameMode.SPECTATOR;
             if (holding) {
                 // The bar's fill is the mana; the level number stays your real one (a display only, sent to you alone).
@@ -488,7 +461,7 @@ public class PrismaticEdge implements Listener {
         p.spawnParticle(Particle.DUST, dot, 1, 0, 0, 0, 0, dust(EdgeMath.rainbow(scroll), 0.6f));
     }
 
-    // ------------------------------------------------------------------ every hit: the sweep, the arc, the drill's charge
+    // ------------------------------------------------------------------ every hit: the sweep and the arc
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHit(EntityDamageByEntityEvent e) {
@@ -500,7 +473,6 @@ public class PrismaticEdge implements Listener {
             GemSounds.playScaled(plugin, "prismatic-edge.hit", p.getLocation(), null, 1.0, 1.0 + (Math.random() - 0.5) * 0.12);
             swingArc(p);
         }
-        if (victim instanceof Player vp) countHit(p, vp);
     }
 
     /** A flat grey arc around you at chest height, from your right to your left like the blade's path, white sparks along it. */
@@ -515,22 +487,6 @@ public class PrismaticEdge implements Listener {
         }
     }
 
-    /** A hit on a player that counts (not trusted, not yourself): one more toward the drill, READY at the end. */
-    void countHit(Player p, Player victim) {
-        boolean trusted = plugin.listener() != null && plugin.listener().isTrusted(p, victim);
-        if (!EdgeMath.countsForDrill(true, trusted, p.equals(victim), false)) return;
-        ItemStack it = p.getInventory().getItemInMainHand();
-        if (!isEdge(it)) return;
-        int before = charge(it), after = EdgeMath.addCharge(before, needed());
-        if (after == before) return;
-        setCharge(it, after);
-        if (EdgeMath.ready(after, needed())) {
-            GemSounds.playTo(plugin, "prismatic-edge.ready", p);
-            Location c = p.getLocation().add(0, 1, 0);
-            for (int i = 0; i < 24; i++) p.getWorld().spawnParticle(Particle.DUST, c, 1, 0.6, 0.6, 0.6, 0, dust(EdgeMath.rainbow(i), 1.2f));
-        }
-    }
-
     // ------------------------------------------------------------------ the end
 
     void shutdown() {
@@ -539,7 +495,6 @@ public class PrismaticEdge implements Listener {
         drill.shutdown();
         moves.shutdown();
         for (Player p : Bukkit.getOnlinePlayers()) if (barShown.remove(p.getUniqueId())) p.sendExperienceChange(p.getExp(), p.getLevel());
-        save();
     }
 
     /** Entities near a point (for the slash and drill). */

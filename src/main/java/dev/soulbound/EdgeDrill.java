@@ -26,10 +26,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The Prismatic Edge's ultimate, the Prismatic Drill. Charged by prismatic-edge.drill.hits-needed (20) hits on players
- * (the Edge's name counts them; at 20 it shimmers and says READY). While ready: a backstep (the air dash backwards)
- * opens prismatic-edge.drill.combo-window-ms (2000), and a double left-click in it (anything: air, a block, a player)
- * fires it, if mana was full when the backstep started (it then empties all of it).
+ * The Prismatic Edge's ultimate, the Prismatic Drill. READY when mana is full and the Edge's drill is off its own
+ * cooldown (prismatic-edge.drill.cooldown-seconds, 45, from when the last drill ended): the Edge shimmers and says
+ * (ʀᴇᴀᴅʏ). A backstep (the air dash backwards) while READY opens prismatic-edge.drill.combo-window-ms (2000), and a
+ * double left-click in it (anything: air, a block, a player) fires it and empties the mana.
  *   1. Spin-up (20 ticks): a white double helix winds up around you, rainbow sparks off it; you're held in place.
  *   2. The drill (up to 40 ticks): you launch the way you look at prismatic-edge.drill.speed for up to .distance blocks
  *      in the spinning tornado, carving a 3x3 tunnel (EdgeBreak: right-tool drops; a never-break block stops it there).
@@ -42,7 +42,6 @@ final class EdgeDrill implements Listener {
     private final SoulboundGemsPlugin plugin;
     private final PrismaticEdge edge;
     private final Map<UUID, Long> windowUntil = new HashMap<>();
-    private final Set<UUID> windowPaid = new HashSet<>(); // mana was full when the backstep started
     private final Map<UUID, Long> lastSwing = new HashMap<>();
     private final Map<UUID, Run> runs = new HashMap<>();
     private final Map<UUID, Long> safeUntil = new HashMap<>();
@@ -66,11 +65,10 @@ final class EdgeDrill implements Listener {
 
     boolean drilling(Player p) { return runs.containsKey(p.getUniqueId()); }
 
-    /** A backstep: with the drill READY, the combo window opens (and remembers whether mana was full before it). */
-    void backstep(Player p, boolean manaWasFull) {
-        if (!edge.ready(p.getInventory().getItemInMainHand())) return;
+    /** A backstep while READY (checked before its own 15 mana): the combo window opens. Not ready: just a dash. */
+    void backstep(Player p, boolean wasReady) {
+        if (!wasReady) return;
         windowUntil.put(p.getUniqueId(), System.currentTimeMillis() + (long) edge.cfg("drill.combo-window-ms", 2000));
-        if (manaWasFull) windowPaid.add(p.getUniqueId()); else windowPaid.remove(p.getUniqueId());
     }
 
     /** A double left-click in the window: the drill (or, without full mana, the "not ready" tick). Any left-click counts. */
@@ -84,8 +82,7 @@ final class EdgeDrill implements Listener {
         if (prev == null || now - prev > (long) edge.cfg("slash.double-click-ms", 350)) { lastSwing.put(p.getUniqueId(), now); return; }
         lastSwing.remove(p.getUniqueId());
         windowUntil.remove(p.getUniqueId());
-        boolean paid = windowPaid.remove(p.getUniqueId());
-        if (!paid || !edge.ready(p.getInventory().getItemInMainHand())) { GemSounds.playTo(plugin, "prismatic-edge.no-mana", p); return; }
+        if (edge.cooldownLeft(p.getInventory().getItemInMainHand()) > 0) { GemSounds.playTo(plugin, "prismatic-edge.no-mana", p); return; }
         if (plugin.eventRefuses(p, "edge-drill") || plugin.listener() != null && plugin.listener().isGemDisabled(p)) return;
         edge.empty(p); // it costs all of it
         start(p);
@@ -179,11 +176,10 @@ final class EdgeDrill implements Listener {
         }
     }
 
-    /** Over (or cut short): the burst and the sound if it ran to its end, the charge back to 0, safe for 2 s. */
+    /** Over (or cut short): the burst and the sound if it ran to its end, the Edge's cooldown starts, safe for 2 s. */
     void end(Player p, boolean burst) {
         Run r = runs.remove(p.getUniqueId());
         windowUntil.remove(p.getUniqueId());
-        windowPaid.remove(p.getUniqueId());
         lastSwing.remove(p.getUniqueId());
         if (r == null) { safeUntil.remove(p.getUniqueId()); return; }
         if (r.task != null) r.task.cancel();
@@ -191,8 +187,9 @@ final class EdgeDrill implements Listener {
         if (p.isOnline()) {
             p.setFallDistance(0);
             ItemStack it = p.getInventory().getItemInMainHand();
-            if (edge.isEdge(it)) edge.setCharge(it, 0); // the shimmer goes with it
-            else for (ItemStack s : p.getInventory().getContents()) if (edge.isEdge(s)) edge.setCharge(s, 0);
+            if (edge.isEdge(it)) edge.startCooldown(it); // the cooldown starts when the drill ends
+            else for (ItemStack s : p.getInventory().getContents()) if (edge.isEdge(s)) { edge.startCooldown(s); break; }
+            edge.refresh(p); // the shimmer goes, the countdown shows
             if (burst) {
                 Location c = r.pos == null ? p.getLocation().add(0, 1, 0) : r.pos;
                 for (int i = 0; i < 120; i++)
@@ -222,7 +219,6 @@ final class EdgeDrill implements Listener {
             if (p != null) p.setFallDistance(0);
         }
         windowUntil.clear();
-        windowPaid.clear();
         safeUntil.clear();
     }
 }

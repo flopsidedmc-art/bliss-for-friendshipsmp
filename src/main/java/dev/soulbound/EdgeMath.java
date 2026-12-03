@@ -43,16 +43,28 @@ final class EdgeMath {
         return (float) Math.max(0, Math.min(1, mana / max));
     }
 
-    // ------------------------------------------------------------------ the drill's charge
+    // ------------------------------------------------------------------ the drill: READY
 
-    /** A hit that counts toward the drill: on a player, not trusted, not yourself, not cancelled (or parried). */
-    static boolean countsForDrill(boolean victimIsPlayer, boolean trusted, boolean self, boolean cancelled) {
-        return victimIsPlayer && !trusted && !self && !cancelled;
+    /** READY: mana is full and the drill is off its own cooldown. */
+    static boolean drillReady(double mana, double max, long cooldownLeftMs) {
+        return mana >= max - 1e-9 && cooldownLeftMs <= 0;
     }
 
-    static int addCharge(int charge, int needed) { return Math.min(Math.max(1, needed), Math.max(0, charge) + 1); }
+    /** What the name and glint show: "ready", "cd:<seconds left, rounded up>" while the drill cools down, else "". */
+    static String state(boolean ready, long cooldownLeftMs) {
+        if (ready) return "ready";
+        return cooldownLeftMs > 0 ? "cd:" + (cooldownLeftMs + 999) / 1000 : "";
+    }
 
-    static boolean ready(int charge, int needed) { return charge >= Math.max(1, needed); }
+    /** " (ʀᴇᴀᴅʏ)", " (32ꜱ)" or nothing, after "ᴘʀɪꜱᴍᴀᴛɪᴄ ᴇᴅɢᴇ". */
+    static String nameSuffix(String state) {
+        if ("ready".equals(state)) return " (ʀᴇᴀᴅʏ)";
+        if (state != null && state.startsWith("cd:")) return " (" + state.substring(3) + "ꜱ)";
+        return "";
+    }
+
+    /** It has just become ready (it wasn't a moment ago): the chime, once per readiness. */
+    static boolean rising(boolean wasReady, boolean ready) { return ready && !wasReady; }
 
     // ------------------------------------------------------------------ double-taps (PlayerInputEvent)
 
