@@ -1,3 +1,55 @@
+# Life: bonuses come from food, not for free
+
+## What changed
+- **No free Absorption:**
+  - **Before:** the passive refilled Absorption II (4 yellow hearts) whenever yours were gone and you'd gone 15 s without being hurt.
+  - **Now:** it's removed, along with its out-of-combat timer. `life.absorption.refill-after-seconds` is removed from existing configs once (balance-version 17).
+- **No permanent Saturation:** the passive no longer re-adds a Saturation effect every 2 ticks, so a Life holder gets hungry like anyone else.
+- **Any food:** eating it with Life gives `life.food.bonus-saturation: 4` extra saturation on top of what the food gives, never above 20.
+- **Golden food** gets the saturation bonus and absorption one level higher:
+  - a golden apple gives Absorption II;
+  - an enchanted golden apple gives Absorption V;
+  - a golden carrot has no absorption of its own, so with Life it gives Absorption I for `life.food.golden-carrot-absorption-seconds: 120` (0 turns it off).
+  - Totems and potions still give one level higher too, as before.
+- **Unchanged:**
+  - the Regeneration passive;
+  - Wither immunity;
+  - the Vitality Vortex's Absorption;
+  - the Circle of Life blessing's full hunger and saturation.
+- **When it applies:** like the rest of Life's kit, only when it's your gem, its passives are on (energy) and it isn't disabled.
+- **Text:** the lore reads "Bonus Saturation [any food]" and "Bonus Absorption [golden food]". `LORE_VERSION` 15 rebuilds old Life gems' lore once. The gem description is updated too.
+
+## Files
+- **Changed:**
+  - `GemListener.java`: the passive no longer gives Absorption or Saturation; the refill timer is removed; the new `onLifeEat` handler.
+  - `LifeMath.java`: `fedSaturation` replaces `absorptionDue`.
+  - `GemManager.java`: the lore.
+  - `GemType.java`: the description.
+  - `SoulboundGemsPlugin.java`: balance-version 17.
+  - `config.yml`: `life.food`.
+  - Tests: `LifeTest`, `FixesRoundTwoTest` (the refill tests removed), `EdgeTest` (version pins loosened).
+- **New:** `LifeFoodTest.java` (4 tests).
+
+## Tested (403 tests pass; `mvn -B -o clean package`)
+- **The passive:** no Saturation or Absorption left in it; Regeneration and Wither immunity kept; the timer is gone.
+- **The saturation maths:** +4, capped at 20, never negative.
+- **The eat handler:**
+  - runs only for food actually eaten, and only edible items;
+  - uses the same Life gem checks as the rest of the kit;
+  - a golden carrot gives Absorption I;
+  - the golden apple boost is still in place.
+- **Config, migration and lore:** checked.
+
+## Not tested (nothing was run on a Paper server)
+- Saturation and absorption amounts in game, hunger draining normally, and the lore rebuild on old gems.
+
+## In-game test plan
+1. **Hunger:** hold a Life gem and sprint around. Hunger should drop, with no Saturation effect icon.
+2. **No refill:** take damage, then wait 20 s. No yellow hearts come back.
+3. **Food:** eat bread, then run `/data get entity @s foodSaturationLevel`. It should be about 4 higher than without the gem (6 + 4 for bread from empty).
+4. **Golden apple:** Absorption II (4 yellow hearts). Enchanted golden apple: Absorption V.
+5. **Golden carrot:** Absorption I (2 yellow hearts) for 2 minutes, plus the saturation bonus.
+6. **Without Life:** do the same with no Life gem. Everything is vanilla.
 # Smoother air dash, a thicker Shrine slash, a 5×5 drill, no "n/10" energy
 
 ## The air dash: one impulse

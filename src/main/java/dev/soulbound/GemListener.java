@@ -110,7 +110,6 @@ public class GemListener implements Listener {
     private final Map<UUID, Integer> oreCount = new HashMap<>();
     // Speed systems (user-supplied kit). Thunderstep is offhand-right-click only.
     private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
-    private final Map<UUID, Long> lastHurt = new HashMap<>(); // player -> when they last took damage (Life's absorption refill)
     private BlurClones blurClones;
     private AbilityHold abilityHold;
 
@@ -626,19 +625,12 @@ public class GemListener implements Listener {
                 // User kit: dodge handled on hit (Phasing). No aura potion.
                 break;
             case LIFE:
-                // User kit: regen, Absorption 2, bonus saturation, wither scrubbed. This runs every 2 ticks, so nothing is
-                // simply re-added: Regeneration only as it runs out (re-adding reset its countdown, so it never healed), and
-                // Absorption only once every yellow heart is gone and you haven't been hurt for a while (re-adding it
-                // refilled the hearts every 2 ticks: endless absorption).
+                // User kit: regen and wither scrubbed. This runs every 2 ticks, so Regeneration is only re-added as it runs
+                // out (re-adding reset its countdown, so it never healed). No free Absorption and no permanent Saturation:
+                // Life's bonus saturation and absorption come from eating (onLifeEat).
                 PotionEffect regen = p.getPotionEffect(PotionEffectType.REGENERATION);
                 if (LifeMath.regenDue(regen != null, regen == null ? 0 : regen.getAmplifier(), regen == null ? 0 : regen.getDuration()))
                     p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0, true, false, false));
-                long refillMs = (long) (Math.max(0, plugin.getConfig().getDouble("life.absorption.refill-after-seconds", 15)) * 1000);
-                if (LifeMath.absorptionDue(p.getAbsorptionAmount(), System.currentTimeMillis() - lastHurt.getOrDefault(p.getUniqueId(), 0L), refillMs)) {
-                    p.removePotionEffect(PotionEffectType.ABSORPTION); // a spent effect would block the refill
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 300, 1, true, false, false));
-                }
-                p.addPotionEffect(new PotionEffect(PotionEffectType.SATURATION, 80, 0, true, false, false));
                 p.removePotionEffect(PotionEffectType.WITHER);
                 break;
             case PUFF: // no Slow Falling any more: Puff has no fall damage anyway
@@ -933,7 +925,6 @@ public class GemListener implements Listener {
         restoreHearts(p); // a heart lock running out while they're away would never put them back
         puffCombos.remove(p.getUniqueId());
         if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
-        lastHurt.remove(p.getUniqueId());
         trackAlertUntil.remove(p.getUniqueId());
         clearAstraDaggers(p.getUniqueId());
         plugin.forgetHold(p.getUniqueId());
@@ -2265,12 +2256,6 @@ public class GemListener implements Listener {
         for (Entity en : e.getEntities()) blurClones.forget(en);
     }
 
-    /** When each player last took damage (Life's absorption only comes back after a quiet spell). */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onHurtForLife(EntityDamageEvent e) {
-        if (e.getEntity() instanceof Player p && e.getFinalDamage() > 0) lastHurt.put(p.getUniqueId(), System.currentTimeMillis());
-    }
-
     /**
      * Fire's autosmelt (both tiers, the Fire gem in either hand): what a block drops comes out smelted
      * (fire.autosmelt.items: raw iron, gold and copper from every ore, deepslate ones too, become ingots; ancient
@@ -3451,8 +3436,8 @@ public class GemListener implements Listener {
     }
 
     /**
-     * Life: absorption from anything else (a golden apple, a totem, a potion) comes one level higher. The Life passive's
-     * own Absorption II and this bonus are added by the plugin, so they're never raised again.
+     * Life: absorption from anything else (a golden apple, a totem, a potion) comes one level higher. Absorption the
+     * plugin adds (this bonus, the golden carrot's, the Vortex's) is never raised again.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLifeAbsorption(EntityPotionEffectEvent e) {
@@ -3464,6 +3449,28 @@ public class GemListener implements Listener {
         PotionEffect boosted = new PotionEffect(PotionEffectType.ABSORPTION, got.getDuration(), got.getAmplifier() + 1, got.isAmbient(), got.hasParticles(), got.hasIcon());
         e.setCancelled(true);
         Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) p.addPotionEffect(boosted); }); // next tick, outside this event
+    }
+
+    /**
+     * Life: eating any food gives life.food.bonus-saturation more saturation (up to 20). Golden food also comes with
+     * absorption one level higher: a golden apple's through onLifeAbsorption; a golden carrot, which has none, gives
+     * Absorption I for life.food.golden-carrot-absorption-seconds.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLifeEat(PlayerItemConsumeEvent e) {
+        Player p = e.getPlayer();
+        Material food = e.getItem().getType();
+        if (!food.isEdible()) return;
+        ItemStack gem = findGem(p);
+        if (gem == null || gems.getType(gem) != GemType.LIFE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
+        double bonus = plugin.getConfig().getDouble("life.food.bonus-saturation", 4);
+        int carrotTicks = (int) (plugin.getConfig().getDouble("life.food.golden-carrot-absorption-seconds", 120) * 20);
+        Bukkit.getScheduler().runTask(plugin, () -> { // next tick, once the food itself has counted
+            if (!p.isOnline() || p.isDead()) return;
+            p.setSaturation(LifeMath.fedSaturation(p.getSaturation(), bonus));
+            if (food == Material.GOLDEN_CARROT && carrotTicks > 0)
+                p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, carrotTicks, 0));
+        });
     }
 
     /** Flux Tireless: Hunger, Slowness and Weakness never stick. */

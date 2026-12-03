@@ -525,8 +525,12 @@ mythics:
 
 # Life (Tier 2 Circle of Life and the Vitality Vortex ability).
 life:
-  absorption: # the passive's Absorption II (4 yellow hearts)
-    refill-after-seconds: 15 # it comes back only once every yellow heart is gone and you haven't been hurt this long
+  # No free Absorption and no permanent Saturation: Life's bonuses come from eating.
+  food:
+    bonus-saturation: 4 # extra saturation for eating any food (never above 20)
+    # Golden food also gives absorption one level higher (a golden apple: II, an enchanted one: V, a totem too). A golden
+    # carrot has no absorption of its own, so with Life it gives Absorption I for this long (0 = none).
+    golden-carrot-absorption-seconds: 120
   circle-of-life:
     # Right-click with an untrusted player in front of you: steal 5 hearts (from every untrusted player within 12
     # blocks), as before. Anything else (the air, a block, nobody, a friend): the blessing. One cooldown for both.

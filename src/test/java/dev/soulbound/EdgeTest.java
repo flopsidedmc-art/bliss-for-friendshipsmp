@@ -321,8 +321,8 @@ class EdgeTest {
 
     @Test void theOldDashKeysAreMigrated() throws Exception {
         String s = read("SoulboundGemsPlugin.java");
-        assertTrue(s.contains("if (version >= 16) return;") && s.contains("c.set(\"balance-version\", 16);"));
-        String v16 = section(s, "if (version < 16) {", "c.set(\"balance-version\", 16);");
+        assertTrue(s.contains("if (version < 16) {"));
+        String v16 = section(s, "if (version < 16) {", "// 17:");
         for (String k : new String[] {"distance", "rise", "ticks"}) assertTrue(v16.contains("\"prismatic-edge.dash." + k + "\""), k);
         assertTrue(v16.contains("c.set(k, null)"));
     }
@@ -335,7 +335,7 @@ class EdgeTest {
             }
         }
         String gm = read("GemManager.java");
-        assertTrue(gm.contains("LORE_VERSION = 14"), "old lore is rebuilt once");
+        assertTrue(gm.contains("14: no \"n/10\" energy"), "old lore is rebuilt once");
         assertTrue(gm.contains("\"Tier \" + tier + \" • \" + EnergyStage.name(energy)"), "the lore shows the stage");
     }
 

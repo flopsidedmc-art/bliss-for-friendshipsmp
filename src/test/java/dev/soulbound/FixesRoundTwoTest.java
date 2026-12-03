@@ -18,15 +18,6 @@ class FixesRoundTwoTest {
 
     // ------------------------------------------------------------------ 1. Life
 
-    @Test void absorptionRefillsOnlyWhenGoneAndOutOfCombat() {
-        long refill = 15_000;
-        assertTrue(LifeMath.absorptionDue(0, 20_000, refill), "all gone, 20 s quiet: back");
-        assertFalse(LifeMath.absorptionDue(0, 3_000, refill), "all gone but hurt 3 s ago: never during a fight");
-        assertFalse(LifeMath.absorptionDue(2.0, 60_000, refill), "some yellow hearts left: not refilled");
-        assertTrue(LifeMath.absorptionDue(0, Long.MAX_VALUE / 2, refill), "never hurt yet (first time holding it)");
-        assertEquals(15, config().getInt("life.absorption.refill-after-seconds"));
-    }
-
     @Test void lifeRegenerationHealsOnItsOwnRhythm() {
         // The old passive re-added Regeneration I (80 ticks) every 2 ticks: the countdown never reached a heal.
         assertEquals(0, LifeMath.heals(80, 2, 0, 400, false), "the bug: no heal at all");

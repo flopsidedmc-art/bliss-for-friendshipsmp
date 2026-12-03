@@ -124,12 +124,6 @@ class LifeTest {
         assertEquals(60, c.getInt("cooldowns.vortex"), "the Vortex keeps its 60 s");
     }
 
-    @org.junit.jupiter.api.Test void absorptionIsNotRefilledEveryTick() throws Exception {
-        String g = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/GemListener.java"));
-        org.junit.jupiter.api.Assertions.assertTrue(g.contains("if (LifeMath.absorptionDue(p.getAbsorptionAmount(), System.currentTimeMillis() - lastHurt.getOrDefault(p.getUniqueId(), 0L), refillMs)) {"),
-                "Absorption only once it's all gone and you've been out of combat (FixesRoundTwoTest)");
-    }
-
     @org.junit.jupiter.api.Test void otherAbsorptionComesOneLevelHigher() throws Exception {
         String g = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/GemListener.java"));
         int a = g.indexOf("public void onLifeAbsorption(EntityPotionEffectEvent e) {");

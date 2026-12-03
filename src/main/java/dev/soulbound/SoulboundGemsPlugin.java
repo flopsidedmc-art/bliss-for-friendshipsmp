@@ -365,7 +365,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 16) return;
+        if (version >= 17) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -454,7 +454,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             for (String k : new String[] {"prismatic-edge.dash.distance", "prismatic-edge.dash.rise", "prismatic-edge.dash.ticks"})
                 if (c.contains(k, true)) { c.set(k, null); changed.add("removed " + k); }
         }
-        c.set("balance-version", 16);
+        // 17: Life's free Absorption refill is gone (its bonuses come from food).
+        if (version < 17 && c.contains("life.absorption", true)) { c.set("life.absorption", null); changed.add("removed life.absorption"); }
+        c.set("balance-version", 17);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

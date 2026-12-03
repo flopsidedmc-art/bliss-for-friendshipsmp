@@ -32,7 +32,7 @@ public enum GemType {
             "Dimensional Drift [Hold right-click (off hand)]: a ghost horse ride, 5s (both tiers).",
             "Powers T2: Daggers [Left-click] five behind you, one per click, gem-disabling; Unbounded [Right-click a player] see through their eyes; Astral Void [Right-click anywhere else] mass disable; Astral Projection [Sneak + right-click] leave your body as a spectator and tag players."),
     LIFE("Life", "§c", Material.GHAST_TEAR, "♥", "✚",
-            "Regen + Absorption 2 over time. Bonus absorption from gapples. Wither immune.",
+            "Regen over time. Food: bonus saturation. Golden food: bonus saturation and absorption one level higher. Wither immune.",
             "Vitality Vortex [Hold right-click (off hand)]: works anywhere; drains the life out of the land around you (it grows back in 30s) into Resistance + Regen + Absorption.",
             "Powers T2: Heart Drainer [Left-click] cap foes at 8 hearts, Heartlock [Hit] freeze victim at current HP 15s, Circle of Life [Right-click an enemy] steal 5 hearts, or [Right-click anywhere else] bless you and your trusted players (+4 hearts 30s, full hunger, Regen II)."),
     PUFF("Puff", "§f", Material.WIND_CHARGE, "☘", "≋",

@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 14; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy
+    private static final int LORE_VERSION = 15; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -450,8 +450,8 @@ public class GemManager {
             lore.add("§c● §ePASSIVES");
             lore.add("§7— Green Thumb");
             lore.add("§7— Radiant Fist");
-            lore.add("§7— Bonus Saturation");
-            lore.add("§7— Bonus Absorption");
+            lore.add("§7— Bonus Saturation §8[any food]");
+            lore.add("§7— Bonus Absorption §8[golden food]");
             lore.add("§7— Wither Immune");
             lore.add("§c● §bABILITY");
             lore.add("§7— §dVitality Vortex §8[Hold right-click (off hand), anywhere]");

@@ -69,12 +69,9 @@ final class LifeMath {
         return !has || amplifier <= 0 && remaining >= 0 && remaining <= 5;
     }
 
-    /**
-     * Life's Absorption II comes back only once every yellow heart is gone and the player hasn't been hurt for
-     * {@code refillMs}: never during a fight.
-     */
-    static boolean absorptionDue(double absorption, long sinceHurtMs, long refillMs) {
-        return absorption <= 0 && sinceHurtMs >= refillMs;
+    /** Saturation after a Life holder eats: {@code bonus} more than the food gave, never above 20 (a full bar). */
+    static float fedSaturation(float now, double bonus) {
+        return (float) Math.min(20.0, Math.max(now, now + Math.max(0, bonus)));
     }
 
     /**
