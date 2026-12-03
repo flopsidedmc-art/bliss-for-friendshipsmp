@@ -1,3 +1,41 @@
+# Puff: no more "random" dash damage
+
+## What was happening
+- **Contact damage:** the Dash's contact check hurt anyone inside one box drawn around where you were last tick *and* where you are now.
+  - **Straight dashes:** that's fine.
+  - **Diagonals:** the box is a square about 2.5 blocks across (bigger going up at an angle), so people standing *beside* your path took 11.1 HP through armour.
+  - **Lag:** when the server gets several movement packets at once, the box could stretch to about 8 blocks.
+- **The launch:** Breezy Bash [Hit] fired on *any* damage you dealt, ability damage included. So a dash bump (or the wind blast) also launched the bystander about 16 blocks and slammed them.
+
+## Fixed
+- **The dash hits only what your hitbox really passes through:** your box is moved along the straight line from last tick to now, checked every quarter block.
+  - **Fast dashes:** a fast dash still can't skip past someone in its way.
+  - **Beside the path:** people beside the path, or off to the side of a lag jump, aren't touched.
+  - **Teleports:** a jump of more than 12 blocks in one tick (an ender pearl, /tp, a portal mid-dash) counts only where you end up.
+- **Your own are spared:** the dash never hurts what you're riding, what's riding you, or your own tamed pets. Trusted players and armour stands were already skipped.
+- **Breezy Bash [Hit] fires only on your own melee hits** (like the combo). The dash bump, the wind blast and other ability damage never launch anyone.
+- **Unchanged:** the contact damage amount (3.7 × 3 = 11.1 HP, once per target every 10 ticks), the 8 s cooldown on the hit version, and everything else.
+
+## Files
+- **Changed:**
+  - `PuffMath.java`: `sweptTouch` replaces the corner-to-corner `swept` box.
+  - `GemListener.java`: `dashContact` and the Breezy Bash [Hit] trigger.
+  - `PuffTest.java`: +2 tests, 1 updated.
+
+## Tested (407 tests pass; `mvn -B -o clean package`)
+- **On the path:** a 2-block-a-tick dash still catches someone it passes; someone on a diagonal path is hit.
+- **Beside the path:** someone at either corner beside a diagonal is not hit; an 8-block lag jump doesn't hit someone 2 blocks to the side.
+- **Teleports:** a 30-block teleport only counts the landing spot.
+- **The code:** dashContact uses the new check and skips your mount, passengers and pets; Breezy Bash [Hit] needs a melee hit with no ability damage.
+
+## Not tested (nothing was run on a Paper server)
+- Real dashes past players and mobs with real ping.
+
+## In-game test plan
+1. **Diagonal dash:** stand a friend 2 blocks to the side of a diagonal dash line and dash past. No damage. Dash *through* them: 11.1 HP, and no launch.
+2. **Lag:** dash past a group with some lag. Only the ones you touched are hit.
+3. **Mounts and pets:** ride a horse with a tamed wolf nearby and dash through the wolf. Neither the horse nor the wolf is hurt.
+4. **Breezy Bash [Hit]:** punch someone with Puff held. The launch happens on that melee hit, at most every 8 s. A dash bump or the wind blast never launches.
 # Smoother Puff dash, a fall-damage-only Breezy slam, quiet hold for middle abilities
 
 ## Puff Dash: one impulse

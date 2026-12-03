@@ -62,10 +62,26 @@ final class PuffMath {
         return a[0] <= b[3] && a[3] >= b[0] && a[1] <= b[4] && a[4] >= b[1] && a[2] <= b[5] && a[5] >= b[2];
     }
 
-    /** The box swept from where you were last tick to where you are now (so a fast dash can't skip past someone). */
-    static double[] swept(double[] from, double[] to) {
-        return new double[] {Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.min(from[2], to[2]),
-                Math.max(from[3], to[3]), Math.max(from[4], to[4]), Math.max(from[5], to[5])};
+    /** Beyond this many blocks in one tick it's a teleport (a pearl, /tp, a portal), not the dash: only where you are counts. */
+    static final double SWEEP_MAX = 12;
+
+    /**
+     * Did your hitbox, moving in a straight line from {@code from} to {@code to} since last tick, touch {@code other}?
+     * Checked every quarter block along the way, so a fast dash can't skip past someone, and only what your box really
+     * passed through counts. (The old check used one box around both places: on a diagonal or a lag-spike jump that
+     * box was blocks wide and hurt people beside the path.)
+     */
+    static boolean sweptTouch(double[] from, double[] to, double[] other) {
+        double dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len > SWEEP_MAX) return touching(to, other);
+        int steps = (int) Math.ceil(len / 0.25);
+        for (int i = 0; i <= steps; i++) {
+            double t = steps == 0 ? 0 : (double) i / steps;
+            double[] b = {from[0] + dx * t, from[1] + dy * t, from[2] + dz * t, from[3] + dx * t, from[4] + dy * t, from[5] + dz * t};
+            if (touching(b, other)) return true;
+        }
+        return false;
     }
 
     /** At most one dash hit per target per {@code gapTicks}. */

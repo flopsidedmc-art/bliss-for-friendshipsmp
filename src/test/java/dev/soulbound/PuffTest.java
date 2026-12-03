@@ -34,7 +34,33 @@ class PuffTest {
         double[] target = player(1, 64, 0);
         assertFalse(PuffMath.touching(before, target), "where you were doesn't touch them");
         assertFalse(PuffMath.touching(after, target), "nor where you are now");
-        assertTrue(PuffMath.touching(PuffMath.swept(before, after), target), "the swept box catches them");
+        assertTrue(PuffMath.sweptTouch(before, after, target), "the path between catches them");
+    }
+
+    @Test void onlyThePathYouReallyTookHurts() {
+        // a diagonal: 2 blocks east and 2 south in one tick
+        double[] before = player(0, 64, 0), after = player(2, 64, 2);
+        assertTrue(PuffMath.sweptTouch(before, after, player(1, 64, 1)), "someone on the path");
+        assertFalse(PuffMath.sweptTouch(before, after, player(2, 64, 0)), "someone beside the path's corner: not touched");
+        assertFalse(PuffMath.sweptTouch(before, after, player(0, 64, 2)), "nor the other corner");
+        // a lag spike: 8 blocks in one tick, someone 2 blocks to the side
+        assertFalse(PuffMath.sweptTouch(player(0, 64, 0), player(8, 64, 0), player(4, 64, 2)), "a long jump doesn't widen the box");
+        assertTrue(PuffMath.sweptTouch(player(0, 64, 0), player(8, 64, 0), player(4, 64, 0.4)), "but still hits who's on the line");
+        // a teleport (a pearl mid-dash): only where you are now
+        assertFalse(PuffMath.sweptTouch(player(0, 64, 0), player(30, 64, 0), player(15, 64, 0)));
+        assertTrue(PuffMath.sweptTouch(player(0, 64, 0), player(30, 64, 0), player(30.4, 64, 0)));
+        assertTrue(PuffMath.sweptTouch(player(0, 64, 0), player(0, 64, 0), player(0.5, 64, 0)), "standing still: your own box");
+    }
+
+    @Test void theDashBumpNeverLaunchesAndSparesYourOwn() throws Exception {
+        String g = read("GemListener.java");
+        assertTrue(g.contains("if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem)) && meleeHit && abilityHits <= 0"),
+                "Breezy Bash [Hit]: only your own melee hits");
+        int i = g.indexOf("private void dashContact(");
+        String body = g.substring(i, g.indexOf("private static double[] box(", i));
+        assertTrue(body.contains("PuffMath.sweptTouch(box(from), box(to), box(le.getBoundingBox()))"));
+        assertTrue(body.contains("e.equals(p.getVehicle()) || p.getPassengers().contains(e)"), "not your mount or passengers");
+        assertTrue(body.contains("pet.getOwner().getUniqueId().equals(p.getUniqueId())"), "not your own pets");
     }
 
     @Test void oncePerTargetEvery10Ticks() {

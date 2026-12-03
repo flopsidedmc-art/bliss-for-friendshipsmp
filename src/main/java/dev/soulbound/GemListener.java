@@ -2422,14 +2422,18 @@ public class GemListener implements Listener {
 
     private final Map<String, Long> dashHits = new HashMap<>(); // "dasher:target" -> the tick it was last hit
 
-    /** The dash's hit: anyone whose hitbox your hitbox touched since last tick (never you or your trusted players). */
+    /**
+     * The dash's hit: anyone your hitbox really passed through since last tick (PuffMath.sweptTouch). Never you, your
+     * trusted players, what you ride or what rides you, or your own tamed pets.
+     */
     private void dashContact(Player p, org.bukkit.util.BoundingBox from, org.bukkit.util.BoundingBox to, double dmg) {
-        double[] me = PuffMath.swept(box(from), box(to));
         long tick = Bukkit.getCurrentTick();
         for (Entity e : p.getNearbyEntities(4, 4, 4)) {
             if (!(e instanceof LivingEntity le) || e.equals(p) || e instanceof org.bukkit.entity.ArmorStand) continue;
             if (e instanceof Player o && isTrusted(p, o)) continue;
-            if (!PuffMath.touching(me, box(le.getBoundingBox()))) continue;
+            if (e.equals(p.getVehicle()) || p.getPassengers().contains(e)) continue;
+            if (e instanceof org.bukkit.entity.Tameable pet && pet.getOwner() != null && pet.getOwner().getUniqueId().equals(p.getUniqueId())) continue;
+            if (!PuffMath.sweptTouch(box(from), box(to), box(le.getBoundingBox()))) continue;
             String k = p.getUniqueId() + ":" + le.getUniqueId();
             if (!PuffMath.contactReady(dashHits.get(k), tick, 10)) continue;
             dashHits.put(k, (long) tick);
@@ -3184,8 +3188,9 @@ public class GemListener implements Listener {
                     le.getWorld().spawnParticle(Particle.CLOUD, le.getLocation().add(0, 0.2, 0), 12, 0.3, 0.1, 0.3, 0.02);
                 }
             }
-            // Breezy Bash [Hit] T2: launch up + slam down
-            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem))
+            // Breezy Bash [Hit] T2: launch up + slam down. Only your own melee hits: never the dash's bump, the wind blast
+            // or any other ability damage (a dash bump used to launch whoever it touched).
+            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem)) && meleeHit && abilityHits <= 0
                     && e.getEntity() instanceof LivingEntity le2 && cdRemain(p, "bash-hit") <= 0) {
                 cdStart(p, "bash-hit", (long) (Math.max(0, plugin.getConfig().getDouble("abilities.breezy-bash.hit-cooldown-seconds", 8))
                         * EnergyStage.cooldownMultiplier(gems.getEnergy(gem)) * 1000));
