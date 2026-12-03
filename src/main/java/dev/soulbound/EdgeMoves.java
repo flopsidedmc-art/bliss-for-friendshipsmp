@@ -31,8 +31,8 @@ import java.util.UUID;
 /**
  * The Prismatic Edge's movement and defence.
  * AIR DASH: in the air with the Edge in the main hand, double-tap W, A, S or D (PlayerInputEvent): a 4-tick launch that
- * way (relative to where you face) and up, prismatic-edge.dash.distance (6) across and .rise (2.5) up; 2 per airtime,
- * all back on landing; a wall stops it. Breadcrumb circles hang along the path and fade over a second. A backstep (S)
+ * way (relative to where you face) and up: ONE velocity impulse (dash.horizontal-speed, dash.vertical-speed: about 6
+ * across and 2.5 up) the client flies itself; 2 per airtime, all back on landing; a wall cuts the sideways speed. Breadcrumb circles hang along the path and fade over a second. A backstep (S)
  * also opens the drill's combo window (EdgeDrill).
  * PARRY: right-click for prismatic-edge.parry.window-ms (500): the first melee or projectile hit in it is negated and
  * prismatic-edge.parry.reflect (0.5) of it goes back to the attacker (a projectile bounces back). A hit already
@@ -105,28 +105,36 @@ final class EdgeMoves implements Listener {
         dashes.put(p.getUniqueId(), left - 1);
         if (key == EdgeMath.Key.BACK) edge.drill.backstep(p, wasReady);
         double[] d = EdgeMath.dashDir(key, p.getLocation().getYaw());
-        int ticks = Math.max(1, (int) edge.cfg("dash.ticks", 4));
-        double across = edge.cfg("dash.distance", 6) / ticks, up = edge.cfg("dash.rise", 2.5) / ticks;
-        Vector step = new Vector(d[0] * across, up, d[1] * across);
+        // ONE impulse the client flies itself (no teleports, no velocity re-set every tick: that stuttered the camera).
+        // horizontal-speed 1.0 and vertical-speed 0.62: about 6 blocks across by the top of a 2.5-block rise (tick 8).
+        Vector impulse = new Vector(d[0] * edge.cfg("dash.horizontal-speed", 1.0), edge.cfg("dash.vertical-speed", 0.62), d[1] * edge.cfg("dash.horizontal-speed", 1.0));
+        p.setFallDistance(0); // a dash never adds to fall damage
+        p.setVelocity(impulse);
         GemSounds.playScaled(plugin, "prismatic-edge.dash", p.getLocation(), null, 1.0, 1.0 + (Math.random() - 0.5) * 0.3);
-        Location[] last = {p.getLocation().clone()};
+        watch(p, impulse);
+    }
+
+    /**
+     * For 4 ticks after the impulse: breadcrumbs along the path the player really travels (sampled from their position),
+     * and the wall stop (blocked ahead: the sideways speed is cut once, the vertical kept; never a teleport back).
+     */
+    private void watch(Player p, Vector impulse) {
+        Vector flat = new Vector(impulse.getX(), 0, impulse.getZ());
+        Location[] last = {p.getLocation().add(0, 0.9, 0)};
         int[] n = {0};
+        boolean[] stopped = {false};
         Bukkit.getScheduler().runTaskTimer(plugin, t -> {
-            if (!p.isOnline() || p.isDead() || n[0]++ >= ticks) {
-                if (p.isOnline()) p.setVelocity(new Vector(d[0] * 0.25, 0.1, d[1] * 0.25)); // then normal falling
-                t.cancel();
-                return;
+            if (!p.isOnline() || p.isDead() || n[0]++ >= 4) { t.cancel(); return; }
+            Location body = p.getLocation().add(0, 0.9, 0);
+            crumbsAlong(last[0], body, impulse);
+            last[0] = body;
+            if (stopped[0] || flat.lengthSquared() < 1e-6) return;
+            Location ahead = p.getLocation().add(flat.clone().normalize().multiply(0.6));
+            if (ThunderstepMath.blocked(ahead.getX(), ahead.getY(), ahead.getZ(), (x, y, z) -> GemListener.solidTop(p.getWorld().getBlockAt(x, y, z)))) {
+                stopped[0] = true;
+                p.setVelocity(new Vector(0, p.getVelocity().getY(), 0)); // a wall: the sideways speed goes
             }
-            Location next = p.getLocation().add(step);
-            if (ThunderstepMath.blocked(next.getX(), next.getY(), next.getZ(), (x, y, z) -> GemListener.solidTop(p.getWorld().getBlockAt(x, y, z)))) {
-                p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0)); // a wall stops it
-                t.cancel();
-                return;
-            }
-            p.setVelocity(step);
-            crumbsAlong(last[0], p.getLocation().add(0, 0.9, 0), step);
-            last[0] = p.getLocation().add(0, 0.9, 0);
-        }, 0L, 1L);
+        }, 1L, 1L);
     }
 
     /** A circle every 0.6 blocks along the segment, alternating rainbow and white, each fading over a second. */

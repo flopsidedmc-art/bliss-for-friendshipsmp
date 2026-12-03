@@ -1094,13 +1094,16 @@ prismatic-edge:
   dash: # Air dash: in the air, double-tap W, A, S or D
     double-tap-ms: 250 # press, release, press of the same key within this
     charges: 2 # per airtime, all back on landing
-    distance: 6 # blocks across ...
-    rise: 2.5 # ... and up ...
-    ticks: 4 # ... over this long; a wall stops it; no fall damage reduction
+    # ONE velocity impulse the client flies itself (smooth, nothing re-set each tick). With Minecraft's air drag
+    # (x0.91 a tick across) and gravity: 1.0 / 0.62 carry you about 6 blocks across by the top of a 2.5-block rise
+    # (tick 8), about 8.7 across by the time you're back at your starting height. A wall cuts the sideways speed.
+    horizontal-speed: 1.0
+    vertical-speed: 0.62
   slash: # Shrine slash: double left-click a block
     double-click-ms: 350
     gap-ms: 1000 # the anti-spam gap between two slashes
     length: 10 # blocks along the curve, half each side of the block you clicked
+    thickness: 3 # blocks thick, across the swing plane (1 = the old thin cut)
     damage: 10.0 # HP before armour, once per slash per target (an ability hit: the cap and Broken x2 apply)
     hit-trusted: false
   parry: # Parry: right-click
@@ -1112,6 +1115,7 @@ prismatic-edge:
     combo-window-ms: 2000 # after the backstep
     speed: 0.6 # blocks a tick
     distance: 20 # blocks at most
+    tunnel-size: 5 # the tunnel's width and height (odd: 3 = 3x3, 5 = 5x5)
     radius: 2.5 # anyone this close to the path is pulled in and hit once
     damage: 10.0 # HP before armour (an ability hit: the cap and Broken x2 apply)
     hit-trusted: false

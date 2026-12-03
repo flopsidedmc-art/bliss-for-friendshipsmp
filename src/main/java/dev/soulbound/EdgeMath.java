@@ -141,6 +141,22 @@ final class EdgeMath {
         return out;
     }
 
+    /**
+     * The cut made {@code thickness} blocks thick: the arc's points copied a block apart along the swing plane's
+     * normal (your look crossed with your right), centred on the arc. 1 = just the arc.
+     */
+    static List<double[]> thick(List<double[]> points, double[] look, double[] right, int thickness) {
+        int t = Math.max(1, thickness);
+        if (t == 1) return points;
+        double[] n = norm(new double[] {look[1] * right[2] - look[2] * right[1], look[2] * right[0] - look[0] * right[2], look[0] * right[1] - look[1] * right[0]});
+        List<double[]> out = new ArrayList<>();
+        for (int k = 0; k < t; k++) {
+            double off = k - (t - 1) / 2.0;
+            for (double[] p : points) out.add(new double[] {p[0] + n[0] * off, p[1] + n[1] * off, p[2] + n[2] * off});
+        }
+        return out;
+    }
+
     /** The distinct blocks the points pass through, in order. */
     static List<int[]> blocks(List<double[]> points) {
         Set<String> seen = new LinkedHashSet<>();
@@ -208,10 +224,14 @@ final class EdgeMath {
     }
 
     /** The 3x3 cross-section of the tunnel at {@code center}, at right angles to {@code dir}: 9 points, one a block apart. */
-    static List<double[]> crossSection(double[] center, double[] dir) {
+    static List<double[]> crossSection(double[] center, double[] dir) { return crossSection(center, dir, 3); }
+
+    /** The size x size cross-section (an odd size: 3 is 3x3, 5 is 5x5) at right angles to {@code dir}. */
+    static List<double[]> crossSection(double[] center, double[] dir, int size) {
         double[][] uv = perpendicular(dir);
+        int h = Math.max(0, (Math.max(1, size) - 1) / 2);
         List<double[]> out = new ArrayList<>();
-        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+        for (int i = -h; i <= h; i++) for (int j = -h; j <= h; j++)
             out.add(new double[] {center[0] + i * uv[0][0] + j * uv[1][0], center[1] + i * uv[0][1] + j * uv[1][1], center[2] + i * uv[0][2] + j * uv[1][2]});
         return out;
     }

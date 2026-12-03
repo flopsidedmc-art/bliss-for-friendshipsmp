@@ -95,7 +95,7 @@ class EdgeTest {
     @Test void theOldChargeKeyIsGone() throws Exception {
         assertFalse(config().contains("prismatic-edge.drill.hits-needed"));
         assertTrue(read("SoulboundGemsPlugin.java").contains("c.set(\"prismatic-edge.drill.hits-needed\", null)"), "removed from old configs once");
-        assertTrue(read("SoulboundGemsPlugin.java").contains("c.set(\"balance-version\", 15);"));
+        assertTrue(read("SoulboundGemsPlugin.java").contains("if (version < 15) {"));
         assertTrue(read("PrismaticEdge.java").contains("m.getPersistentDataContainer().remove(keyCharge); // the old 20-hit charge"), "and from old Edges");
     }
 
@@ -115,7 +115,58 @@ class EdgeTest {
         assertEquals(2.0, EdgeMath.toLine(new double[] {0, 2, 0}, new double[] {0, 0, 0}, new double[] {1, 0, 0}), 1e-9, "pull radius measure");
     }
 
+    @Test void drillTunnelIsFiveByFive() throws Exception {
+        assertEquals(5, config().getInt("prismatic-edge.drill.tunnel-size"));
+        List<double[]> cs = EdgeMath.crossSection(new double[] {0.5, 64.5, 0.5}, new double[] {1, 0, 0}, 5);
+        assertEquals(25, cs.size(), "5x5, at most 25 blocks a tick");
+        assertEquals(25, EdgeMath.blocks(cs).size(), "25 different blocks");
+        double minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9;
+        for (double[] p : cs) {
+            assertEquals(0.5, p[0], 1e-9, "at right angles to the way it goes");
+            minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+        }
+        assertEquals(4.0, maxY - minY, 1e-9, "5 blocks tall, centred");
+        assertEquals(4.0, maxZ - minZ, 1e-9, "5 blocks wide, centred");
+        assertEquals(9, EdgeMath.crossSection(new double[] {0.5, 64.5, 0.5}, new double[] {1, 0, 0}, 3).size(), "3 is still 3x3");
+        assertTrue(read("EdgeDrill.java").contains("int size = (int) edge.cfg(\"drill.tunnel-size\", 5);"), "the drill uses the size");
+    }
+
     // ------------------------------------------------------------------ the dash
+
+    @Test void dashIsOneImpulse() throws Exception {
+        String m = read("EdgeMoves.java");
+        String dash = section(m, "private void dash(Player p, EdgeMath.Key key) {", "\n    }\n");
+        assertEquals(1, dash.split("setVelocity\\(", -1).length - 1, "one velocity set per dash");
+        assertTrue(dash.contains("p.setVelocity(impulse);"));
+        assertTrue(dash.indexOf("p.setFallDistance(0);") >= 0 && dash.indexOf("p.setFallDistance(0);") < dash.indexOf("p.setVelocity(impulse);"),
+                "fall distance reset at the start");
+        assertFalse(m.contains("teleport("), "never a teleport");
+        String watch = section(m, "private void watch(Player p, Vector impulse) {", "\n    }\n");
+        assertEquals(1, watch.split("setVelocity\\(", -1).length - 1, "the watch only ever cuts speed at a wall");
+        assertTrue(watch.contains("stopped[0] = true;\n                p.setVelocity(new Vector(0, p.getVelocity().getY(), 0));"),
+                "a wall cuts the sideways speed once, the vertical kept");
+        assertTrue(watch.contains("if (stopped[0] || flat.lengthSquared() < 1e-6) return;"), "and only once");
+        assertTrue(watch.contains("n[0]++ >= 4"), "breadcrumbs for 4 ticks, from the real path");
+        assertTrue(watch.contains("crumbsAlong(last[0], body, impulse);"));
+    }
+
+    @Test void dashSpeedsReachTheDistance() {
+        YamlConfiguration c = config();
+        double h = c.getDouble("prismatic-edge.dash.horizontal-speed"), v = c.getDouble("prismatic-edge.dash.vertical-speed");
+        assertEquals(1.0, h);
+        assertEquals(0.62, v);
+        for (String k : new String[] {"distance", "rise", "ticks"}) assertFalse(c.contains("prismatic-edge.dash." + k), k + " is gone");
+        // vanilla air physics: across x0.91 a tick; up (v - 0.08) x0.98 a tick
+        double x = 0, y = 0, vx = h, vy = v, top = 0, xAtTop = 0;
+        int t = 0;
+        do {
+            x += vx; y += vy; vx *= 0.91; vy = (vy - 0.08) * 0.98; t++;
+            if (y > top) { top = y; xAtTop = x; }
+        } while (y > 0 && t < 100);
+        assertEquals(2.5, top, 0.1, "about a 2.5-block rise");
+        assertEquals(6.0, xAtTop, 0.2, "about 6 blocks across by the top");
+        assertEquals(8.7, x, 0.3, "about 8.7 by the time you're back at your starting height");
+    }
 
     @Test void doubleTaps() {
         EdgeMath.DoubleTap d = new EdgeMath.DoubleTap();
@@ -204,6 +255,23 @@ class EdgeTest {
         assertTrue(read("EdgeDrill.java").contains("if (cut == EdgeMath.Cut.NEVER) { end(p, true); return; }"), "a never-break block stops the drill");
     }
 
+    @Test void slashIsThreeBlocksThick() throws Exception {
+        assertEquals(3, config().getInt("prismatic-edge.slash.thickness"));
+        double[] eye = {0, 65.6, 0}, look = EdgeMath.look(0, 0), right = EdgeMath.right(0);
+        List<double[]> arc = EdgeMath.arc(eye, look, right, 5, 10, 0.25);
+        assertSame(arc, EdgeMath.thick(arc, look, right, 1), "1 = just the arc");
+        List<double[]> thick = EdgeMath.thick(arc, look, right, 3);
+        assertEquals(arc.size() * 3, thick.size());
+        for (double[] p : thick) assertTrue(Math.abs(p[1] - 64.6) < 1e-9 || Math.abs(p[1] - 65.6) < 1e-9 || Math.abs(p[1] - 66.6) < 1e-9,
+                "a level swing is 3 blocks tall, centred on the arc");
+        int thin = EdgeMath.blocks(arc).size(), cut = EdgeMath.blocks(thick).size();
+        assertEquals(thin * 3, cut, "three times the blocks");
+        // looking straight down, the swing plane stands up: the thickness goes sideways, never along your look
+        double[] down = EdgeMath.look(0, 90);
+        for (double[] p : EdgeMath.thick(List.of(new double[] {0, 60, 0}), down, right, 3)) assertEquals(60, p[1], 1e-9);
+        assertTrue(read("ShrineSlash.java").contains("cut(p, w, EdgeMath.blocks(EdgeMath.thick(points, look, right, (int) edge.cfg(\"slash.thickness\", 3))));"));
+    }
+
     @Test void slashHitsOncePerTarget() throws Exception {
         String s = read("ShrineSlash.java");
         String cut = section(s, "private void cut(Player p, World w, List<int[]> blocks) {", "\n    }\n}");
@@ -249,6 +317,26 @@ class EdgeTest {
         assertEquals(1.5, config().getDouble("prismatic-edge.reach.bonus"));
         assertEquals(5.0, config().getDouble("prismatic-edge.reach.max"));
         assertTrue(read("AuratusGem.java").contains("plugin.prismaticEdge().holds(p)"), "the Auratus' reach never stacks past the max");
+    }
+
+    @Test void theOldDashKeysAreMigrated() throws Exception {
+        String s = read("SoulboundGemsPlugin.java");
+        assertTrue(s.contains("if (version >= 16) return;") && s.contains("c.set(\"balance-version\", 16);"));
+        String v16 = section(s, "if (version < 16) {", "c.set(\"balance-version\", 16);");
+        for (String k : new String[] {"distance", "rise", "ticks"}) assertTrue(v16.contains("\"prismatic-edge.dash." + k + "\""), k);
+        assertTrue(v16.contains("c.set(k, null)"));
+    }
+
+    @Test void noEnergyOutOfTenAnywhere() throws Exception {
+        try (var files = Files.list(Path.of("src/main/java/dev/soulbound"))) {
+            for (Path f : (Iterable<Path>) files::iterator) {
+                String src = Files.readString(f);
+                assertFalse(src.matches("(?s).*[Ee]nergy[^\n]{0,80}\"/10.*"), f.getFileName() + ": no n/10 energy text");
+            }
+        }
+        String gm = read("GemManager.java");
+        assertTrue(gm.contains("LORE_VERSION = 14"), "old lore is rebuilt once");
+        assertTrue(gm.contains("\"Tier \" + tier + \" • \" + EnergyStage.name(energy)"), "the lore shows the stage");
     }
 
     @Test void oldKeysAreGone() throws Exception {

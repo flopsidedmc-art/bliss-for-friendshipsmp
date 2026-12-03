@@ -381,7 +381,7 @@ public class Pedestal implements Listener {
         }
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
         p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 30, 0.5, 0.5, 0.5, 0.5);
-        p.sendMessage(ChatColor.GREEN + "The rite restores +1 → " + gems.getEnergy(gem) + "/10 ("
+        p.sendMessage(ChatColor.GREEN + "The rite restores +1 energy ("
                 + EnergyStage.name(gems.getEnergy(gem)) + ")");
         ritualActivity();
         return true;

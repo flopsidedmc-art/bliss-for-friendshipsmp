@@ -32,7 +32,7 @@ import java.util.UUID;
  * double left-click in it (anything: air, a block, a player) fires it and empties the mana.
  *   1. Spin-up (20 ticks): a white double helix winds up around you, rainbow sparks off it; you're held in place.
  *   2. The drill (up to 40 ticks): you launch the way you look at prismatic-edge.drill.speed for up to .distance blocks
- *      in the spinning tornado, carving a 3x3 tunnel (EdgeBreak: right-tool drops; a never-break block stops it there).
+ *      in the spinning tornado, carving a 5x5 tunnel (drill.tunnel-size) (EdgeBreak: right-tool drops; a never-break block stops it there).
  *      Anyone within .radius (2.5) of the path is pulled in and hit once for .damage, credited to you.
  *   3. The end: the helix bursts into rainbow squares, a deep chime and a crack; you drop out with no fall damage.
  * No damage from blocks, suffocation or falling during it and for 2 s after. Death, logout, a world change, a disabled
@@ -123,7 +123,8 @@ final class EdgeDrill implements Listener {
         if (t >= 20 + 40 || r.travelled >= max) { end(p, true); return; }
         Location next = r.pos.clone().add(r.dir.clone().multiply(speed));
         ItemStack sword = p.getInventory().getItemInMainHand();
-        for (double[] c : EdgeMath.crossSection(new double[] {next.getX(), next.getY(), next.getZ()}, new double[] {r.dir.getX(), r.dir.getY(), r.dir.getZ()})) {
+        int size = (int) edge.cfg("drill.tunnel-size", 5); // a 5x5 tunnel (25 blocks a tick at most)
+        for (double[] c : EdgeMath.crossSection(new double[] {next.getX(), next.getY(), next.getZ()}, new double[] {r.dir.getX(), r.dir.getY(), r.dir.getZ()}, size)) {
             Block b = w.getBlockAt((int) Math.floor(c[0]), (int) Math.floor(c[1]), (int) Math.floor(c[2]));
             EdgeMath.Cut cut = EdgeBreak.cut(plugin, b);
             if (cut == EdgeMath.Cut.NEVER) { end(p, true); return; } // a protected or unbreakable block stops it there

@@ -365,7 +365,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 15) return;
+        if (version >= 16) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -449,7 +449,12 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.contains("prismatic-edge.drill.hits-needed", true)) { c.set("prismatic-edge.drill.hits-needed", null); changed.add("removed prismatic-edge.drill.hits-needed"); }
             if ("fallback".equalsIgnoreCase(c.getString("abilities.blur.clone-type", "citizens"))) { c.set("abilities.blur.clone-type", "citizens"); changed.add("Blur clone-type fallback -> citizens"); }
         }
-        c.set("balance-version", 15);
+        // 16: the air dash is one velocity impulse (horizontal-speed, vertical-speed), not distance/rise over ticks.
+        if (version < 16) {
+            for (String k : new String[] {"prismatic-edge.dash.distance", "prismatic-edge.dash.rise", "prismatic-edge.dash.ticks"})
+                if (c.contains(k, true)) { c.set(k, null); changed.add("removed " + k); }
+        }
+        c.set("balance-version", 16);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 13; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff
+    private static final int LORE_VERSION = 14; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -276,7 +276,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -306,7 +306,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -342,7 +342,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -372,7 +372,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -404,7 +404,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -434,7 +434,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -466,7 +466,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -498,7 +498,7 @@ public class GemManager {
                 lore.add("§8Unknown");
             }
             lore.add("");
-            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • Energy " + energy + "/10");
+            lore.add(ChatColor.DARK_GRAY + "Tier " + tier + " • " + EnergyStage.name(energy));
             if (energy == 0) lore.add(ChatColor.DARK_RED + "BROKEN: no passives or powers.");
             else if (energy == 1) lore.add(ChatColor.RED + "RUINED: powers only, no passives.");
             else if (energy == 2) lore.add(ChatColor.RED + "SHATTERED: passives only, no powers.");
@@ -507,7 +507,7 @@ public class GemManager {
             return;
         }
         lore.add(ChatColor.GRAY + "Inspired gem • " + type.shown() + " • Tier " + tier);
-        lore.add(ChatColor.YELLOW + "Energy: " + energy + "/10 (" + stage + ")");
+        lore.add(ChatColor.YELLOW + "Energy: " + stage);
         lore.add("");
         lore.add(ChatColor.LIGHT_PURPLE + "Passive: " + ChatColor.GRAY + type.passiveBlurb);
         lore.add(ChatColor.AQUA + "Power [Right-click]: " + ChatColor.GRAY + type.powerBlurb);

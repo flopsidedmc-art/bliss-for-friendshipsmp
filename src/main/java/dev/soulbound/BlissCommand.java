@@ -100,7 +100,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                     s.sendMessage(ChatColor.GREEN + "Gave Mythic " + type.shown() + " to " + t.getName());
                     t.sendMessage(ChatColor.GOLD + "You received the Mythic " + type.shown() + " Gem!");
                 } else {
-                    s.sendMessage(ChatColor.GREEN + "Gave " + type.shown() + " T" + tier + " (" + energy + "/10) to " + t.getName());
+                    s.sendMessage(ChatColor.GREEN + "Gave " + type.shown() + " T" + tier + " (" + EnergyStage.name(energy) + ") to " + t.getName());
                     t.sendMessage(ChatColor.YELLOW + "You received a " + type.coloredName() + ChatColor.YELLOW + "!");
                 }
                 return true;
@@ -114,7 +114,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                     p.sendMessage(ChatColor.YELLOW + "Gem: " + type.coloredName() + ChatColor.GOLD + " Mythic (no energy system)");
                 } else {
                     p.sendMessage(ChatColor.YELLOW + "Gem: " + type.coloredName() + ChatColor.GRAY + " T" + gems.getTier(gem)
-                            + ChatColor.YELLOW + " Energy " + gems.getEnergy(gem) + "/10 (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
+                            + ChatColor.YELLOW + " Energy: " + EnergyStage.name(gems.getEnergy(gem)));
                 }
                 if (type == GemType.FLUX) {
                     p.sendMessage(ChatColor.YELLOW + "Charge " + plugin.listener().fluxOf(
@@ -137,7 +137,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                 if (gem == null) { s.sendMessage(ChatColor.RED + "Target has no gem."); return true; }
                 if (gems.isMythic(gem)) { s.sendMessage(ChatColor.RED + "Mythic gems ignore energy."); return true; }
                 gems.setEnergy(gem, parseInt(a[2], 5));
-                s.sendMessage(ChatColor.GREEN + "Set to " + gems.getEnergy(gem) + "/10");
+                s.sendMessage(ChatColor.GREEN + "Set to " + EnergyStage.name(gems.getEnergy(gem)));
                 return true;
             }
             case "withdraw" -> {
@@ -150,7 +150,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                 if (en <= 1) { p.sendMessage(ChatColor.RED + "Need at least 2 energy to withdraw (keeps 1+)."); return true; }
                 gems.setEnergy(gem, en - 1);
                 p.getInventory().addItem(gems.createEnergyBottle());
-                p.sendMessage(ChatColor.YELLOW + "Withdrew 1 energy into a bottle → " + gems.getEnergy(gem) + "/10");
+                p.sendMessage(ChatColor.YELLOW + "Withdrew 1 energy into a bottle (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
                 return true;
             }
             case "giveitem" -> {

@@ -1,3 +1,85 @@
+# Smoother air dash, a thicker Shrine slash, a 5×5 drill, no "n/10" energy
+
+## The air dash: one impulse
+- **How it moved before:** it set your velocity on 4 ticks in a row and again on a stop tick. Each set fought the client's own prediction, which is the choppiness you saw.
+- **Now:** one `setVelocity` when you dash. Your client flies the arc itself, and nothing re-sets it each tick. There's no teleport and no top-up; one impulse already covers the distance.
+- **The numbers** (Minecraft air drag ×0.91 a tick across, gravity on the way up):
+  - `prismatic-edge.dash.horizontal-speed: 1.0`: about 6 blocks across by the top of the arc, about 8.7 by the time you're back at your starting height.
+  - `prismatic-edge.dash.vertical-speed: 0.62`: about a 2.5-block rise, topping out at tick 8.
+  - The old `distance`, `rise` and `ticks` keys are removed from existing configs once (balance-version 16).
+- **Kept:**
+  - **Wall stop:** if a wall is 0.6 blocks ahead, your sideways speed is cut once and your vertical speed is kept. It never teleports you back.
+  - **Breadcrumbs** for 4 ticks, drawn from where you actually are each tick.
+  - **Charges:** 2 per time in the air.
+  - **Sound and direction keys.**
+- **Fall distance** is reset to 0 at the start of every dash.
+- **Anti-flight:** nothing in the plugin cancels it. The only flight checks are Temporal's and the Revenant's, which block toggling flight. Vanilla's "flying is not enabled" kick needs about 4 s of hovering; a dash arc is under a second of normal falling.
+
+## The Shrine slash: 3 blocks thick
+- **The cut is `prismatic-edge.slash.thickness: 3` blocks thick:** the arc plus a copy one block either side, across the swing plane.
+  - A level swing cuts a band 3 blocks tall.
+  - The thickness is never along your look.
+  - About 3× the blocks of the old thin cut.
+- **Unchanged:**
+  - **Damage:** 10, as you said.
+  - **Who it hits:** the hit box is the cut band, so the wider band reaches a little further.
+  - **Never-break list and drops:** the same never-break list and right-tool drops.
+  - **Particles:** still on the centre arc.
+- `1` gives the old thin cut back.
+
+## The Prismatic Drill: a 5×5 tunnel
+- **`prismatic-edge.drill.tunnel-size: 5`:** a 5×5 cross-section every tick (at most 25 blocks a tick, was 9), at right angles to the way it goes.
+- **Odd sizes only:** 3 gives the old 3×3.
+
+## No "n/10" energy anywhere
+- **Lore:** every "Tier N • Energy n/10" line is now "Tier N • <stage>". The "Energy: n/10 (stage)" line is now "Energy: <stage>". `LORE_VERSION` 14 rebuilds old gems' lore once.
+- **Messages now show the stage name instead of the number:**
+  - Absorbed/Repaired "+1 energy (stage)";
+  - kill "+1 energy (stage)";
+  - death "-N energy (stage)";
+  - the pedestal rite;
+  - `/bliss` give, info, set and withdraw.
+- **Left alone:** Flux's watts and ore meters (/100), which aren't energy.
+
+## Files
+- **Changed:**
+  - `EdgeMoves.java`: the dash is one impulse plus a 4-tick watch for the breadcrumbs and wall stop.
+  - `EdgeMath.java`: `thick(...)` and `crossSection(center, dir, size)`. The 3×3 form stays as a shortcut.
+  - `ShrineSlash.java`: cuts the thick band.
+  - `EdgeDrill.java`: uses `drill.tunnel-size`.
+  - `SoulboundGemsPlugin.java`: balance-version 16.
+  - `config.yml`.
+  - Energy text: `GemManager.java`, `GemListener.java`, `Pedestal.java`, `BlissCommand.java`.
+  - Tests: `EdgeTest.java` (+6), `AuditFixesTest.java` (the death message pin).
+
+## Tested (401 tests pass; `mvn -B -o clean package` against paper-api 1.21.11 and Citizens)
+- **The dash:**
+  - exactly one `setVelocity` per dash;
+  - fall distance reset before it;
+  - no teleport in EdgeMoves;
+  - the watch only cuts sideways speed at a wall, once, keeping vertical;
+  - breadcrumbs for 4 ticks from the real path.
+- **The dash speeds:** a simulation of vanilla air physics gives the 2.5 rise, ~6 across at the top and ~8.7 by landing height. The old keys are gone and migrated.
+- **The slash:** 3 thick = 3× the points and blocks; a level swing spans y−1..y+1; looking straight down it's never along your look; ShrineSlash uses it.
+- **The drill:** 5×5 = 25 distinct blocks, centred, at right angles; 3 still gives 9; EdgeDrill uses the config.
+- **Energy text:** no "energy … /10" text in any source file; the lore shows the stage.
+
+## Not tested (nothing was run on a Paper server)
+- How smooth the dash feels with real latency, and the distances in game.
+- The wall stop against real walls.
+- Paper's moved-too-quickly check (it shouldn't trigger: the velocity is set by the server).
+- Slash and drill break counts and drops in a real world, and server load at 25 blocks a tick.
+- The lore rebuild on old gems.
+
+## In-game test plan
+1. **Dash:** jump, double-tap W. It should be one smooth arc, about 6 blocks to the top and about 8–9 by landing, with no stutter or rubber-band. Do it twice in one jump (2 charges); a third does nothing.
+2. **Dash into a wall:** it stops dead sideways and you fall straight down, with no snap back.
+3. **Fall damage:** dash from a big fall just before landing. The fall counter resets, so you take only what you fall after the dash.
+4. **Slash:** double left-click a wall while looking level. The cut is a 3-tall band about 10 long. Look up and down and check it follows the swing. Check nothing protected breaks.
+5. **Drill:** at full mana, backstep and double left-click. The tunnel is 5×5. Watch TPS.
+6. **Energy text:** check `/bliss info`, a kill, a death, absorbing a bottle, the pedestal rite and an old gem's lore. All show the stage name, and none show "n/10".
+7. **Config:** set `slash.thickness: 1` and `drill.tunnel-size: 3`, then restart the server. You should get the old thin cut and the 3×3 tunnel.
+
 # Prismatic Drill without hits, any number of Edges, Blur clones as Citizens NPCs
 
 ## The Prismatic Drill: READY at full mana, off cooldown

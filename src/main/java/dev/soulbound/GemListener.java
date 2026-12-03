@@ -2931,7 +2931,7 @@ public class GemListener implements Listener {
                 gems.setEnergy(gem, en + 1);
                 consumeOne(p, inHand);
                 p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1.4f);
-                p.sendMessage(ChatColor.YELLOW + "Absorbed +1 energy → " + gems.getEnergy(gem) + "/10 (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
+                p.sendMessage(ChatColor.YELLOW + "Absorbed +1 energy (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
             }
             case "upgrader" -> {
                 // The target is the first Tier 1 gem anywhere in the inventory (held or not).
@@ -2999,7 +2999,7 @@ public class GemListener implements Listener {
                     if (!gems.isGem(inHand)) consumeOne(p, inHand);
                 }
                 p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
-                p.sendMessage(ChatColor.GREEN + "Repaired +1 → " + gems.getEnergy(gem) + "/10 (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
+                p.sendMessage(ChatColor.GREEN + "Repaired +1 energy (" + EnergyStage.name(gems.getEnergy(gem)) + ")");
             }
             default -> { }
         }
@@ -3672,7 +3672,7 @@ public class GemListener implements Listener {
                     killer.sendMessage(ChatColor.YELLOW + "Max energy: your victim dropped an Energy Bottle.");
                 } else {
                     gems.setEnergy(kGem, en + plugin.getConfig().getInt("energy.kill-gain", 1));
-                    killer.sendMessage(ChatColor.YELLOW + "+1 energy → " + gems.getEnergy(kGem) + "/10");
+                    killer.sendMessage(ChatColor.YELLOW + "+1 energy (" + EnergyStage.name(gems.getEnergy(kGem)) + ")");
                 }
                 // Soul Healing: Astra killers drink in a little life
                 if (gems.getType(kGem) == GemType.ASTRA && EnergyStage.allowsPassives(gems.getEnergy(kGem))) {
@@ -3729,7 +3729,7 @@ public class GemListener implements Listener {
             if (after == before) continue; // already Broken
             changed = true;
             GemType t = gems.getType(g);
-            victim.sendMessage(ChatColor.RED + "-" + (before - after) + " energy → " + after + "/10"
+            victim.sendMessage(ChatColor.RED + "-" + (before - after) + " energy (" + EnergyStage.name(after) + ")"
                     + (losing.size() > 1 && t != null ? ChatColor.GRAY + " (" + t.shown() + ")" : ""));
         }
         if (changed && kept != null) saveRespawnGems();

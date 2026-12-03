@@ -28,7 +28,8 @@ import java.util.UUID;
 /**
  * The Prismatic Edge's Shrine slash: double left-click a block (within prismatic-edge.slash.double-click-ms) and a
  * giant curved cut follows your swing: an arc in the plane of your look and your flat right, its middle on the block
- * you clicked, prismatic-edge.slash.length (10) blocks along the curve, 1 block thick. White squares sweep along it
+ * you clicked, prismatic-edge.slash.length (10) blocks along the curve, prismatic-edge.slash.thickness (3) blocks thick
+ * across the swing plane. White squares sweep along the arc
  * over 3 ticks, rainbow squares burst, then every block on it breaks at once (EdgeBreak: right-tool drops; never the
  * protected or unbreakable ones) and everyone whose hitbox touches it (or the block above it) takes
  * prismatic-edge.slash.damage once. Kept in its own class so it's easy to build on.
@@ -85,7 +86,7 @@ final class ShrineSlash implements Listener {
             task.cancel();
             for (int i = 0; i < points.size(); i++) // then the rainbow burst along the same arc (at most ~150 a tick)
                 w.spawnParticle(Particle.DUST, loc(w, points.get(i)), 2, 0.08, 0.08, 0.08, 0, new Particle.DustOptions(Color.fromRGB(EdgeMath.rainbow(i)), 1.3f));
-            cut(p, w, EdgeMath.blocks(points));
+            cut(p, w, EdgeMath.blocks(EdgeMath.thick(points, look, right, (int) edge.cfg("slash.thickness", 3)))); // a 3-block-thick cut
             GemSounds.play(plugin, "prismatic-edge.slash", loc(w, points.get(points.size() / 2)));
         }, 0L, 1L);
     }

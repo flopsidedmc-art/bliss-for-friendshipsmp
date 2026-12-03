@@ -32,7 +32,7 @@ class AuditFixesTest {
         assertTrue(loss.contains("for (ItemStack it : victim.getInventory().getContents()) if (standardGem(it)) losing.add(it);"),
                 "keepInventory: every slot (hands, hotbar, inventory, armour)");
         assertTrue(loss.contains("for (ItemStack d : e.getDrops()) if (standardGem(d)) losing.add(d);"), "keep-on-death off: the drops");
-        assertTrue(loss.contains("\" energy → \" + after + \"/10\""), "the player is told");
+        assertTrue(loss.contains("\" energy (\" + EnergyStage.name(after) + \")\""), "the player is told (the stage, never n/10)");
         String death = section(g, "public void onDeath(PlayerDeathEvent e) {", "public void onDeathKeptInventory(");
         assertFalse(death.contains("findGem(victim)"), "no longer only the held gem");
         assertTrue(section(g, "public void onDeathKeptInventory(", "private void deathEnergyLoss(").contains("if (!inEvent) deathEnergyLoss(e);"),
