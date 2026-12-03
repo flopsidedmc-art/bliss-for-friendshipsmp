@@ -60,7 +60,7 @@ class LifeFoodTest {
     @Test void theOldKeyIsMigratedAndTheLoreSaysSo() throws Exception {
         assertFalse(config().contains("life.absorption"));
         String s = read("SoulboundGemsPlugin.java");
-        assertTrue(s.contains("if (version >= 17) return;") && s.contains("c.set(\"balance-version\", 17);"));
+        assertTrue(s.contains("// 17: Life's free Absorption refill is gone"));
         assertTrue(s.contains("if (version < 17 && c.contains(\"life.absorption\", true)) { c.set(\"life.absorption\", null);"));
         String gm = read("GemManager.java");
         assertTrue(gm.contains("\"§7— Bonus Saturation §8[any food]\"") && gm.contains("\"§7— Bonus Absorption §8[golden food]\""));

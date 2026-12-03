@@ -1,6 +1,5 @@
 package dev.soulbound;
 
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -32,8 +31,8 @@ import java.util.UUID;
 /**
  * The gems' off-hand abilities (Crisp, Thunderstep, Pockets, Vitality Vortex, Dimensional Drift, the Bounty board,
  * Kinetic Burst, Double Jump's off-hand trigger) fire only after right-click is held with the gem in the off hand for
- * abilities.hold-ticks (15; abilities.hold-ticks-per-gem.&lt;gem&gt; overrides it). While it fills: a bar on the action
- * bar in the gem's colour, a soft rising sound and a few gem-coloured particles at the off hand. Letting go early, a
+ * abilities.hold-ticks (15; abilities.hold-ticks-per-gem.&lt;gem&gt; overrides it). While it fills: only a few
+ * gem-coloured particles at the off hand (no action-bar bar and no sound: the gem HUD stays as it is). Letting go early, a
  * hotbar change, the gem leaving the off hand (or a hit, with abilities.hold-cancel-on-hit) cancels it: nothing is
  * spent. Full: the ability fires once; holding on doesn't repeat it. Right-clicks that are really something else
  * (HoldMath.ignored) never start or fill one. Main-hand powers are untouched.
@@ -124,10 +123,9 @@ final class AbilityHold implements Listener {
             switch (HoldMath.state(h.start, h.last, tick, need, releaseTicks(), h.fired)) {
                 case RELEASED -> cancel(en.getKey(), p, !h.fired);
                 case DONE -> { }
-                case CHARGING -> show(p, h, HoldMath.progress(h.start, tick, need));
+                case CHARGING -> show(p, h);
                 case FIRE -> {
                     h.fired = true;
-                    show(p, h, 1.0);
                     fire.fire(p, off);
                 }
             }
@@ -135,12 +133,9 @@ final class AbilityHold implements Listener {
         if (holds.isEmpty() && task != null) { task.cancel(); task = null; }
     }
 
-    /** The bar in the gem's colour, a soft rising sound every 4 ticks, a few particles at the off hand. */
-    private void show(Player p, Hold h, double progress) {
+    /** While it fills: a few particles in the gem's colour at the off hand (no action-bar bar, no sound). */
+    private void show(Player p, Hold h) {
         String color = h.type.tint();
-        p.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(color + HoldMath.bar(progress, 10)));
-        plugin.holdActionBar(p, 400L); // the gem HUD leaves the bar alone while it fills
-        if ((tick - h.start) % 4 == 0) GemSounds.playScaled(plugin, "general.hold-charge", p.getLocation(), p, 1.0, 0.8 + progress * 0.8);
         Vector side = p.getLocation().getDirection().setY(0).normalize().rotateAroundY(Math.PI / 2).multiply(0.4); // the left side (off hand)
         Location at = p.getLocation().add(0, 1.0, 0).add(side);
         p.getWorld().spawnParticle(Particle.DUST, at, 2, 0.08, 0.08, 0.08, 0, new Particle.DustOptions(colorOf(color), 0.7f));
@@ -154,7 +149,6 @@ final class AbilityHold implements Listener {
     /** Let go (or broken off): nothing is spent. */
     private void cancel(UUID id, Player p, boolean early) {
         holds.remove(id);
-        if (early && p != null && p.isOnline()) p.sendActionBar(Component.empty());
     }
 
     void cancel(Player p) { cancel(p.getUniqueId(), p, true); }

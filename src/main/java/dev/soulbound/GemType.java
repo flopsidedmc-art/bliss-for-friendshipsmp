@@ -38,7 +38,7 @@ public enum GemType {
     PUFF("Puff", "§f", Material.WIND_CHARGE, "☘", "≋",
             "No fall damage while held. Bows auto-Power/Punch. Combo: 5 melee hits in a row on one target (each within 1.5s) make them float for a second (once every 6s per target).",
             "Double Jump [double-tap space, or hold right-click (off hand)]: jump again mid-air.",
-            "Powers T2: Breezy Bash has two versions: [Left-click] a wind blast that shoves everyone near you away (light damage); [Hit] launches the one you hit up and slams them down. Dash [Right-click]: 16 blocks where you look (up included, no further), hurting anyone you touch on the way."),
+            "Powers T2: Breezy Bash has two versions: [Left-click] a wind blast that shoves everyone near you away (light damage); [Hit] launches the one you hit up and slams them down (the fall does the damage). Dash [Right-click]: 16 blocks where you look (up included, no further), hurting anyone you touch on the way."),
     HERETIC("Heretic", "§d", Material.REPEATING_COMMAND_BLOCK, "☠", "✹",
             "Mythic: ignores the energy system. Hemorrhage doubles damage to bleeding targets; Strength lasts longer; hits auto-crit; incoming hits are capped.",
             "Bloodsaws [Left-click; off hand: right-click]: fire two fast, piercing saws that reflect off terrain.",

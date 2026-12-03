@@ -10,28 +10,51 @@ final class PuffMath {
 
     // ------------------------------------------------------------------ Dash
 
-    /** Blocks per tick: the dash covers {@code distance} in {@code ticks}. */
-    static double dashSpeed(double distance, int ticks) { return Math.max(0.1, distance / Math.max(1, ticks)); }
+    /** Vanilla air physics for a player: sideways speed x0.91 a tick; up and down, v' = (v - 0.08) x 0.98. */
+    static final double AIR_DRAG = 0.91, GRAVITY = 0.08, FALL_DRAG = 0.98;
+    /** On the ground the first tick also has the block's friction: 0.6 x 0.91 for most blocks. */
+    static final double GROUND_DRAG = 0.6 * AIR_DRAG;
 
     /**
-     * The dash is over once it has covered its distance, risen max-rise blocks, or run twice its planned ticks
-     * (blocked by a wall). From then on no momentum carries you on (and never further up).
+     * Where the dash ends, from where it starts: {@code distance} blocks along the look, never more than maxRise up,
+     * and from the ground never down into it (looking down there, it goes level).
      */
-    static boolean dashDone(double travelled, double distance, double risen, double maxRise, int tick, int plannedTicks) {
-        return travelled >= distance || risen >= maxRise || tick >= plannedTicks * 2;
-    }
-
-    /** The speed this tick: never more than what's left of the distance (or of the rise, going up). */
-    static double[] dashStep(double dx, double dy, double dz, double speed, double left, double riseLeft) {
+    static double[] dashTarget(double dx, double dy, double dz, double distance, double maxRise, boolean onGround) {
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (len < 1e-9) return new double[] {0, 0, 0};
-        double s = Math.max(0, Math.min(speed, left));
-        double vx = dx / len * s, vy = dy / len * s, vz = dz / len * s;
-        if (vy > riseLeft && vy > 0) { // going up: stop exactly at max-rise
-            double k = Math.max(0, riseLeft) / vy;
-            vx *= k; vy *= k; vz *= k;
-        }
-        return new double[] {vx, vy, vz};
+        double y = Math.min(dy / len * distance, Math.max(0, maxRise));
+        if (onGround) y = Math.max(0, y);
+        return new double[] {dx / len * distance, y, dz / len * distance};
+    }
+
+    /**
+     * The ONE velocity that carries a player in the air {@code rx, ry, rz} blocks in {@code ticks} ticks, drag and
+     * gravity included, so the client flies it itself with nothing re-set each tick. Sideways it's the first term of a
+     * x0.91 series; up and down, the start speed whose sum over the ticks (falling toward -3.92) is {@code ry}.
+     */
+    static double[] dashImpulse(double rx, double ry, double rz, int ticks) {
+        int n = Math.max(1, ticks);
+        double h = Math.sqrt(rx * rx + rz * rz);
+        double hs = h * (1 - AIR_DRAG) / (1 - Math.pow(AIR_DRAG, n));
+        double settle = GRAVITY * FALL_DRAG / (1 - FALL_DRAG); // 3.92: the falling speed it all tends to
+        double vy = (ry + settle * n) * (1 - FALL_DRAG) / (1 - Math.pow(FALL_DRAG, n)) - settle;
+        return h < 1e-9 ? new double[] {0, vy, 0} : new double[] {rx / h * hs, vy, rz / h * hs};
+    }
+
+    /**
+     * A dash started on the ground loses speed to the ground's friction on its first tick. The one top-up a tick in:
+     * the impulse for what's left (the target less that first tick's move) over the ticks left.
+     */
+    static double[] dashTopUp(double[] target, double[] impulse, int ticks) {
+        return dashImpulse(target[0] - impulse[0], target[1] - impulse[1], target[2] - impulse[2], Math.max(1, ticks - 1));
+    }
+
+    /**
+     * The dash is over once it has covered its distance, risen max-rise blocks, or flown its planned ticks (a wall
+     * simply stops you there). Then it stops: no momentum carries you on, and never further up.
+     */
+    static boolean dashOver(double travelled, double distance, double risen, double maxRise, int tick, int plannedTicks) {
+        return travelled >= distance || risen >= maxRise || tick >= plannedTicks;
     }
 
     /** Boxes {minX, minY, minZ, maxX, maxY, maxZ}: do they touch? */

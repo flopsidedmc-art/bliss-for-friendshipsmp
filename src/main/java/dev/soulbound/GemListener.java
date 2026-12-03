@@ -2301,17 +2301,17 @@ public class GemListener implements Listener {
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 15, 0.4, 0.2, 0.4, 0.05);
     }
 
-    /** Breezy Bash [Hit]: launch the victim straight up, then crash them into the ground. */
+    /**
+     * Breezy Bash [Hit]: launch the victim straight up (about 16 blocks), then crash them into the ground. The landing
+     * is the only damage: vanilla fall damage from the height (so Feather Falling, Protection, slow falling, water and
+     * Puff's own fall immunity all count).
+     */
     private void useBreezyHit(Player attacker, LivingEntity victim) {
         victim.setVelocity(new Vector(0, 1.8, 0));
-        victim.setFallDistance(0);
+        victim.setFallDistance(0); // the fall counts from the top
         GemSounds.play(plugin, "puff.breezy-bash", victim.getLocation());
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!victim.isValid()) return;
-            victim.setVelocity(new Vector(0, -2.5, 0));
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (victim.isValid()) abilityDamage(victim, 6.0, attacker);
-            }, 10L);
+            if (victim.isValid()) victim.setVelocity(new Vector(0, -2.5, 0));
         }, 15L);
         usedOn(attacker, GemNames.tx("Breezy Bash"), victim.getName());
     }
@@ -2368,17 +2368,23 @@ public class GemListener implements Listener {
 
     /**
      * Dash [Right Click]: a fast dash where you look, about abilities.dash.distance (16) blocks in any direction, up
-     * included (at most abilities.dash.max-rise), and it stops there: no momentum carries you on. Anyone whose hitbox
-     * touches yours on the way takes abilities.dash.contact-damage, at most once per target every 10 ticks.
+     * included (at most abilities.dash.max-rise), and it stops there: no momentum carries you on. ONE velocity impulse
+     * the client flies itself (PuffMath.dashImpulse: vanilla drag and gravity worked in), so nothing is re-set each tick;
+     * from the ground, one top-up a tick in for the ground's friction; then one stop. Anyone whose hitbox touches yours
+     * on the way takes abilities.dash.contact-damage, at most once per target every 10 ticks.
      */
     private void useDash(Player p, int energy) {
         var c = plugin.getConfig();
         double distance = Math.max(1, c.getDouble("abilities.dash.distance", 16)), maxRise = Math.max(0, c.getDouble("abilities.dash.max-rise", 16));
         int ticks = Math.max(2, c.getInt("abilities.dash.ticks", 8));
-        double speed = PuffMath.dashSpeed(distance, ticks), dmg = Math.max(0, c.getDouble("abilities.dash.contact-damage", 3.7));
+        double dmg = Math.max(0, c.getDouble("abilities.dash.contact-damage", 3.7));
         Vector dir = p.getLocation().getDirection().normalize();
         double startY = p.getLocation().getY();
+        boolean fromGround = p.isOnGround();
+        double[] target = PuffMath.dashTarget(dir.getX(), dir.getY(), dir.getZ(), distance, maxRise, fromGround);
+        double[] impulse = PuffMath.dashImpulse(target[0], target[1], target[2], ticks);
         p.setFallDistance(0);
+        p.setVelocity(new Vector(impulse[0], impulse[1], impulse[2])); // the one impulse
         GemSounds.play(plugin, "puff.dash", p.getLocation());
         UUID id = p.getUniqueId();
         final double[] travelled = {0};
@@ -2389,26 +2395,28 @@ public class GemListener implements Listener {
 
             @Override public void run() {
                 if (!p.isOnline() || p.isDead()) { cancel(); return; }
+                tick++;
                 Location now = p.getLocation();
                 if (now.getWorld().equals(last[0].getWorld())) travelled[0] += now.distance(last[0]);
                 last[0] = now;
                 org.bukkit.util.BoundingBox box = p.getBoundingBox();
                 dashContact(p, lastBox[0], box, dmg);
                 lastBox[0] = box;
+                p.setFallDistance(0);
+                p.getWorld().spawnParticle(Particle.CLOUD, now, 10, 0.3, 0.3, 0.3, 0.05);
                 double risen = now.getY() - startY;
-                if (PuffMath.dashDone(travelled[0], distance, risen, maxRise, tick, ticks)) {
+                if (PuffMath.dashOver(travelled[0], distance, risen, maxRise, tick, ticks)) {
                     Vector v = p.getVelocity();
                     p.setVelocity(new Vector(v.getX() * 0.2, Math.min(0, v.getY()), v.getZ() * 0.2)); // it stops here: nothing carries you on
                     cancel();
                     return;
                 }
-                double[] step = PuffMath.dashStep(dir.getX(), dir.getY(), dir.getZ(), speed, distance - travelled[0], maxRise - risen);
-                p.setVelocity(new Vector(step[0], step[1], step[2]));
-                p.setFallDistance(0);
-                p.getWorld().spawnParticle(Particle.CLOUD, now, 10, 0.3, 0.3, 0.3, 0.05);
-                tick++;
+                if (tick == 1 && fromGround) { // the ground's friction took the first tick's speed: one top-up for the rest
+                    double[] u = PuffMath.dashTopUp(target, impulse, ticks);
+                    p.setVelocity(new Vector(u[0], u[1], u[2]));
+                }
             }
-        }.runTaskTimer(plugin, 0L, 1L);
+        }.runTaskTimer(plugin, 1L, 1L);
         used(p, GemNames.tx("Dash"));
     }
 

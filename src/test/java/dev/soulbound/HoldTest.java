@@ -58,9 +58,17 @@ class HoldTest {
         assertFalse(HoldMath.ignored(false, false, false, false, false), "a plain right-click with the gem in the off hand");
     }
 
+    private static YamlConfiguration c0() { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")); }
+
     @Test void theBarAndTheConfig() throws Exception {
-        assertEquals("▮▮▮▮▮▯▯▯▯▯", HoldMath.bar(0.5, 10));
-        assertEquals("▯▯▯▯▯▯▯▯▯▯", HoldMath.bar(0, 10));
+        String hold = read("AbilityHold.java");
+        String show = hold.substring(hold.indexOf("private void show(Player p, Hold h) {"), hold.indexOf("private static Color colorOf("));
+        assertFalse(show.contains("sendActionBar") || show.contains("GemSounds") || show.contains("holdActionBar"),
+                "no bar filling on the action bar and no sound while it fills, only the particles");
+        assertTrue(show.contains("Particle.DUST"));
+        assertFalse(hold.contains("sendActionBar"), "a let-go doesn't blank the gem HUD either");
+        assertFalse(c0().contains("sounds.general.hold-charge"), "the sound is gone from the config");
+        assertTrue(read("SoulboundGemsPlugin.java").contains("c.set(\"sounds.general.hold-charge\", null)"), "and from old configs once");
         assertEquals(1.0, HoldMath.progress(0, 30, 15));
         YamlConfiguration c = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
         assertEquals(15, c.getInt("abilities.hold-ticks"));

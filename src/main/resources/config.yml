@@ -69,7 +69,6 @@ sounds:
   custom-enabled: true # false: pack sounds (blissgems:...) are skipped and their fallback plays
   volume: 1.0 # scales every gem sound
   general: # Shared by every gem
-    hold-charge: {event: BLOCK_AMETHYST_CLUSTER_STEP, volume: 0.35, pitch: 0.8, enabled: true}  # you only: an off-hand ability filling while you hold right-click (pitch rises)
     not-ready: {event: BLOCK_NOTE_BLOCK_BASS, volume: 1.0, pitch: 0.5, enabled: true}  # you only: not enough energy, or the Relay bar isn't full
     gem-disabled: {event: BLOCK_BEACON_DEACTIVATE, volume: 0.8, pitch: 0.8, enabled: true}  # only the player whose gem was disabled hears it
   strength: # Strength: heavy, brutal (ravager, mace)

@@ -1,3 +1,71 @@
+# Smoother Puff dash, a fall-damage-only Breezy slam, quiet hold for middle abilities
+
+## Puff Dash: one impulse
+- **Before:** the dash re-set your velocity every tick for 8 ticks (2 blocks a tick). Each re-set fought the client's prediction, which made it choppy.
+- **Now:** one velocity impulse that your client flies itself.
+  - **How it's worked out:** from vanilla air physics (sideways ×0.91 a tick; up and down (v − 0.08) × 0.98), so you land 16 blocks along your look after the same 8 ticks.
+  - **The curve:** it starts fast and eases off.
+  - **Level dashes:** a level dash has a small hop and ends at the height it started.
+  - **Climbs:** straight up goes 16 up, and a climb follows your look.
+  - **Top speed:** 2.7 blocks a tick at most, under the 3.9 a tick the motion packet can carry.
+- **From the ground:** the ground's friction eats the first tick's speed, which would cut the dash by about a third. So one top-up a tick in re-aims the rest. In the air there's no top-up.
+- **Looking down while on the ground** dashes level instead of into the floor. In the air, looking down still dashes down.
+- **The end:** after the 8 ticks (or 16 blocks, or max-rise) one stop leaves 20% of your sideways speed and no upward speed, so nothing carries you on.
+  - **Walls:** a wall just stops you there.
+  - **Unchanged:** the contact damage (11.1 HP, once per target every 10 ticks, trusted players skipped), fall distance reset each tick, the particles, the 40 s cooldown and the config keys.
+
+## Breezy Bash [Hit]: the fall is the damage
+- **Removed:** the 6 × 3 = 18 HP ability hit after the slam.
+- **Kept:** the launch (straight up, about 16 blocks) and the slam (thrown down at 2.5 a tick).
+- **The fall:** the victim's fall counter starts at the top, so the landing does vanilla fall damage from about 16 blocks, about 13 HP before reductions.
+  - **Reductions:** Feather Falling, Protection, slow falling, landing in water and Puff's own fall immunity all count.
+  - **Kill credit:** a kill still goes to the Puff player, as with any fall after a hit.
+
+## Middle (off-hand) abilities: no bar, no sound
+- **Removed:**
+  - **The bar:** the filling bar on the action bar while you hold right-click.
+  - **The sound:** the rising amethyst sound that played with it.
+  - **The HUD hold:** the "hold the HUD" it used, so the gem HUD stays as it is.
+  - **The blank on let-go:** letting go no longer blanks the action bar.
+- **Removed from config:** `sounds.general.hold-charge`, from existing configs once (balance-version 18).
+- **Unchanged:**
+  - the hold itself (0.75 s, letting go early costs nothing, the same cancels);
+  - the small gem-coloured particles at your off hand while it fills;
+  - the ability firing.
+
+## Files
+- **Changed:**
+  - `PuffMath.java`: `dashTarget`, `dashImpulse`, `dashTopUp` and `dashOver` replace the per-tick `dashSpeed`, `dashStep` and `dashDone`.
+  - `GemListener.java`: `useDash` and `useBreezyHit`.
+  - `GemType.java`: the description notes the fall does the damage.
+  - `AbilityHold.java`: no bar or sound.
+  - `HoldMath.java`: `bar` removed.
+  - `SoulboundGemsPlugin.java`: balance-version 18.
+  - `config.yml`.
+  - Tests: `PuffTest` (+2), `HoldTest`, `LifeFoodTest`.
+
+## Tested (405 tests pass; `mvn -B -o clean package`)
+- **The dash maths** (simulated with vanilla air physics):
+  - in the air: 16 flat, 16 straight up, and a 30° climb end exactly on target after 8 ticks;
+  - from the ground: without the top-up it falls about a third short, and with it, 16;
+  - max-rise is respected;
+  - looking down from the ground goes level;
+  - no speed reaches 3.9.
+- **The dash code:** exactly 3 velocity sets (the impulse, the ground-only top-up at tick 1 and the stop), nothing per tick.
+- **The slam:** no damage call of its own; the launch and slam velocities are kept; the launch is about 16 blocks high.
+- **The hold:** the fill shows only particles, with no action-bar call or sound; the sound key is gone and migrated.
+
+## Not tested (nothing was run on a Paper server)
+- How the dash feels with real ping, especially the ground top-up.
+- The real fall damage from the slam.
+- That the HUD stays steady while holding.
+
+## In-game test plan
+1. **Dash in the air:** jump, then right-click while looking level. It should be one smooth burst of about 16 blocks that stops, with no stutter.
+2. **Dash from the ground**, looking level: about 16 blocks too. Looking down: it goes level. Looking straight up: about 16 up, then you fall (no fall damage with Puff).
+3. **Dash into a wall:** you stop at it.
+4. **Breezy Bash [Hit]:** hit an unarmoured friend or a mob. They go about 16 up, get slammed, and take only fall damage (about 6.5 hearts unarmoured). With Feather Falling IV much less. A victim holding Puff takes none.
+5. **Hold Crisp or Double Jump** with the gem in your off hand: the action bar keeps showing the gem HUD, with no bar and no sound. Particles show at your hand, and the ability fires after 0.75 s.
 # Life: bonuses come from food, not for free
 
 ## What changed

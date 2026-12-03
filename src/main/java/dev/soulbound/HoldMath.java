@@ -31,10 +31,4 @@ final class HoldMath {
     static boolean ignored(boolean mainUsable, boolean placingBlock, boolean usingItem, boolean interactableBlock, boolean entityClick) {
         return mainUsable || placingBlock || usingItem || interactableBlock || entityClick;
     }
-
-    /** "▮▮▮▮▯▯▯▯▯▯": {@code cells} cells, filled to {@code progress}. */
-    static String bar(double progress, int cells) {
-        int n = Math.max(1, cells), full = (int) Math.round(Math.max(0, Math.min(1, progress)) * n);
-        return "▮".repeat(full) + "▯".repeat(n - full);
-    }
 }

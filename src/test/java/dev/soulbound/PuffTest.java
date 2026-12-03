@@ -62,32 +62,75 @@ class PuffTest {
         assertEquals(16, distance, 1e-9);
         assertEquals(16, maxRise, 1e-9);
         assertEquals(40, c.getInt("cooldowns.dash"), "the 40 s cooldown stays");
-        double speed = PuffMath.dashSpeed(distance, ticks);
-        // straight up: simulate the dash
-        double y = 0, travelled = 0;
-        int t = 0;
-        while (!PuffMath.dashDone(travelled, distance, y, maxRise, t, ticks)) {
-            double[] v = PuffMath.dashStep(0, 1, 0, speed, distance - travelled, maxRise - y);
-            y += v[1];
-            travelled += Math.abs(v[1]);
-            t++;
+        // straight up, in the air: the one impulse, flown with vanilla physics, ends 16 up after 8 ticks
+        double[] up = fly(PuffMath.dashImpulse(0, 16, 0, ticks), null, ticks, false);
+        assertEquals(16, up[1], 1e-6, "looking straight up: 16 blocks up, and it stops there");
+        assertArrayEquals(new double[] {0, 16, 0}, PuffMath.dashTarget(0, 1, 0, distance, maxRise, false), 1e-9);
+        assertEquals(10, PuffMath.dashTarget(0, 1, 0, distance, 10, false)[1], 1e-9, "never above max-rise");
+        // flat, in the air
+        double[] flat = fly(PuffMath.dashImpulse(16, 0, 0, ticks), null, ticks, false);
+        assertEquals(16, flat[0], 1e-6, "16 blocks, not 40");
+        assertEquals(0, flat[1], 1e-6, "back at the height it started (a small hop on the way)");
+        // a 30-degree climb
+        double[] t30 = PuffMath.dashTarget(Math.cos(Math.PI / 6), Math.sin(Math.PI / 6), 0, distance, maxRise, false);
+        double[] climb = fly(PuffMath.dashImpulse(t30[0], t30[1], t30[2], ticks), null, ticks, false);
+        assertEquals(t30[0], climb[0], 1e-6);
+        assertEquals(t30[1], climb[1], 1e-6);
+        // from the ground: the first tick has the ground's friction; the one top-up a tick in makes it up
+        double[] target = PuffMath.dashTarget(1, 0, 0, distance, maxRise, true);
+        double[] imp = PuffMath.dashImpulse(target[0], target[1], target[2], ticks);
+        double[] noTopUp = fly(imp, null, ticks, true);
+        assertTrue(noTopUp[0] < 11, "without it the ground eats a third of the dash: " + noTopUp[0]);
+        double[] ground = fly(imp, PuffMath.dashTopUp(target, imp, ticks), ticks, true);
+        assertEquals(16, ground[0], 1e-6, "with it: 16 blocks from the ground too");
+        // looking down from the ground: level, never into the floor; in the air it still goes down
+        assertEquals(0, PuffMath.dashTarget(1, -1, 0, distance, maxRise, true)[1], 1e-9);
+        assertTrue(PuffMath.dashImpulse(0, -16, 0, ticks)[1] < 0, "looking down in the air still dashes down");
+        // never a speed the motion packet can't carry (3.9 a tick at most on each axis)
+        for (double[] r : new double[][] {{16, 0, 0}, {0, 16, 0}, {11.3, 11.3, 0}, {0, -16, 0}})
+            for (double v : PuffMath.dashImpulse(r[0], r[1], r[2], ticks)) assertTrue(Math.abs(v) < 3.9, "speed " + v);
+        assertTrue(PuffMath.dashOver(3, 16, 0, 16, 8, 8), "blocked by a wall: it ends on time");
+        assertTrue(PuffMath.dashOver(16, 16, 0, 16, 3, 8), "the distance covered: it ends");
+        assertFalse(PuffMath.dashOver(10, 16, 0, 16, 5, 8));
+    }
+
+    /**
+     * Vanilla player air physics over {@code ticks}: move, then sideways x0.91 (x0.546 on the first tick from the
+     * ground) and up/down (v - 0.08) x 0.98. {@code topUp}, if given, replaces the velocity after the first tick.
+     */
+    private static double[] fly(double[] v0, double[] topUp, int ticks, boolean fromGround) {
+        double x = 0, y = 0, z = 0, vx = v0[0], vy = v0[1], vz = v0[2];
+        for (int t = 0; t < ticks; t++) {
+            x += vx; y += vy; z += vz;
+            double drag = t == 0 && fromGround ? PuffMath.GROUND_DRAG : PuffMath.AIR_DRAG;
+            vx *= drag; vz *= drag; vy = (vy - PuffMath.GRAVITY) * PuffMath.FALL_DRAG;
+            if (t == 0 && topUp != null) { vx = topUp[0]; vy = topUp[1]; vz = topUp[2]; }
         }
-        assertEquals(16, y, 1e-6, "looking straight up: about 16 blocks up, and it stops there");
-        assertTrue(t <= ticks + 1, "over the same short time");
-        // flat
-        double x = 0;
-        travelled = 0;
-        t = 0;
-        while (!PuffMath.dashDone(travelled, distance, 0, maxRise, t, ticks)) {
-            double[] v = PuffMath.dashStep(1, 0, 0, speed, distance - travelled, maxRise);
-            x += v[0];
-            travelled += v[0];
-            t++;
-        }
-        assertEquals(16, x, 1e-6, "about 16 blocks, not 40");
-        double[] down = PuffMath.dashStep(0, -1, 0, speed, 16, 16);
-        assertTrue(down[1] < 0, "looking down still dashes down");
-        assertTrue(PuffMath.dashDone(3, 16, 0, 16, 16, 8), "blocked by a wall: it ends");
+        return new double[] {x, y, z};
+    }
+
+    @Test void theDashIsOneImpulse() throws Exception {
+        String g = read("GemListener.java");
+        int a = g.indexOf("private void useDash(Player p, int energy) {");
+        String dash = g.substring(a, g.indexOf("private final Map<String, Long> dashHits", a));
+        assertEquals(3, dash.split("setVelocity\\(", -1).length - 1, "the impulse, the one ground top-up, the stop: nothing per tick");
+        assertTrue(dash.contains("p.setVelocity(new Vector(impulse[0], impulse[1], impulse[2])); // the one impulse"));
+        assertTrue(dash.contains("if (tick == 1 && fromGround) {"), "the top-up only from the ground, only once");
+        assertFalse(dash.contains("dashStep") || dash.contains("dashSpeed"), "no speed re-set every tick");
+    }
+
+    @Test void theSlamIsOnlyFallDamage() throws Exception {
+        String g = read("GemListener.java");
+        int a = g.indexOf("private void useBreezyHit(Player attacker, LivingEntity victim) {");
+        String hit = g.substring(a, g.indexOf("usedOn(attacker", a));
+        assertFalse(hit.contains("abilityDamage") || hit.contains(".damage("), "no hit of its own");
+        assertTrue(hit.contains("victim.setVelocity(new Vector(0, 1.8, 0));") && hit.contains("victim.setVelocity(new Vector(0, -2.5, 0))"),
+                "the launch and the slam stay");
+        assertTrue(hit.contains("victim.setFallDistance(0); // the fall counts from the top"));
+        // launched 1.8 up for 15 ticks: about 16 blocks, so vanilla fall damage of about 13 HP before Feather Falling/Protection
+        double y = 0, v = 1.8;
+        for (int t = 0; t < 15; t++) { y += v; v = (v - 0.08) * 0.98; }
+        assertEquals(16, y, 0.5);
     }
 
     @Test void itStopsInsteadOfCarryingOn() throws Exception {
