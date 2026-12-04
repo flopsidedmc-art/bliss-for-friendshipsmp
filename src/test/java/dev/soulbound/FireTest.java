@@ -86,7 +86,8 @@ class FireTest {
 
     @Test void routingAndWiring() {
         String gl = read("src/main/java/dev/soulbound/GemListener.java");
-        assertTrue(gl.contains("if (left) { plugin.fire().fireballClick(p, energy); return; }"));
+        assertTrue(gl.contains("if (left) { if (plugin.fire().charging(p) || !aimingAtEntity(p)) plugin.fire().fireballClick(p, energy); return; } // B16: a hit is Meteor Shower"));
+        assertTrue(read("src/main/java/dev/soulbound/GemManager.java").contains("§f🧨 §6METEOR SHOWER §4🤼 §8[Hit]"), "the lore");
         assertTrue(gl.contains("if (a == Action.RIGHT_CLICK_BLOCK) plugin.fire().cozy(p, e.getClickedBlock(), energy);"));
         assertTrue(gl.contains("if (type == GemType.FIRE) { if (plugin.fire() != null) plugin.fire().crisp(p, energy); return; }"));
         assertTrue(gl.contains("plugin.fire().passives(p, energy)"));

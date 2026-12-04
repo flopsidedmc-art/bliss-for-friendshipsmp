@@ -141,6 +141,7 @@ sounds:
     item-lock: {event: BLOCK_CHEST_LOCKED, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: BLOCK_IRON_TRAPDOOR_CLOSE, volume: 0.8, pitch: 0.7}}
     rich-rush: {event: BLOCK_VAULT_INSERT_ITEM, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: BLOCK_CHAIN_STEP, volume: 0.6, pitch: 2.0}}
     amplification: {event: BLOCK_ENCHANTMENT_TABLE_USE, volume: 1.0, pitch: 1.2, enabled: true}
+    unfortunate: {event: BLOCK_SMITHING_TABLE_USE, volume: 0.9, pitch: 0.7, enabled: true}  # Unfortune landing (the failed actions clunk like an anvil, to them only)
   life: # Life: growth (no Warden or anvil; the blessing's amethyst chime as asked)
     heart-drainer: {event: BLOCK_AZALEA_LEAVES_BREAK, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: ITEM_BONE_MEAL_USE, volume: 0.9, pitch: 1.2}}
     circle-of-life: {event: ITEM_BONE_MEAL_USE, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: BLOCK_SWEET_BERRY_BUSH_PICK_BERRIES, volume: 0.7, pitch: 1.3}}
@@ -767,7 +768,7 @@ lore:
 cooldowns:
   crisp: 30 # Crisp (Chapter 3: 30 s after its 18 s end)
   thunderstep: 33 # Thunder Step (Chapter 3)
-  pockets: 10
+  pockets: 0 # Pockets (Chapter 3: none)
   burst: 35 # Kinetic Burst (Chapter 3)
   doublejump: 5
   vortex: 60
@@ -778,7 +779,8 @@ cooldowns:
   chad: 150 # Chad Strength, both versions (Chapter 3: 2:30)
   frailer: 90 # Frailer (Chapter 3: 1:30); Frailer and Nullify share one cooldown, each sets it to its own length
   nullify: 120 # Nullify (Chapter 3: 2:00)
-  itemlock: 120
+  unfortunate: 70 # Unfortune (Chapter 3: 1:10); Unfortune and Item Lock share one cooldown, each sets it to its own length
+  itemlock: 70 # Item Lock (Chapter 3: 1:10)
   storm: 150 # Speedy Storm, both versions (Chapter 3)
   blur: 90 # Blur (Chapter 3: 1:30)
   heartdrainer: 120
@@ -789,8 +791,8 @@ cooldowns:
   fireball: 150 # Fireball (Chapter 3: 2:30); Meteor Shower shares it, setting it to its own length
   meteor: 105 # Meteor Shower (Chapter 3: 1:45)
   cozy: 60 # Cozy Campfire (Chapter 3: 1:00)
-  amp: 240
-  richrush: 300
+  amp: 180 # Amplification (Chapter 3: 3:00); it shares Rich Rush's cooldown
+  richrush: 600 # Rich Rush (Chapter 3: 10:00)
   bounty: 180 # Bounty Hunter, from the moment a hunt begins (Chapter 3: 3:00)
   drift: 45 # Astra's Dimensional Drift (flat: Cracked/Scratched don't lengthen it)
 
@@ -975,13 +977,39 @@ bounty:
   trail-size: 0.6 # particle size
   notify-target: false # true: the target is told "ʏᴏᴜ ꜰᴇᴇʟ ᴡᴀᴛᴄʜᴇᴅ" when a hunt on them begins
 
-# Wealth's Amplification (Tier 2, sneak + right-click with the gem; cooldowns.amp, 240 s): +1 to every enchantment level
-# for you and every TRUSTED player within the radius when it's cast. Untrusted players get nothing. Casting again only
-# refreshes the time. Every item goes back to normal when it ends, on death, logout, restart and plugin disable.
+# Wealth, as in Chapter 3 (Bliss). Passives: Luck, Hero of the Village (II at Tier 2), and at energy 3+ Mending, Looting III
+# and Fortune III on the whole inventory. With the gem in your OFF hand: Bonus Ores, Extra EXP (x2), Durability Chip and,
+# at Tier 2, Double Debris (ancient debris drops 2 scrap). Cooldowns: cooldowns.unfortunate / itemlock (one cooldown),
+# cooldowns.richrush / amp (one cooldown), cooldowns.pockets.
 wealth:
-  amplification:
-    radius: 8 # blocks
+  bonus-ores: # the gem in your off hand: an ore (not ancient debris) may drop a second set (Silk Touch: never)
+    chance: 0.25
+  durability-chip: # the gem in your off hand: a critical or sprinting hit takes this from each of their armour pieces
+    amount: 2
+  unfortunate: # Tier 2, a melee hit with the gem in your main hand (never your trusted players)
+    seconds: 40
+    chance: 0.33 # each of their hits, clicks and bow shots fails this often (an anvil clunk)
+  itemlock: # Tier 2, left-click (not on anyone): everyone not trusted this close can't use their held item
+    radius: 2
     seconds: 30
+  richrush: # Tier 2, right-click (not at anyone): double ore drops and double mob loot, Haste II
+    minutes: 5
+    haste-seconds: 150
+  amplification: # Tier 2, right-click a player or mob: you and your trusted players this close to it get +1 to their top enchants
+    radius: 2.5
+    seconds: 50
+  messages: # Chapter 3's lines; "&#RRGGBB" works; {time}, {player}
+    unfortunate: "&#0EC912🔮 &#B8FFFBYou have used &f🍀&#0EC912Unfortunate &#B8FFFBon &e{player}"
+    unfortunate-affected: "&#0EC912🔮 &#B8FFFBYou have been affected with &f🍀&#0EC912Unfortunate &#B8FFFBby &e{player}"
+    unfortunate-cooldown: "&#0EC912🔮 &cYour &f🍀&#0EC912Unfortunate &cskill is on cooldown for &#0EC912{time}"
+    itemlock: "&#0EC912🔮 &#B8FFFBYou have used &f🍀&#0EC912Item Lock"
+    itemlock-affected: "&#0EC912🔮 &#B8FFFBYour held item has been locked for &#0EC912{seconds} seconds &#B8FFFBby &#0EC912{player}"
+    itemlock-cooldown: "&#0EC912🔮 &cYour &f🍀&#0EC912Item Lock &cskill is on cooldown for &#0EC912{time}"
+    richrush: "&#0EC912🔮 &#B8FFFBYou have used &f💸&#0EC912Rich Rush &#B8FFFBfor &#0EC912{minutes} minutes"
+    richrush-cooldown: "&#0EC912🔮 &cYour &f💸&#0EC912Rich Rush &cskill is on cooldown for &#0EC912{time}"
+    amplification: "&#0EC912🔮 &#B8FFFBYou have used &#0EC912Amplification &#B8FFFBon &#0EC912{player}"
+    amplification-affected: "&#0EC912🔮 &#B8FFFBYou have been affected with &#0EC912Amplification &#B8FFFBby &#0EC912{player}"
+    amplification-cooldown: "&#0EC912🔮 &cYour &f💸&#0EC912Amplification &cskill is on cooldown for &#0EC912{time}"
 
 # Flux, as in Chapter 3 (Bliss). Its numbers counted hearts; these are HP (1 heart = 2 HP). Cooldowns: cooldowns.beam
 # (Energy Beam and Ground share it), cooldowns.burst, cooldowns.overdrive. Passives need the gem in your OFF hand (Tireless

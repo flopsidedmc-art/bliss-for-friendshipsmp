@@ -82,7 +82,7 @@ class StrengthTest {
         assertEquals(5, c.getDouble("strength.nullify.radius"), 1e-9);
         assertEquals(30, c.getInt("strength.nullify.potion-block-seconds"));
         String g = read("GemListener.java");
-        assertTrue(g.contains("if (left) { plugin.strength().nullify(p, energy); return; }"));
+        assertTrue(g.contains("if (left) { if (!aimingAtEntity(p)) plugin.strength().nullify(p, energy); return; } // B16: a hit is Frailer"));
         assertTrue(g.contains("hudEntry(icon(type, \"left\"), cdRemain(p, \"frailer\"), false)"), "the HUD shows the shared one");
     }
 

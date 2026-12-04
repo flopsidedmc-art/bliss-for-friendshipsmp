@@ -1,3 +1,102 @@
+# Gem parity, Phase 2: Wealth as in Chapter 3
+
+## What changed
+Wealth now plays as Chapter 3's `wealth.sk` and `bliss.sk`, following your decisions W1 to W3 and S1 to S5. It lives in its own class, `WealthPower`.
+
+**Passives** (gem in either hand):
+- Luck I, and Hero of the Village I (Tier 1) or II (Tier 2). Luck no longer goes to II at Tier 2.
+- From energy 3, on your **whole inventory** (W1):
+  - Mending on tools, swords and armour (with a Tier 1 gem in your main hand, shields and elytra too, as in Chapter 3);
+  - Looting III on swords;
+  - Fortune III on pickaxes and axes (not on Silk Touch ones).
+- The old "main-hand tool only, gem in the off hand" enchanting is gone.
+
+**Off-hand passives** (the gem in your off hand):
+- **Bonus Ores:** any ore (not ancient debris) has a 25% chance to drop a second set. Was: every 3rd ore doubled. Silk Touch never doubles (B9).
+- **Extra EXP:** all the XP you get is doubled. Was: a 15% chance of a few bonus orbs from ores.
+- **Durability Chip:** a critical or sprinting hit takes 2 durability from each of their armour pieces. Never your trusted players. The old "repair your own armour on hit" is gone.
+- **Double Debris** (Tier 2): breaking ancient debris drops 2 netherite scrap. The old furnace version and Chapter 3's furnace duplication (B8) are not used.
+
+**Pockets** (off hand, held right-click, kept as your hold):
+- Now a 3×3 dropper window, as in Chapter 3, still saved.
+- **No cooldown** (was 10 s), as in Chapter 3.
+
+**Unfortune** (Tier 2, a melee hit with the gem in your main hand):
+- For 40 s, each of their melee hits, clicks and bow shots has a 33% chance to fail, with an anvil clunk only they hear. An unlucky mob misses too.
+- They get a draining green "Unfortunate" boss bar; a green and smoke line runs from you to them for 3 s.
+- Cooldown 1:10, shared with Item Lock (S3).
+- Trusted players are spared and you get the ally line (W3).
+- Was: every hit, no cooldown, 15 s, 50%.
+
+**Item Lock** (Tier 2, left-click, not on anyone, so a hit is Unfortune: B16):
+- Everyone within 2 blocks who isn't trusted (W3) has their **held item** locked for 30 s (W2): with it in hand they can't click, eat, break blocks or attack. The item shows the vanilla cooldown sweep.
+- Gems are never locked. A green "Item Lock" boss bar; green and happy-villager rings.
+- The shared 1:10 cooldown. Everyone is handled at once (B6).
+- Was: radius 10, consumables only, 10 s, 2:00.
+
+**Rich Rush** (Tier 2, right-click, not at an entity):
+- 5 minutes: ores drop a second set (Silk Touch: no, B9) and mobs you kill drop their loot twice (not players, mules, donkeys, llamas or foxes). Haste II for 150 s.
+- Cooldown 10:00 (was 5:00). Was: 8 minutes, Haste I, ores only.
+
+**Amplification** (Tier 2, **right-click a player or mob**; was sneak + right-click):
+- You and your trusted players within 2.5 blocks of what you clicked get +1 to their top enchant levels for 50 s (Chapter 3's list: e.g. Sharpness 3–5, Protection 3–4, Efficiency 5, Fortune 3, Power 4–5, Mending; anything lower or not listed is left alone). It still always comes back off (B7).
+- It shares Rich Rush's cooldown and sets it to 3:00 (was its own 4:00).
+
+**B16 for every left-click power so far:** a left-click aimed at a living thing within 4 blocks is a hit, so it no longer also fires Nullify (Strength), Item Lock (Wealth) or a new Fireball charge (Fire). Right-clicking at an entity no longer also fires Rich Rush.
+
+**Fire lore fix:** the Fire commit bumped the lore version but left the old power lines. Fire's lore now shows Chapter 3's lines with their triggers, and Fireshot at both tiers.
+
+**Chat:** Chapter 3's lines in `wealth.messages`; the Tier 2 line on a Tier 1 click.
+
+**Config:**
+- The `wealth:` section is rebuilt with Chapter 3's keys.
+- `cooldowns.itemlock` 120 → 70, new `cooldowns.unfortunate: 70`, `cooldowns.richrush` 300 → 600, `cooldowns.amp` 240 → 180, `cooldowns.pockets` 10 → 0.
+- New sound `wealth.unfortunate`.
+- Balance migration 23. The `/config` Wealth page gains the Unfortune cooldown.
+
+**Lore:** Chapter 3's power lines with their triggers (lore version 20).
+
+## Files
+- `WealthPower.java` (new): passives, Bonus Ores, Extra EXP, Durability Chip, Double Debris, Unfortune, Item Lock, Rich Rush, Amplification's trigger, boss bars, line and rings.
+- `WealthMath.java` (new): Amplification's table, ores, double-loot mobs, which items get which enchant.
+- `Amplification.java`: cast round the clicked entity with Chapter 3's radius and time; only the listed levels go up.
+- `GemListener.java`:
+  - Wealth routing; `aimingAtEntity` (B16) for Strength, Fire and Wealth;
+  - cooldown fallbacks; the HUD; Pockets as a dropper;
+  - the old Wealth code removed (passive enchants, Unfortunate, Item Lock, Rich Rush, ores, debris smelting, the consumable lock).
+- `SoulboundGemsPlugin.java`: registers WealthPower; migration 23.
+- `GemManager.java`: Fire and Wealth lore, version 20.
+- `GemType.java`, `ConfigGUI.java`, `config.yml`: text, settings, messages, sound.
+- Tests: `WealthTest` extended for Chapter 3; `FireTest`, `StrengthTest`, `SpeedTest` updated.
+
+## Tested
+- `mvn -B -o clean package`: 431 tests, 0 failures.
+- WealthTest checks:
+  - Amplification's table (which levels rise, which don't) and the revert;
+  - ores, double-loot mobs, mendable and Fortune items;
+  - the routing, both shared cooldowns, the trust rules, Silk Touch, the energy threshold, Extra EXP and the Durability Chip condition;
+  - the config, messages, lore and migration.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- Not checked in game:
+  - the 33% failures and the anvil sound;
+  - the item lock (clicks, eating, breaking, attacking) and its cooldown sweep;
+  - double ore and mob drops; Extra EXP; Durability Chip on crits and sprint hits;
+  - Amplification's levels and their revert after 50 s;
+  - `getTargetEntity(4)` as the B16 test for a hit;
+  - the boss bars, the line and the rings; the dropper Pockets window.
+
+## In-game test plan
+1. Hold a Tier 2 Wealth gem at energy 5 with an iron sword and a diamond pickaxe in your inventory. Both gain Mending; the sword Looting III, the pickaxe Fortune III. You have Luck and Hero of the Village II.
+2. Gem in your off hand: mine iron ore about 20 times. About a quarter drop twice. Kill a zombie: twice the XP. Break ancient debris: 2 scrap.
+3. Sprint-hit a friend in iron armour: each piece loses 2 durability.
+4. Unfortune: hit an untrusted friend with the gem in your main hand. Both get the chat lines; they get the "Unfortunate" bar. For 40 s about a third of their hits and clicks fail with an anvil clunk.
+5. Item Lock: after the cooldown, stand within 2 blocks of the friend holding a sword and left-click the air. Their sword can't attack or be used for 30 s; switching to another item works.
+6. Rich Rush: right-click the air. Haste II. Mine coal: it drops twice. Kill a cow: double loot. Cooldown 10:00.
+7. Amplification (separate cooldown test: use it before Rich Rush): right-click a trusted friend with Sharpness V. Their sword shows Sharpness VI for 50 s, then V again.
+8. Pockets: gem in your off hand, hold right-click: a 3×3 window. Put items in, close, reopen: they're still there. No cooldown.
+
 # Gem parity, Phase 2: Fire as in Chapter 3
 
 ## What changed

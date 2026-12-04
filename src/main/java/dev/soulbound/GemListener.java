@@ -39,7 +39,6 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.inventory.FurnaceSmeltEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
@@ -75,12 +74,8 @@ public class GemListener implements Listener {
     // Strength systems (user-supplied kit)
     private final Map<UUID, Long> nullifiedUntil = new HashMap<>();
     private final Map<UUID, Set<UUID>> trusted = new HashMap<>();
-    // Wealth systems (user-supplied kit). Abilities are offhand-right-click only.
+    // Wealth (Chapter 3: WealthPower). Pockets, the off hand's, stay here with their save file.
     private final Map<UUID, org.bukkit.inventory.Inventory> pockets = new HashMap<>();
-    private final Map<UUID, Long> unfortunateUntil = new HashMap<>();
-    private final Map<UUID, Long> itemLockUntil = new HashMap<>();
-    private final Map<UUID, Long> richRushUntil = new HashMap<>();
-    private final Map<UUID, Integer> oreCount = new HashMap<>();
     // Speed: SpeedPower (Chapter 3). Thunder Step is the off hand's held right-click.
     private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
     private BlurClones blurClones;
@@ -96,7 +91,6 @@ public class GemListener implements Listener {
         if (blurClones == null) blurClones = new BlurClones(plugin);
         return blurClones;
     }
-    private final Map<UUID, Long> amplifyCooldown = new HashMap<>();
     // Astra systems (user-supplied kit). Abilities are offhand-right-click only.
     private final Map<UUID, Long> gemDisabledUntil = new HashMap<>();
     private final Map<UUID, Long> unboundedLast = new HashMap<>(); // Unbounded: 30 s between uses (AstralSpectate does the rest)
@@ -182,7 +176,7 @@ public class GemListener implements Listener {
             case "thunderstep" -> 33; // Chapter 3's Thunder Step
             case "blur" -> 90; // Chapter 3's Blur: 1:30
             case "storm" -> 150; // Chapter 3's Speedy Storm, both versions: 2:30
-            case "pockets" -> 10;
+            case "pockets" -> 0; // Chapter 3: none
             case "beam" -> 30; // Flux's Energy Beam, shared with Ground (Chapter 3)
             case "burst" -> 35; // Kinetic Burst (Chapter 3: 35 s)
             case "doublejump" -> 5;
@@ -193,12 +187,13 @@ public class GemListener implements Listener {
             case "frailer" -> 90; // Chapter 3's Frailer: 1:30 (shares its cooldown with Nullify)
             case "chad" -> 150; // Chapter 3's Chad Strength, both versions: 2:30
             case "bounty" -> 180; // Chapter 3's Bounty Hunter: 3:00 (ST2)
-            case "nullify", "itemlock", "heartdrainer", "circle", "void", "overdrive" -> 120;
+            case "unfortunate", "itemlock" -> 70; // Chapter 3's Unfortune and Item Lock: 1:10, one cooldown
+            case "nullify", "heartdrainer", "circle", "void", "overdrive" -> 120;
             case "fireball" -> 150; // Chapter 3: 2:30 (Meteor Shower shares it)
             case "meteor" -> 105; // Chapter 3: 1:45
             case "cozy" -> 60; // Chapter 3: 1:00
-            case "amp" -> 240;
-            case "richrush" -> 300;
+            case "amp" -> 180; // Chapter 3's Amplification: 3:00 (shares Rich Rush's cooldown)
+            case "richrush" -> 600; // Chapter 3's Rich Rush: 10:00
             case "ability" -> plugin.getConfig().getInt("cooldowns-seconds.tier2-ability", 35);
             default -> plugin.getConfig().getInt("cooldowns-seconds.power", 20);
         };
@@ -496,32 +491,7 @@ public class GemListener implements Listener {
                 if (plugin.speed() != null) plugin.speed().passives(p, tier, energy, gem == p.getInventory().getItemInOffHand());
                 break;
             case WEALTH:
-                // User kit: Luck 1/HotV 1 (T1), Luck 2/HotV 2 (T2) while held
-                int luckAmp = (tier >= 2) ? 1 : 0;
-                p.addPotionEffect(new PotionEffect(PotionEffectType.LUCK, 120, luckAmp, true, false, false));
-                p.addPotionEffect(new PotionEffect(PotionEffectType.HERO_OF_THE_VILLAGE, 120, luckAmp, true, false, false));
-                // Auto-enchants apply when the gem itself is in the offhand
-                ItemStack offW = p.getInventory().getItemInOffHand();
-                if (offW != null && gems.isGem(offW) && gems.getType(offW) == GemType.WEALTH) {
-                    ItemStack tool = p.getInventory().getItemInMainHand();
-                    if (tool != null && !gems.isGem(tool)) {
-                        String mn = tool.getType().name();
-                        if (mn.endsWith("_SWORD")) {
-                            int want = (tier >= 2) ? 3 : 1;
-                            if (tool.getEnchantmentLevel(Enchantment.LOOTING) < want)
-                                tool.addUnsafeEnchantment(Enchantment.LOOTING, want);
-                            if (tier >= 2 && tool.getEnchantmentLevel(Enchantment.MENDING) < 1)
-                                tool.addUnsafeEnchantment(Enchantment.MENDING, 1);
-                        }
-                        if (mn.endsWith("_PICKAXE") || mn.endsWith("_SHOVEL") || mn.endsWith("_HOE")) {
-                            int wantF = (tier >= 2) ? 3 : 1;
-                            if (tool.getEnchantmentLevel(Enchantment.FORTUNE) < wantF)
-                                tool.addUnsafeEnchantment(Enchantment.FORTUNE, wantF);
-                            if (tier >= 2 && tool.getEnchantmentLevel(Enchantment.MENDING) < 1)
-                                tool.addUnsafeEnchantment(Enchantment.MENDING, 1);
-                        }
-                    }
-                }
+                if (plugin.wealth() != null) plugin.wealth().passives(p, tier, energy, gem == p.getInventory().getItemInOffHand()); // Chapter 3 (WealthPower)
                 break;
             case FLUX:
                 // Flow State, Tireless, Charged, Conduction and Shocking Chance: FluxPower (Chapter 3's energy thresholds).
@@ -592,10 +562,10 @@ public class GemListener implements Listener {
                     hudEntry(ability, cdRemain(p, "thunderstep"), false),
                     hudEntry(icon(type, "right"), cdRemain(p, "storm"), plugin.speed() != null && plugin.speed().stormActive(p))));
             case WEALTH -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "itemlock"), false),
+                    hudEntry(icon(type, "left"), cdRemain(p, "unfortunate"), false), // Unfortune and Item Lock share it
                     hudEntry(ability, cdRemain(p, "pockets"), pockets.containsKey(id)
                             && p.getOpenInventory() != null && p.getOpenInventory().getTopInventory().equals(pockets.get(id))),
-                    hudEntry(icon(type, "right"), cdRemain(p, "richrush"), richRushUntil.getOrDefault(id, 0L) > now)));
+                    hudEntry(icon(type, "right"), cdRemain(p, "richrush"), plugin.wealth() != null && plugin.wealth().rushing(p)))); // Rich Rush and Amplification share it
             case PUFF -> {
                 bar.addAll(HudStatus.gemBar(t2,
                         hudEntry(icon(type, "left"), cdRemain(p, "bash"), false),
@@ -854,7 +824,7 @@ public class GemListener implements Listener {
         // entity the group version]. Frailer is StrengthPower's hit. Bounty Hunter is the off hand's (BountyHunt).
         if (type == GemType.STRENGTH && plugin.strength() != null) {
             if (tier < 2) { plugin.chat().needTier2(p, "strength", "&#F10303"); return; }
-            if (left) { plugin.strength().nullify(p, energy); return; }
+            if (left) { if (!aimingAtEntity(p)) plugin.strength().nullify(p, energy); return; } // B16: a hit is Frailer
             plugin.strength().chad(p, energy, targetedEntity(p, 5));
             return;
         }
@@ -864,30 +834,19 @@ public class GemListener implements Listener {
         if (type == GemType.FIRE) {
             if (plugin.fire() == null) return;
             if (tier < 2) { if (left || a == Action.RIGHT_CLICK_BLOCK) plugin.chat().needTier2(p, "fire", "&#FE8120"); return; }
-            if (left) { plugin.fire().fireballClick(p, energy); return; }
+            if (left) { if (plugin.fire().charging(p) || !aimingAtEntity(p)) plugin.fire().fireballClick(p, energy); return; } // B16: a hit is Meteor Shower
             if (a == Action.RIGHT_CLICK_BLOCK) plugin.fire().cozy(p, e.getClickedBlock(), energy);
             return;
         }
 
-        // Wealth routing: Item Lock [Left-click] + Rich Rush [Right-click] + Amplification [Sneak + Right-click] (T2 powers).
-        // Pockets (ability) is offhand-only.
+        // Wealth (Chapter 3, WealthPower): Item Lock [Left-click, not on anyone: a hit is Unfortune, B16]; Rich Rush
+        // [Right-click, not at an entity: that's Amplification, onEntityInteract]. Pockets is the off hand's.
         if (type == GemType.WEALTH) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            if (left) {
-                long rem = cdRemain(p, "itemlock");
-                if (rem > 0) { /* Silenced */ return; }
-                cdStart(p, "itemlock", cooldownMs("itemlock", energy));
-                useItemLock(p, energy);
-                return;
-            }
-            if (p.isSneaking()) { castAmplification(p, energy); return; }
-            long rem = cdRemain(p, "richrush");
-            if (rem > 0) { /* Silenced */ return; }
-            cdStart(p, "richrush", cooldownMs("richrush", energy));
-            useRichRush(p, energy);
+            if (plugin.wealth() == null) return;
+            if (tier < 2) { plugin.chat().needTier2(p, "wealth", "&#0EC912"); return; }
+            if (aimingAtEntity(p)) return;
+            if (left) plugin.wealth().itemLock(p, energy);
+            else plugin.wealth().richRush(p, energy);
             return;
         }
 
@@ -1310,7 +1269,7 @@ public class GemListener implements Listener {
     private org.bukkit.inventory.Inventory pocketOf(UUID id) {
         org.bukkit.inventory.Inventory inv = pockets.get(id);
         if (inv != null) return inv;
-        inv = Bukkit.createInventory(null, 9, GemNames.tx("Pockets"));
+        inv = Bukkit.createInventory(null, org.bukkit.event.inventory.InventoryType.DROPPER, GemNames.tx("Pockets")); // Chapter 3: a 3x3 dropper
         var y = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(dataFile("pockets.yml"));
         List<String> saved = y.getStringList(id.toString());
         for (int i = 0; i < Math.min(9, saved.size()); i++) {
@@ -1339,50 +1298,10 @@ public class GemListener implements Listener {
         if (pockets.containsValue(e.getInventory())) savePockets();
     }
 
-    /** Item Lock [Left Click]: lock held consumables of nearby untrusted. */
-    private void useItemLock(Player p, int energy) {
-        int radius = 10;
-        int locked = 0;
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (!(e instanceof Player o)) continue;
-            if (isTrusted(p, o)) continue;
-            ItemStack held = o.getInventory().getItemInMainHand();
-            ItemStack off = o.getInventory().getItemInOffHand();
-            if (isLockableConsumable(held) || isLockableConsumable(off)) {
-                itemLockUntil.put(o.getUniqueId(), System.currentTimeMillis() + 10_000L);
-                o.sendMessage(ChatColor.RED + "Item Locked: consumables blocked for 10s.");
-                locked++;
-            }
-        }
-        GemSounds.play(plugin, "wealth.item-lock", p.getLocation());
-        usedGroup(p, GemNames.tx("Item Lock"), locked);
-    }
-
-    private boolean isLockableConsumable(ItemStack item) {
-        if (item == null || item.getType() == Material.AIR) return false;
-        Material m = item.getType();
-        if (m.isEdible()) return true;
-        String n = m.name();
-        return n.contains("POTION") || n.equals("MILK_BUCKET") || n.equals("HONEY_BOTTLE")
-                || n.equals("CHORUS_FRUIT") || n.equals("GOLDEN_APPLE") || n.equals("ENCHANTED_GOLDEN_APPLE");
-    }
-
-    /** Rich Rush [Right Click]: double ores/mob drops for 8 minutes + Haste. */
-    private void useRichRush(Player p, int energy) {
-        richRushUntil.put(p.getUniqueId(), System.currentTimeMillis() + 8 * 60_000L);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 8 * 60 * 20, 0, true, false, false));
-        GemSounds.play(plugin, "wealth.rich-rush", p.getLocation());
-        used(p, GemNames.tx("Rich Rush"));
-    }
-
-    /** Amplification [Sneak + Right-click]: +1 to every enchantment for you and trusted players nearby (Amplification). */
-    private void castAmplification(Player p, int energy) {
-        long rem = remain(amplifyCooldown, p.getUniqueId());
-        if (rem > 0) { p.sendMessage(ChatColor.RED + GemNames.tx("Amplification on cooldown: ") + (rem / 1000) + "s"); return; }
-        if (plugin.amplification() == null) return;
-        amplifyCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("amp", energy)));
-        plugin.amplification().cast(p);
-        used(p, GemNames.tx("Amplification"));
+    /** B16: a left-click that is really a hit (or a right-click at an entity) leaves the click powers alone. */
+    boolean aimingAtEntity(Player p) {
+        Entity t = p.getTargetEntity(4);
+        return t instanceof LivingEntity && !(t instanceof org.bukkit.entity.ArmorStand);
     }
 
     private Player targetedEntity(Player p, double maxDist) {
@@ -1398,11 +1317,6 @@ public class GemListener implements Listener {
             if (dot > 0.9 && d < bestD) { bestD = d; best = o; }
         }
         return best;
-    }
-
-    private boolean isOre(Material m) {
-        String n = m.name();
-        return n.contains("_ORE") || n.equals("ANCIENT_DEBRIS");
     }
 
     // ================= SPEED: Chapter 3 (SpeedPower) =================
@@ -1937,7 +1851,6 @@ public class GemListener implements Listener {
 
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
-            case WEALTH -> useRichRush(p, energy);
             case FLUX -> fluxFire(p, energy);
             case ASTRA -> handleAstraDaggers(p, energy);
             case LIFE -> {
@@ -2188,47 +2101,11 @@ public class GemListener implements Listener {
             return;
         }
         if (!(e.getDamager() instanceof Player p)) return;
-        // Unfortunate victims fizzle 50% of their own attacks
-        Long un = unfortunateUntil.get(p.getUniqueId());
-        if (un != null && un > System.currentTimeMillis() && Math.random() < 0.5) {
-            e.setCancelled(true);
-            return;
-        }
         ItemStack gem = heldGem(p);
         if (gem == null) return;
         if (isGemDisabled(p)) return;
         GemType gtype = gems.getType(gem);
-        if (gtype == GemType.WEALTH) {
-            int wTier = gems.getTier(gem);
-            int wEnergy = gems.getEnergy(gem);
-            // Unfortunate [Hit] T2: 50% of the victim's actions fizzle for 15s
-            if (wTier >= 2 && EnergyStage.allowsPowers(wEnergy) && e.getEntity() instanceof Player hit) {
-                unfortunateUntil.put(hit.getUniqueId(), System.currentTimeMillis() + 15_000L);
-                hit.sendMessage(ChatColor.RED + GemNames.tx("Unfortunate: half your actions will fail for 15s!"));
-                usedOn(p, GemNames.tx("Unfortunate"), hit.getName());
-            }
-            // Durability Chip T2: mend own armor, chew victim armor
-            if (wTier >= 2 && EnergyStage.allowsPassives(wEnergy)) {
-                for (ItemStack armor : p.getInventory().getArmorContents()) {
-                    if (armor == null || armor.getType() == Material.AIR) continue;
-                    if (armor.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmg && dmg.hasDamage()) {
-                        dmg.setDamage(Math.max(0, dmg.getDamage() - 5));
-                        armor.setItemMeta(dmg);
-                    }
-                }
-                if (e.getEntity() instanceof Player vp) {
-                    for (ItemStack armor : vp.getInventory().getArmorContents()) {
-                        if (armor == null || armor.getType() == Material.AIR) continue;
-                        if (armor.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmg) {
-                            int max = armor.getType().getMaxDurability();
-                            dmg.setDamage(Math.min(Math.max(0, max - 1), dmg.getDamage() + 15));
-                            armor.setItemMeta(dmg);
-                        }
-                    }
-                }
-            }
-            return;
-        }
+        if (gtype == GemType.WEALTH) return; // Unfortune and Durability Chip: WealthPower
         if (gtype == GemType.SPEED) return; // Blur is armed by a left-click and lands on your next hit (SpeedPower)
         if (gtype == GemType.PUFF) {
             // Hit combo (both tiers): puff.combo.hits melee hits in a row on one target levitate them briefly (juggle)
@@ -2267,26 +2144,7 @@ public class GemListener implements Listener {
         // Strength: Frailer and Chad Strength's hits are StrengthPower's; Bloodthorns stays off, as in Bliss (ST1)
     }
 
-    @EventHandler
-    public void onNullifiedConsume(PlayerItemConsumeEvent e) {
-        // Relay uses native item-use completion as input; it is not food or drink.
-        if (gems.isGem(e.getItem()) && gems.getType(e.getItem()) == GemType.RELAY) return;
-        Player p = e.getPlayer();
-        // Item Lock blocks consumables; Unfortunate fizzles 50% of eats/drinks
-        Long lock = itemLockUntil.get(p.getUniqueId());
-        if (lock != null && lock > System.currentTimeMillis() && isLockableConsumable(e.getItem())) {
-            e.setCancelled(true);
-            p.sendMessage(ChatColor.RED + "Item Locked!");
-            return;
-        }
-        Long un2 = unfortunateUntil.get(p.getUniqueId());
-        if (un2 != null && un2 > System.currentTimeMillis() && Math.random() < 0.5) {
-            e.setCancelled(true);
-            p.sendMessage(ChatColor.GRAY + GemNames.tx("Unfortunate: it slips from your grasp..."));
-        }
-    }
-
-    /** Right-clicking an entity: Wealth's Amplification when sneaking; Astra's Unbounded / Astral Void. */
+    /** Right-clicking an entity: Wealth's Amplification; Astra's Unbounded / Astral Void. */
     @EventHandler
     public void onEntityInteract(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
@@ -2295,8 +2153,8 @@ public class GemListener implements Listener {
         ItemStack inHand = p.getInventory().getItemInMainHand();
         if (!gems.isGem(inHand)) return;
         if (gems.getType(inHand) == GemType.WEALTH) {
-            if (p.isSneaking() && gems.getTier(inHand) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p))
-                castAmplification(p, gems.getEnergy(inHand)); // sneak + right-click on someone counts too
+            if (gems.getTier(inHand) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p) && plugin.wealth() != null)
+                plugin.wealth().amplification(p, gems.getEnergy(inHand), e.getRightClicked()); // Chapter 3: right-click an entity
             return;
         }
         // Strength T2: the group Chad Strength (Chapter 3: right-click an entity); StrengthPower guards the double click
@@ -2332,83 +2190,6 @@ public class GemListener implements Listener {
     @EventHandler
     public void onAstraVolleyWorld(org.bukkit.event.player.PlayerChangedWorldEvent e) { endVolley(e.getPlayer().getUniqueId(), false); }
 
-    /** Wealth ores: T2 every 3rd ore doubled, Rich Rush doubles, Bonus Ores + Extra EXP. */
-    @EventHandler
-    public void onOreBreak(BlockBreakEvent e) {
-        if (!isOre(e.getBlock().getType())) return;
-        Player p = e.getPlayer();
-        ItemStack gem = findGem(p);
-        if (gem == null) return;
-        if (gems.getType(gem) != GemType.WEALTH) return;
-        if (!EnergyStage.allowsPassives(gems.getEnergy(gem))) return;
-        int tier = gems.getTier(gem);
-        int c = oreCount.getOrDefault(p.getUniqueId(), 0) + 1;
-        oreCount.put(p.getUniqueId(), c);
-        boolean dbl = tier >= 2 && c % 3 == 0;
-        Long rush = richRushUntil.get(p.getUniqueId());
-        boolean rushOn = rush != null && rush > System.currentTimeMillis();
-        if (dbl || rushOn) {
-            for (ItemStack drop : e.getBlock().getDrops(p.getInventory().getItemInMainHand())) {
-                p.getWorld().dropItemNaturally(e.getBlock().getLocation(), drop.clone());
-            }
-            if (dbl) p.sendMessage(ChatColor.GREEN + "Bonus Ores: every 3rd ore doubled!");
-        } else if (Math.random() < 0.15) {
-            var drops = e.getBlock().getDrops(p.getInventory().getItemInMainHand());
-            if (!drops.isEmpty()) {
-                p.getWorld().dropItemNaturally(e.getBlock().getLocation(), drops.iterator().next().clone());
-            }
-        }
-        // Extra EXP
-        p.getWorld().spawn(e.getBlock().getLocation(), org.bukkit.entity.ExperienceOrb.class)
-                .setExperience(3 + (int) (Math.random() * 5));
-    }
-
-    /** Double Debris T2: smelting ancient debris near a T2 Wealth holder yields 2 scrap. */
-    @EventHandler
-    public void onDebrisSmelt(FurnaceSmeltEvent e) {
-        if (e.getSource().getType() != Material.ANCIENT_DEBRIS) return;
-        if (e.getResult().getType() != Material.NETHERITE_SCRAP) return;
-        for (Entity en : e.getBlock().getWorld().getNearbyEntities(e.getBlock().getLocation(), 10, 10, 10)) {
-            if (!(en instanceof Player p)) continue;
-            ItemStack gem = findGem(p);
-            if (gem != null && gems.getType(gem) == GemType.WEALTH && gems.getTier(gem) >= 2
-                    && EnergyStage.allowsPassives(gems.getEnergy(gem))) {
-                e.setResult(new ItemStack(Material.NETHERITE_SCRAP, 2));
-                return;
-            }
-        }
-    }
-
-    /** Unfortunate fizzles 50% of clicks/placements/breaks; Item Lock blocks consumable use. */
-    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
-    public void onUnfortunateUse(PlayerInteractEvent e) {
-        Player p = e.getPlayer();
-        Long un = unfortunateUntil.get(p.getUniqueId());
-        if (un != null && un > System.currentTimeMillis() && Math.random() < 0.5) {
-            Action a = e.getAction();
-            if (a == Action.RIGHT_CLICK_AIR || a == Action.RIGHT_CLICK_BLOCK
-                    || a == Action.LEFT_CLICK_AIR || a == Action.LEFT_CLICK_BLOCK) {
-                e.setCancelled(true);
-                return;
-            }
-        }
-        Long lock = itemLockUntil.get(p.getUniqueId());
-        if (lock != null && lock > System.currentTimeMillis()
-                && (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-            ItemStack held = p.getInventory().getItemInMainHand();
-            if (isLockableConsumable(held) || isLockableConsumable(p.getInventory().getItemInOffHand())) {
-                e.setCancelled(true);
-                p.sendMessage(ChatColor.RED + "Item Locked!");
-            }
-        }
-    }
-
-    @EventHandler
-    public void onUnfortunateBlock(BlockPlaceEvent e) {
-        Long un = unfortunateUntil.get(e.getPlayer().getUniqueId());
-        if (un != null && un > System.currentTimeMillis() && Math.random() < 0.5) e.setCancelled(true);
-    }
-
     /** Mythic gems (Heretic/Auratus) use a command block material; never let them be placed as blocks. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onMythicPlace(BlockPlaceEvent e) {
@@ -2417,12 +2198,6 @@ public class GemListener implements Listener {
             e.setBuild(false);
             e.setCancelled(true);
         }
-    }
-
-    @EventHandler
-    public void onUnfortunateBreak(BlockBreakEvent e) {
-        Long un = unfortunateUntil.get(e.getPlayer().getUniqueId());
-        if (un != null && un > System.currentTimeMillis() && Math.random() < 0.5) e.setCancelled(true);
     }
 
     /**

@@ -170,7 +170,7 @@ class SpeedTest {
     @Test void loreNamesAndMigration() throws Exception {
         String m = read("GemManager.java");
         assertTrue(m.contains("§f§lBECOME A BLUR") && m.contains("§7— §eThunder Step") && m.contains("SPEEDY STORM §4🤼"));
-        assertTrue(m.contains("LORE_VERSION = 1"), "17: Speed (or later)");
+        assertTrue(m.matches("(?s).*LORE_VERSION = (1[7-9]|[2-9][0-9]);.*"), "17: Speed (or later)");
         assertEquals("Thunder Step", GemNames.DEFAULTS.get(GemType.SPEED).get("thunderstep"));
         String p = read("SoulboundGemsPlugin.java");
         assertTrue(p.contains("if (c.getInt(\"cooldowns.thunderstep\", 33) == 15) { c.set(\"cooldowns.thunderstep\", 33);"));

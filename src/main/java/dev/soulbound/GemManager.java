@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 19; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire
+    private static final int LORE_VERSION = 20; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -292,15 +292,15 @@ public class GemManager {
             lore.add("§7— Fire Resistance");
             lore.add("§7— Autosmelt");
             lore.add("§7— Flamestrike");
-            if (tier >= 2) lore.add("§7— Fireshot");
+            lore.add("§7— Fireshot");
             lore.add("§6● §bABILITY");
             lore.add("§7— §6Crisp");
             lore.add("§6● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §c🔥 FIREBALL 🔥");
-                lore.add("§7— §c☄ METEOR SHOWER ☄");
+                lore.add("§7— §f🧨 §6FIREBALL §4🧑 §8[Left-click, again to fire]");
+                lore.add("§7— §f🧨 §6METEOR SHOWER §4🤼 §8[Hit]");
                 lore.add("");
-                lore.add("§7— §6♨ COZY CAMPFIRE");
+                lore.add("§7— §f🥾 §6COZY CAMPFIRE §8[Right-click a block]");
             } else {
                 lore.add("§8Unknown");
             }
@@ -332,11 +332,11 @@ public class GemManager {
             lore.add("§7— §aPockets");
             lore.add("§2● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §c☘ UNFORTUNE ☘");
-                lore.add("§7— §c⚿ ITEM LOCK ⚿");
+                lore.add("§7— §f🍀 §aUNFORTUNE §4🧑 §8[Hit]");
+                lore.add("§7— §f🍀 §aITEM LOCK §4🤼 §8[Left-click]");
                 lore.add("");
-                lore.add("§7— §a$ RICH RUSH $");
-                lore.add("§7— §a✚ AMPLIFICATION ✚ §8(sneak + right-click)");
+                lore.add("§7— §f💸 §aRICH RUSH §4🧑 §8[Right-click]");
+                lore.add("§7— §f💸 §aAMPLIFICATION §4🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }

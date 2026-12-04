@@ -75,6 +75,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     StrengthPower strength() { return strength; }
     private FirePower fire;
     FirePower fire() { return fire; }
+    private WealthPower wealth;
+    WealthPower wealth() { return wealth; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -216,6 +218,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         fire = new FirePower(this); // Fire as in Chapter 3: Fireball, Meteor Shower, Cozy Campfire, Crisp, Autosmelt
         Bukkit.getPluginManager().registerEvents(fire, this);
         fire.start();
+        wealth = new WealthPower(this); // Wealth as in Chapter 3: Unfortune, Item Lock, Rich Rush, Amplification, the off-hand passives
+        Bukkit.getPluginManager().registerEvents(wealth, this);
+        wealth.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -376,6 +381,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (speed != null) speed.shutdown(); // the group storm's attack speed off
         if (strength != null) strength.shutdown(); // every Frailer and Nullify bar hidden
         if (fire != null) fire.shutdown(); // campfires taken down, charges dropped
+        if (wealth != null) wealth.shutdown(); // Unfortunate and Item Lock bars hidden
         if (flux != null) flux.shutdown(); // watts and charge saved (flux.yml), every stun and speed boost off
         if (gold != null) gold.shutdown(); // every repurpose finishes, every ritual stops, gold.yml saved
     }
@@ -387,7 +393,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 22) return;
+        if (version >= 23) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -515,7 +521,14 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.fireball", 150) == 120) { c.set("cooldowns.fireball", 150); changed.add("Fireball cooldown 120 -> 150"); }
             if (c.getInt("cooldowns.cozy", 60) == 180) { c.set("cooldowns.cozy", 60); changed.add("Cozy Campfire cooldown 180 -> 60"); }
         }
-        c.set("balance-version", 22);
+        if (version < 23) { // Wealth as Chapter 3 had it
+            if (!c.contains("wealth.unfortunate", true)) { copyDefault(c, "wealth"); changed.add("wealth: Chapter 3 settings (Amplification radius 2.5 round who you click, 50 s)"); }
+            if (c.getInt("cooldowns.itemlock", 70) == 120) { c.set("cooldowns.itemlock", 70); changed.add("Item Lock cooldown 120 -> 70"); }
+            if (c.getInt("cooldowns.amp", 180) == 240) { c.set("cooldowns.amp", 180); changed.add("Amplification cooldown 240 -> 180"); }
+            if (c.getInt("cooldowns.richrush", 600) == 300) { c.set("cooldowns.richrush", 600); changed.add("Rich Rush cooldown 300 -> 600"); }
+            if (c.getInt("cooldowns.pockets", 0) == 10) { c.set("cooldowns.pockets", 0); changed.add("Pockets cooldown 10 -> none"); }
+        }
+        c.set("balance-version", 23);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

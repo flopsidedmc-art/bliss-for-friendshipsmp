@@ -107,6 +107,7 @@ public class ConfigGUI implements Listener {
                     new StdSetting(c + "storm", Material.LIGHTNING_ROD, GemNames.tx("Speedy Storm"), 5, 30, 0, 900),
                     new StdSetting(c + "thunderstep", Material.ENDER_PEARL, GemNames.tx("Thunder Step"), 5, 30, 0, 900));
             case WEALTH -> List.of(
+                    new StdSetting(c + "unfortunate", Material.ANVIL, GemNames.tx("Unfortune"), 5, 30, 0, 900),
                     new StdSetting(c + "itemlock", Material.CHEST, GemNames.tx("Item Lock"), 5, 30, 0, 900),
                     new StdSetting(c + "richrush", Material.GOLD_INGOT, GemNames.tx("Rich Rush"), 5, 30, 0, 900),
                     new StdSetting(c + "amp", Material.ENCHANTING_TABLE, GemNames.tx("Amplification"), 5, 30, 0, 900),

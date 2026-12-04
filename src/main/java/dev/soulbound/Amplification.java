@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
@@ -36,8 +37,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Wealth's Amplification (sneak + right-click): +1 to every enchantment level for wealth.amplification.seconds (30) for
- * the caster and every trusted player within wealth.amplification.radius (8). The buff is real enchantment levels on
+ * Wealth's Amplification (Chapter 3: right-click an entity, WealthPower): +1 to the top enchantment levels
+ * (WealthMath.amplified) for wealth.amplification.seconds (50) for the caster and every trusted player within
+ * wealth.amplification.radius (2.5) of what they clicked. The buff is real enchantment levels on
  * the items, so each buffed item carries its levels from before (amp_orig): it goes back
  * when the time ends, on death, logout and plugin disable, and wherever it turns up later (on join, in a container, a
  * drop or a pickup by someone who isn't buffed), so no item can stay enchanted higher. Buffs never stack: casting again
@@ -57,10 +59,6 @@ final class Amplification implements Listener {
         this.kOrig = new NamespacedKey(plugin, "amp_orig");
     }
 
-    private double radius() { return plugin.getConfig().getDouble("wealth.amplification.radius", 8); }
-
-    private int seconds() { return Math.max(1, plugin.getConfig().getInt("wealth.amplification.seconds", 30)); }
-
     void start() { task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 10L, 10L); }
 
     /** Plugin disable: every buffed item back to normal. */
@@ -77,29 +75,32 @@ final class Amplification implements Listener {
 
     // ------------------------------------------------------------------ casting
 
-    /** The caster and their trusted players within the radius: +1 enchantments, a message, sparkles. */
-    void cast(Player caster) {
+    /**
+     * Chapter 3: the caster, and their trusted players within {@code radius} of {@code center} (the entity they clicked):
+     * Amplification's levels (WealthMath.amplified) for {@code seconds}. Returns who got it.
+     */
+    List<Player> cast(Player caster, Location center, double radius, int seconds) {
         List<AmpMath.Near> near = new ArrayList<>();
         Map<UUID, Player> byId = new HashMap<>();
         for (Player o : caster.getWorld().getPlayers()) {
             if (o.equals(caster) || o.isDead() || o.getGameMode() == org.bukkit.GameMode.SPECTATOR) continue;
-            near.add(new AmpMath.Near(o.getUniqueId(), o.getLocation().distanceSquared(caster.getLocation()),
+            near.add(new AmpMath.Near(o.getUniqueId(), o.getLocation().distanceSquared(center),
                     plugin.listener() != null && plugin.listener().isTrusted(caster, o)));
             byId.put(o.getUniqueId(), o);
         }
         byId.put(caster.getUniqueId(), caster);
-        long end = AmpMath.refreshed(System.currentTimeMillis(), seconds() * 1000L);
-        String by = plugin.shownName(caster);
-        for (UUID id : AmpMath.targets(caster.getUniqueId(), near, radius())) {
+        long end = AmpMath.refreshed(System.currentTimeMillis(), Math.max(1, seconds) * 1000L);
+        List<Player> got = new ArrayList<>();
+        for (UUID id : AmpMath.targets(caster.getUniqueId(), near, radius)) {
             Player t = byId.get(id);
             until.put(id, end); // a second cast only refreshes the time
             boostPlayer(t);
-            t.sendMessage(LegacyComponentSerializer.legacySection().deserialize("§6" + SmallCaps.of("Amplified by ") + "§f" + by
-                    + "§6" + SmallCaps.of(": +1 enchantments for " + seconds() + "s")));
+            got.add(t);
             t.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, t.getLocation().add(0, 1, 0), 20, 0.5, 0.8, 0.5, 0);
             t.getWorld().spawnParticle(Particle.DUST, t.getLocation().add(0, 1, 0), 24, 0.5, 0.8, 0.5, 0, GOLD);
             GemSounds.play(plugin, "wealth.amplification", t.getLocation());
         }
+        return got;
     }
 
     /** Never one of the plugin's own items: gems, mythics, the Revenant, the Prismatic Edge. */
@@ -121,7 +122,7 @@ final class Amplification implements Listener {
             if (pdc.has(kOrig, PersistentDataType.STRING)) continue; // never stacks
             Map<String, Integer> orig = new LinkedHashMap<>();
             for (Map.Entry<Enchantment, Integer> en : m.getEnchants().entrySet()) {
-                int next = AmpMath.boosted(en.getValue());
+                int next = Math.min(AmpMath.MAX_LEVEL, WealthMath.amplified(en.getKey().getKey().getKey(), en.getValue()));
                 if (next == en.getValue()) continue;
                 orig.put(en.getKey().getKey().toString(), en.getValue());
                 m.addEnchant(en.getKey(), next, true);
