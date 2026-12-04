@@ -231,7 +231,10 @@ mythics:
   drop-on-death: true
   glow: true # mythic holders glow; standard gems never do
   hud:
-    show-numbers: true # Heretic, Auratus, Relay: seconds while recharging, and charges left (1/2) on the saws, chains and Rewind; false = icons only
+    # Heretic, Auratus and Relay draw their bars as the original skript (Rar's mythics.sk): the charged power's icon with
+    # the charges left written on it, each charge's timer split by a white bar ("Ready | 5s"), then the next power.
+    show-numbers: true # false = icons and the count only, no timers
+    count-overlap: 5 # pixels the charge count is pulled back over its icon (0 = beside it)
 
   heretic:
     passives:

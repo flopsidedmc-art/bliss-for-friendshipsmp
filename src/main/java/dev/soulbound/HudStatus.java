@@ -85,4 +85,33 @@ final class HudStatus {
         if (s >= 60) return (s / 60) + "m" + (s % 60 > 0 ? " " + s % 60 + "s" : "");
         return s + "s";
     }
+
+    // ------------------------------------------------------------------ the mythics, as the original skript drew them
+
+    /** Rar's mythic status (mythics.sk): "Ready" in green, the time in aqua, or "…" while in use. */
+    static String mythicStatus(long remainMs, boolean active) {
+        if (active) return "§e\u2026";
+        return remainMs > 0 ? "§b" + time(remainMs) : "§aReady";
+    }
+
+    /** Each charge's own timer, split by a white bar: "§aReady §f| §b5s". */
+    static String mythicSlots(long[] remainMs, boolean active) {
+        if (active) return mythicStatus(0, true);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < remainMs.length; i++) {
+            if (i > 0) out.append(" §f| ");
+            out.append(mythicStatus(remainMs[i], false));
+        }
+        return out.toString();
+    }
+
+    /** How many of these charges are ready (the number drawn on the icon). */
+    static int ready(long[] remainMs) {
+        int n = 0;
+        for (long r : remainMs) if (r <= 0) n++;
+        return n;
+    }
+
+    /** A second power after the charges: " §fICON §bstatus" (rar: "&f🤌 &b5s"). */
+    static String mythicEntry(String icon, long remainMs, boolean active) { return "§f" + icon + " " + mythicStatus(remainMs, active); }
 }

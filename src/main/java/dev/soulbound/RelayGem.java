@@ -392,26 +392,37 @@ public final class RelayGem implements Listener {
         rift.shutdown(); domain.shutdown(); flow.shutdown();
         for(Player p:Bukkit.getOnlinePlayers()) { persist(p); applyQuickened(p,false); }
     }
-    public String hud(Player p) {
-        UUID id=p.getUniqueId(); long n=now(); int max=Math.max(1,cfgI("rewind.charges",2)), ready=0; long next=Long.MAX_VALUE;
-        long[] slots=rewindSlots.get(id);
-        for(int i=0;i<max;i++) { long t=slots!=null && i<slots.length?slots[i]:0; if(t<=n)ready++; else next=Math.min(next,t-n); }
+    /** Rewind's charges: each one's time left. */
+    private long[] rewindRemain(UUID id, long n) {
+        int max=Math.max(1,cfgI("rewind.charges",2));
+        long[] slots=rewindSlots.get(id), out=new long[max];
+        for(int i=0;i<max;i++) out[i]=slots!=null && i<slots.length?Math.max(0,slots[i]-n):0;
+        return out;
+    }
+    private String rewindGlyph() {
+        return cfgB("temporal.hud.use-glyphs",true)?plugin.getConfig().getString("mythics.relay.hud.rewind-glyph","\uE040"):GemNames.tx("Rewind");
+    }
+    /** Everything after Rewind: Dilation, the Rift (inline), Divinity and Tuned In, as Rar's mythic bars show a power. */
+    private String hudTail(Player p) {
+        UUID id=p.getUniqueId(); long n=now();
         boolean glyphs=cfgB("temporal.hud.use-glyphs",true);
-        String rg=glyphs?plugin.getConfig().getString("mythics.relay.hud.rewind-glyph","\uE040"):GemNames.tx("Rewind");
         String dg=glyphs?plugin.getConfig().getString("mythics.relay.hud.dilation-glyph","\uE041"):"Dilate";
         String rfg=glyphs?plugin.getConfig().getString("mythics.relay.hud.rift-glyph","\uE043"):GemNames.tx("Rift");
         String dvg=glyphs?plugin.getConfig().getString("mythics.relay.hud.divinity-glyph","\uE044"):"Divinity";
         String meter=glyphs?tunedGlyph(id):null;
-        // Icons and timers only, no words (HudStatus): bright when ready, dimmed with a timer while recharging.
         boolean numbers=plugin.getConfig().getBoolean("mythics.hud.show-numbers",true);
-        String rw=HudStatus.charges(rg,ready,max,next==Long.MAX_VALUE?0:next,false,numbers);
-        String dl=HudStatus.entry(dg,dilationReady.getOrDefault(id,0L)-n,flow.active(id),numbers);
-        String dv=HudStatus.entry(dvg,divinityReady.getOrDefault(id,0L)-n,domain.contains(id),numbers);
+        long dl=dilationReady.getOrDefault(id,0L)-n, dv=divinityReady.getOrDefault(id,0L)-n;
+        String dls=numbers||flow.active(id)||dl<=0?HudStatus.mythicEntry(dg,dl,flow.active(id)):"§7"+dg;
+        String dvs=numbers||domain.contains(id)||dv<=0?HudStatus.mythicEntry(dvg,dv,domain.contains(id)):"§7"+dvg;
         String rs=byHotbar("rift")?null:rift.hudEntry(p,rfg,false);
         String inlineRift=rs==null?"":"  "+rs;
         // Tuned In is just its meter; without the pack's icons it falls back to a number.
         String tuned=meter!=null?(byHotbar("tuned")?"":"  §f"+meter):"  §fTuned In §b"+charge(id)+"/"+maxCharge();
-        return rw+"  "+dl+inlineRift+"  "+dv+tuned;
+        return "  "+dls+inlineRift+"  "+dvs+tuned;
+    }
+    /** The bar as plain text (Rewind's count beside its icon), for measuring. */
+    public String hud(Player p) {
+        return MythicHud.chargesText(plugin,rewindGlyph(),rewindRemain(p.getUniqueId(),now()),false)+hudTail(p);
     }
     /** Rift and Tuned In sit beside the hotbar unless glyphs are off (no pack) or their *-position is "inline". */
     private boolean byHotbar(String slot) {
@@ -432,7 +443,8 @@ public final class RelayGem implements Listener {
     public net.kyori.adventure.text.Component hudComponent(Player p) {
         String main=hud(p);
         var legacy=net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection();
-        var bar=legacy.deserialize(main);
+        boolean glyphs=cfgB("temporal.hud.use-glyphs",true);
+        var bar=MythicHud.charges(plugin,rewindGlyph(),rewindRemain(p.getUniqueId(),now()),false,glyphs).append(legacy.deserialize(hudTail(p)));
         List<String> parts=new ArrayList<>();
         String rs=byHotbar("rift")?rift.hudEntry(p,"\uE043",true):null;
         if(rs!=null)parts.add(rs);
@@ -440,7 +452,7 @@ public final class RelayGem implements Listener {
         if(meter!=null&&byHotbar("tuned"))parts.add("§f"+meter);
         if(parts.isEmpty())return bar;
         String slots=String.join("  ",parts);
-        int w=HudText.width(main);
+        int w=HudText.width(main)-(glyphs?MythicHud.overlap(plugin):0); // the count sits back over Rewind's icon
         // The client starts the line at -(w/2) from screen centre, so it ends at +ceil(w/2). The hotbar's right
         // edge is +91 and the icon's frame starts 5px into its glyph, so the glyph goes at +90: a 4px gap.
         int toIcon=90+plugin.getConfig().getInt("mythics.relay.hud.rift-hotbar-offset",0)-(w-w/2);

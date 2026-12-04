@@ -1,3 +1,39 @@
+# Mythic action bars as the original skript drew them
+
+## What changed
+The Heretic, Auratus and Relay bars now copy the original mythic action bar (Rar's `mythics.sk`):
+`🤟² Ready | 5s  🤌 Ready`.
+- **The charged power** shows its icon with the **number of charges left written on it**. The original used a negative-space character; here the pack's shift glyphs (`blissgems:hud_low`) do it, pulled back `mythics.hud.count-overlap` pixels (default 5; 0 puts the number beside the icon).
+- **Each charge has its own timer**, split by a white `|`: green `Ready`, aqua `5s` / `1m 5s`, or yellow `…` while in use.
+- **The other powers** follow as `icon Ready` / `icon 5s`, as the original's Bloodlinking and Aegis did.
+- **Which bar:**
+  - Heretic: Bloodsaws (2 charges), then Bloodlinking.
+  - Auratus: Perforator chains (each charge), then Aegis.
+  - Relay (not in the original; same style): Rewind's charges, then Dilation, the Rift, Divinity and Tuned In. The Rift slot and Tuned In meter beside the hotbar still line up: the width maths subtracts the overlap.
+- `mythics.hud.show-numbers: false` still hides the timers (icons and the count only).
+- The original's "Ready" has no "!"; the standard gems keep Chapter 3's "Ready!".
+
+## Files
+- `MythicHud.java` (new): builds the charged entry (icon, count on it, timers) and the plain entries.
+- `HudStatus.java`: `mythicStatus`, `mythicSlots`, `ready`, `mythicEntry`.
+- `Charges.java`: `remain(slot, now)`.
+- `MythicListener.java`, `AuratusGem.java`, `RelayGem.java`: their bars use it.
+- `config.yml`: `mythics.hud.count-overlap`; the `show-numbers` comment.
+- `MythicHudTest.java` (new): 4 tests.
+
+## Tested
+- `mvn -B -o clean package`: build succeeds, 426 tests, 0 failures.
+- The status words, the per-charge timers and the bar, the ready count, per-slot charge times, and that all three mythics use the new bar.
+
+## Not tested
+- Nothing was run on a Paper server or tested in game. Whether 5 pixels puts the count neatly on the bottom-right of each icon is untested; adjust `count-overlap` if it looks off.
+
+## In-game test plan
+1. Hold the Heretic: `🤟2 Ready | Ready  🤌 Ready`. Throw one saw: the count drops to 1 and that saw's timer counts down.
+2. Hold the Auratus: the chains show their count and each chain's timer; Aegis shows `Ready` or its timer.
+3. Hold the Relay: Rewind's count and timers, then Dilation and Divinity; the Rift slot and Tuned In meter still sit beside the hotbar.
+4. Set `mythics.hud.count-overlap: 0` and reload: the number moves beside the icon.
+
 # Gem parity, Phase 2: the Flux beam's look (Chapter 3's beams.sk)
 
 ## What changed

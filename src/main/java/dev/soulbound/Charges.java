@@ -20,6 +20,9 @@ final class Charges {
 
     int max() { return readyAt.length; }
 
+    /** Time until charge {@code slot} is back (0: ready). */
+    long remain(int slot, long now) { return slot < 0 || slot >= readyAt.length ? 0 : Math.max(0, readyAt[slot] - now); }
+
     int ready(long now) {
         int n = 0;
         for (long t : readyAt) if (t <= now) n++;

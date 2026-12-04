@@ -731,25 +731,18 @@ public final class MythicListener implements Listener {
     private net.kyori.adventure.text.Component mythicActionBar(Player p, GemType type, long n) {
         if (type == null) return net.kyori.adventure.text.Component.empty();
         UUID id = p.getUniqueId();
-        String msg;
         if (type == GemType.HERETIC) {
-            // Icons and timers only: the saws as one icon with two charges, then Bloodlinking.
-            int ready = (slotRemain(id, 0, n) <= 0 ? 1 : 0) + (slotRemain(id, 1, n) <= 0 ? 1 : 0);
-            long next = Math.min(slotRemain(id, 0, n) > 0 ? slotRemain(id, 0, n) : Long.MAX_VALUE,
-                    slotRemain(id, 1, n) > 0 ? slotRemain(id, 1, n) : Long.MAX_VALUE);
-            boolean numbers = plugin.getConfig().getBoolean("mythics.hud.show-numbers", true);
-            String saws = HudStatus.charges(GLYPH_BLOODSAWS, ready, 2, next == Long.MAX_VALUE ? 0 : next, false, numbers);
-            String link = HudStatus.entry(GLYPH_BLOODLINKING, cooldown(hereticBloodlinkCooldown, id),
-                    bloodlinks.containsKey(id) || bloodlinkSlamCounts.containsKey(id), numbers);
-            msg = saws + "  " + link;
+            // As Rar's skript drew it: the saws with their charges on the icon, each saw's timer, then Bloodlinking.
+            long[] saws = {slotRemain(id, 0, n), slotRemain(id, 1, n)};
+            return MythicHud.charges(plugin, GLYPH_BLOODSAWS, saws, false)
+                    .append(MythicHud.entry(plugin, GLYPH_BLOODLINKING, cooldown(hereticBloodlinkCooldown, id),
+                            bloodlinks.containsKey(id) || bloodlinkSlamCounts.containsKey(id)));
         } else if (type == GemType.AURATUS) {
             return plugin.auratus().hudComponent(p);
         } else if (type == GemType.RELAY) {
             return plugin.relay().hudComponent(p); // carries the Rift slot beside the hotbar
-        } else {
-            return net.kyori.adventure.text.Component.empty();
         }
-        return LegacyComponentSerializer.legacySection().deserialize(msg);
+        return net.kyori.adventure.text.Component.empty();
     }
 
     private long slotRemain(UUID id, int slot, long n) {

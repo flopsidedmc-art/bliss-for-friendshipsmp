@@ -1630,18 +1630,18 @@ final class AuratusGem implements Listener {
     private static final String GLYPH_PERFORATORS = "\u22B5", GLYPH_AEGIS = "\u22B4";
 
     /**
-     * The Auratus action bar: just the main pack's chain and Aegis icons, each bright with "Ready!" when ready, dimmed
-     * with a timer while recharging, and "\u2026" while active (HudStatus).
+     * The Auratus action bar as the original skript drew it (Rar's mythics.sk): the chains with their charges left on the
+     * icon and each chain's timer split by a bar, then Aegis (MythicHud).
      */
     Component hudComponent(Player p) {
         UUID id = p.getUniqueId();
         long n = now();
         Charges c = charges(p);
-        boolean numbers = plugin.getConfig().getBoolean("mythics.hud.show-numbers", true);
         boolean out = dives.containsKey(id) || tethers.containsKey(id) || flights.containsKey(id);
-        String chains = HudStatus.charges(GLYPH_PERFORATORS, c.ready(n), c.max(), c.nextRecharge(n), out, numbers);
-        String guard = HudStatus.entry(GLYPH_AEGIS, aegisReady.getOrDefault(id, 0L) - n, aegis.containsKey(id), numbers);
-        return LEGACY.deserialize(chains + "  " + guard);
+        long[] slots = new long[c.max()];
+        for (int i = 0; i < slots.length; i++) slots[i] = c.remain(i, n);
+        return MythicHud.charges(plugin, GLYPH_PERFORATORS, slots, out)
+                .append(MythicHud.entry(plugin, GLYPH_AEGIS, aegisReady.getOrDefault(id, 0L) - n, aegis.containsKey(id)));
     }
 
     private void cleanup(Player p) {
