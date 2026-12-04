@@ -1,3 +1,30 @@
+# Gem parity, Phase 1: read and report (no code changes)
+
+## What changed
+- **New `GEM-PARITY.md`:** every standard gem compared across three sources: Chapter 3 (the source of truth), the original rar scripts, and this plugin.
+- **For each gem:** passives, the ability, every power (trigger, effect, damage, radius, duration, cooldown at each energy level), messages, death messages, sounds and colours.
+- **Also listed:**
+  - lore-only proposals (Flux Conduction);
+  - 22 Skript bugs not to copy, with the intended values;
+  - what I lack and what I have extra;
+  - Chapter 1–2 items;
+  - disabled features and the accuracy settings;
+  - a particle budget;
+  - **numbered decisions to answer before Phase 2**.
+- **No plugin code changed.** The jar is the same build as the last batch.
+
+## Files
+- `GEM-PARITY.md` (new) and `CHANGELOG.md`.
+
+## Tested
+- Nothing to test: documentation only. The build still passes (`mvn -B -o clean package`).
+
+## Not tested
+- Nothing was run on a Paper server.
+
+## In-game test plan
+- None for this phase. Phase 2 starts with Flux once the decisions are answered.
+
 # Puff: every particle is white dust
 
 ## What changed
