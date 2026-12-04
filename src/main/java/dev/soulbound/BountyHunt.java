@@ -241,32 +241,23 @@ final class BountyHunt implements Listener {
             return;
         }
         if (items.isEmpty()) return;
-        List<ItemStack> counting = new ArrayList<>(), rest = new ArrayList<>();
+        int counting = 0;
         ItemProvenanceListener prov = plugin.provenance();
-        for (ItemStack s : items) {
-            boolean counts = prov != null && prov.tracked(s) && ProvenanceMath.counts(prov.read(s), h.target);
-            (counts ? counting : rest).add(s);
-        }
+        for (ItemStack s : items) if (prov != null && prov.tracked(s) && ProvenanceMath.counts(prov.read(s), h.target)) counting++;
+        giveBack(p, items); // ST2: every item comes back (Chapter 3 destroyed them, B17)
         long now = System.currentTimeMillis();
         Hunt running = hunts.get(p.getUniqueId());
-        boolean same = running != null && running.target.equals(h.target) && running.until > now;
-        int left = same ? (int) ((running.until - now) / 1000) : 0;
-        BountyMath.Offer o = BountyMath.offer(counting.size(), perItem(), maxSeconds(), left);
-        rest.addAll(counting.subList(o.used(), counting.size())); // only what's needed is used up
-        giveBack(p, rest);
+        if (running != null && running.target.equals(h.target) && running.until > now) {
+            p.sendMessage(Component.text("You're already hunting them.", NamedTextColor.GRAY));
+            return; // with the items back, adding time would never end
+        }
+        BountyMath.Offer o = BountyMath.offer(counting, perItem(), maxSeconds(), 0);
         if (o.used() == 0) {
-            p.sendMessage(counting.isEmpty()
-                    ? Component.text("Nothing here was stolen from or given by ", NamedTextColor.GRAY).append(nameFor(p, target)).append(Component.text(".", NamedTextColor.GRAY))
-                    : Component.text("The hunt can't run longer than " + minutes(maxSeconds()) + ".", NamedTextColor.GRAY));
+            p.sendMessage(Component.text("Nothing here was stolen from or given by ", NamedTextColor.GRAY).append(nameFor(p, target)).append(Component.text(".", NamedTextColor.GRAY)));
             return; // nothing happens, no cooldown
         }
-        if (same) {
-            running.until += o.seconds() * 1000L;
-            p.sendMessage(Component.text("The hunt grows: " + minutes((int) ((running.until - now + 999) / 1000)) + " left.", NamedTextColor.RED));
-            return;
-        }
         hunts.put(p.getUniqueId(), new Hunt(h.target, h.name, now + o.seconds() * 1000L));
-        if (plugin.listener() != null) plugin.listener().bountyBegan(p); // the 35 s cooldown, the sound
+        if (plugin.listener() != null) plugin.listener().bountyBegan(p); // the 3:00 cooldown, the sound
         p.sendMessage(Component.text("The hunt begins: " + minutes(o.seconds()) + ".", NamedTextColor.RED));
         if (plugin.getConfig().getBoolean("bounty.notify-target", false))
             target.sendMessage(Component.text(SmallCaps.of("You feel watched"), NamedTextColor.GRAY));

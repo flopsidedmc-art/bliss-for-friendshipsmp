@@ -8,9 +8,9 @@ import org.bukkit.Material;
  */
 public enum GemType {
     STRENGTH("Strength", "§c", Material.REDSTONE, "⚔", "❖",
-            "Strength 1 while held. Swords/axes auto-Sharpness. Lower HP = more damage (Bloodthorns).",
+            "Strength I while held. Every sword and axe in your inventory gets Sharpness.",
             "Bounty Hunter [Hold right-click (off hand)]: track a player using an item they owned.",
-            "Powers T2: Frailer [Hit] armor-cut, Nullify [Left-click] clear+block potions 30s, Chad Strength [Right-click] team crit-doubler."),
+            "Powers T2: Frailer [Hit] clears their effects + Weakness 20 s, Nullify [Left-click] clears effects round you + no potions 30 s, Chad Strength [Right-click] after 3 crits your next hit is double (right-click an entity: you and your trusted players, after 8)."),
     FIRE("Fire", "§6", Material.BLAZE_POWDER, "✹", "♨",
             "Fire Resistance while held. Tools auto-Flame/Fire Aspect. Attackers may ignite (Flamestrike). Smelt flavor (Autosmel/Fireshot).",
             "Crisp [Hold right-click (off hand)]: the land catches fire for 30s (Nether patches, fire, lava pits, water steamed away), then cools back; hurts untrusted, smelts drops.",

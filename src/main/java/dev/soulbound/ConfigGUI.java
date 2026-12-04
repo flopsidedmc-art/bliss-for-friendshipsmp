@@ -96,7 +96,7 @@ public class ConfigGUI implements Listener {
                     new StdSetting(c + "chad", Material.REDSTONE, GemNames.tx("Chad Strength"), 5, 30, 0, 900),
                     new StdSetting(c + "nullify", Material.MILK_BUCKET, GemNames.tx("Nullify"), 5, 30, 0, 900),
                     new StdSetting(c + "bounty", Material.COMPASS, GemNames.tx("Bounty Hunter"), 5, 30, 0, 900),
-                    new StdSetting("passives.strength-level", Material.IRON_SWORD, "Strength Level", 1, 1, 0, 3));
+                    new StdSetting(c + "frailer", Material.IRON_SWORD, GemNames.tx("Frailer"), 5, 30, 0, 900));
             case FIRE -> List.of(
                     new StdSetting(c + "fireball", Material.FIRE_CHARGE, GemNames.tx("Fireball"), 5, 30, 0, 900),
                     new StdSetting(c + "cozy", Material.CAMPFIRE, GemNames.tx("Cozy Campfire"), 5, 30, 0, 900),

@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 17; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed
+    private static final int LORE_VERSION = 18; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -262,16 +262,15 @@ public class GemManager {
             lore.add("§c● §ePASSIVES");
             lore.add("§7— Strength");
             lore.add("§7— Enchants Sharpness");
-            lore.add("§7— Bloodthorns");
             lore.add("§c● §bABILITY");
             lore.add("§7— §cBounty Hunter");
             lore.add("§c● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §c⚔ FRAILER ⚔");
-                lore.add("§7— §c✖ NULLIFY ✖");
+                lore.add("§7— §f🤺 §cFRAILER §4🧑 §8[Hit]");
+                lore.add("§7— §f🤺 §cNULLIFY §4🤼 §8[Left-click]");
                 lore.add("");
-                lore.add("§7— §c↯ CHAD STRENGTH §a〰");
-                lore.add("§7— §c↯ CHAD STRENGTH §a〰");
+                lore.add("§7— §f⚔ §cCHAD STRENGTH §4🧑 §8[Right-click]");
+                lore.add("§7— §f⚔ §cCHAD STRENGTH §4🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }

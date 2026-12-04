@@ -93,7 +93,7 @@ class BountyTest {
         assertEquals(14, c.getInt("bounty.trail-length"));
         assertEquals(List.of("#111111", "#8B0000"), c.getStringList("bounty.trail-colors"));
         assertFalse(c.getBoolean("bounty.notify-target", true));
-        assertEquals(35, c.getInt("cooldowns.bounty"), "the existing cooldown");
+        assertEquals(180, c.getInt("cooldowns.bounty"), "Chapter 3's 3:00 (ST2)");
     }
 
     @Test void theNewHunt() throws Exception {

@@ -28,6 +28,7 @@ Every sound a gem plays, from `config.yml` (`sounds.<gem>.<ability>`). Each abil
 | Strength | chad-strength | `ENTITY_RAVAGER_ROAR` | 0.9 | 1.2 | everyone near |
 | Strength | chad-strength (+ layer) | `ITEM_MACE_SMASH_GROUND_HEAVY` | 1.0 | 0.6 | everyone near |
 | Strength | chad-fourth-hit | `ITEM_MACE_SMASH_GROUND` | 1.0 | 1.2 | everyone near |
+| Strength | frailer | `ENTITY_RAVAGER_ATTACK` | 0.8 | 0.8 | everyone near |
 | Strength | nullify | `BLOCK_CONDUIT_DEACTIVATE` | 1.0 | 0.6 | everyone near |
 | Strength | nullify (+ layer) | `ENTITY_ILLUSIONER_CAST_SPELL` | 0.7 | 0.8 | everyone near |
 | Strength | bounty-hunter | `ENTITY_RAVAGER_AMBIENT` | 0.8 | 0.7 | you only |

@@ -30,7 +30,6 @@ cooldowns-seconds:
 passives:
   tick-seconds: 2
   puff-no-fall: true
-  strength-level: 1
 
 particles:
   budget: 1.0 # scales the gems' heaviest effects (Chapter 3's beams, rings): 1.0 = up to 120 particles a tick per effect, 0.5 = fewer, 0.1 = minimal
@@ -75,6 +74,7 @@ sounds:
   strength: # Strength: heavy, brutal (ravager, mace)
     chad-strength: {event: ENTITY_RAVAGER_ROAR, volume: 0.9, pitch: 1.2, enabled: true, layer: {event: ITEM_MACE_SMASH_GROUND_HEAVY, volume: 1.0, pitch: 0.6}}
     chad-fourth-hit: {event: ITEM_MACE_SMASH_GROUND, volume: 1.0, pitch: 1.2, enabled: true}  # the x2 hit
+    frailer: {event: ENTITY_RAVAGER_ATTACK, volume: 0.8, pitch: 0.8, enabled: true}  # a Frailer hit lands
     nullify: {event: BLOCK_CONDUIT_DEACTIVATE, volume: 1.0, pitch: 0.6, enabled: true, layer: {event: ENTITY_ILLUSIONER_CAST_SPELL, volume: 0.7, pitch: 0.8}}
     bounty-hunter: {event: ENTITY_RAVAGER_AMBIENT, volume: 0.8, pitch: 0.7, enabled: true}  # you only, when the target is set
   fire: # Fire: crackle, whoosh
@@ -748,8 +748,9 @@ cooldowns:
   dash: 40
   daggers: 90
   projection: 60 # Astral Projection (its tags lock gems)
-  chad: 120
-  nullify: 120
+  chad: 150 # Chad Strength, both versions (Chapter 3: 2:30)
+  frailer: 90 # Frailer (Chapter 3: 1:30); Frailer and Nullify share one cooldown, each sets it to its own length
+  nullify: 120 # Nullify (Chapter 3: 2:00)
   itemlock: 120
   storm: 150 # Speedy Storm, both versions (Chapter 3)
   blur: 90 # Blur (Chapter 3: 1:30)
@@ -762,7 +763,7 @@ cooldowns:
   cozy: 180
   amp: 240
   richrush: 300
-  bounty: 35
+  bounty: 180 # Bounty Hunter, from the moment a hunt begins (Chapter 3: 3:00)
   drift: 45 # Astra's Dimensional Drift (flat: Cracked/Scratched don't lengthen it)
 
 # The Signal / Relay finale — adjustable defaults.
@@ -938,6 +939,7 @@ provenance:
 # Strength's Bounty Hunter: Strength in your off hand + right-click opens the Bounty Board. Pick a player, offer items
 # stolen from or gifted by them; each gives seconds-per-item of hunt (cooldowns.bounty starts when a hunt begins).
 bounty:
+  # The items you offer always come back to you (Chapter 3 destroyed them: B17). A hunt can't be extended while it runs.
   seconds-per-item: 60
   max-seconds: 300 # a hunt never has more than this left at once
   trail-length: 14 # blocks of thread, starting 1.5 blocks ahead of you (it ends at the target if they're closer)
@@ -1085,6 +1087,32 @@ speed:
     storm: "&#FEFD17🔮 &#B8FFFBYou summoned a &f🌩&#FEFD17speed storm"
     storm-group: "&#FEFD17🔮 &#B8FFFBYou have used group &f🌩&#FEFD17speed storm &#B8FFFBskill &7(radius {radius})"
     storm-cooldown: "&#FEFD17🔮 &#FFADADYour &f🌩&#FEFD17Speedy Storm &#FFADADskill is on cooldown for &#FEFD17{time}"
+
+# Strength, as Chapter 3 had it. Cooldowns: cooldowns.frailer and cooldowns.nullify (one shared cooldown), cooldowns.chad.
+# Passives (gem in a hand): Strength I from energy 2; Sharpness on every sword and axe in your inventory (Tier 2:
+# V/IV/III at energy 5+/4/3, Tier 1: II from energy 4, else I). Bloodthorns stays off, as in Bliss.
+strength:
+  frailer: # Tier 2, a melee hit with the gem in your main hand: all their effects cleared, then Weakness
+    weakness-seconds: 20
+    line-seconds: 3 # the red line from you to them
+  nullify: # Tier 2, left-click (not on anyone): everyone not trusted round you loses every effect and can't use potions
+    radius: 5 # at full energy (Chapter 3: 4.5 / 3.5 at energy 4 / 3)
+    potion-block-seconds: 30
+  chad: # Tier 2, right-click: Chad Strength; right-click a player or mob: the group version
+    seconds: 60
+    crits: 3 # critical hits that charge it; the next hit deals double
+    group-crits: 8 # the group version
+    group-radius: 4 # you and your trusted players this close to who you clicked
+  messages: # Chapter 3's lines; "&#RRGGBB" works; {time}, {player}, {radius}
+    frailer: "&#F10303🔮 &#B8FFFBYou have activated &f🤺&#F10303Frailer &#B8FFFBskill on &#F10303{player}"
+    frailer-affected: "&#F10303🔮 &#B8FFFBYou have been affected with &f🤺&#F10303Frailer &#B8FFFBby &#F10303{player}"
+    frailer-cooldown: "&#F10303🔮 &cYour &f🤺&#F10303Frailer &cskill is on cooldown for &#F10303{time}"
+    nullify: "&#F10303🔮 &#B8FFFBYou have used &f🤺&#F10303Nullify &7(radius {radius})"
+    nullify-affected: "&#F10303🔮 &#B8FFFBYou have been affected with &f🤺&#F10303Nullify &#B8FFFBby &#F10303{player}"
+    nullify-cooldown: "&#F10303🔮 &cYour &f🤺&#F10303Nullify &cskill is on cooldown for &#F10303{time}"
+    chad: "&#F10303🔮 &#B8FFFBYou have activated &f⚔&#F10303Chad Strength"
+    chad-group: "&#F10303🔮 &#B8FFFBYou have used group &f⚔&#F10303Chad Strength &7(radius {radius})"
+    chad-cooldown: "&#F10303🔮 &cYour &f⚔&#F10303Chad Strength &cskill is on cooldown for &#F10303{time}"
 
 puff:
   clear-old-flight: true # once per player: turn off flight an older Puff left on (not for op, soulbound.flight.keep, essentials.fly)

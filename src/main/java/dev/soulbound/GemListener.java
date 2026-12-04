@@ -68,8 +68,6 @@ public class GemListener implements Listener {
 
     /** Cooldown end times per player, per ability key ("nullify", "chad", "crisp", ...). Nothing is shared. */
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
-    private final Map<UUID, Integer> hitCount = new HashMap<>();
-    private final Map<UUID, Boolean> chadArmed = new HashMap<>();
     private final Map<UUID, List<ItemStack>> pendingRespawnGem = new HashMap<>(); // every standard gem kept through a death
     private final Map<UUID, Boolean> deathInEvent = new HashMap<>(); // this death happened inside a Pantheon event (D3)
     /** A held mythic taken out of the hand at death, until the death is over (MONITOR puts it back under keepInventory). */
@@ -77,9 +75,6 @@ public class GemListener implements Listener {
     private final Map<UUID, Boolean> mythicTakenFromOffhand = new HashMap<>();
     // Strength systems (user-supplied kit)
     private final Map<UUID, Long> nullifiedUntil = new HashMap<>();
-    private final Map<UUID, Long> chadUntil = new HashMap<>();
-    private final Map<UUID, Integer> critCount = new HashMap<>();
-    private final Map<UUID, Long> frailUntil = new HashMap<>();
     private final Map<UUID, Set<UUID>> trusted = new HashMap<>();
     // Fire systems (user-supplied kit)
     private final Map<UUID, Long> fireballChargeStart = new HashMap<>();
@@ -222,12 +217,15 @@ public class GemListener implements Listener {
             case "dash" -> 40;
             case "daggers" -> 90;
             case "projection" -> 60; // its tags lock gems
-            case "chad", "nullify", "itemlock", "heartdrainer", "circle", "void", "overdrive" -> 120;
+            case "frailer" -> 90; // Chapter 3's Frailer: 1:30 (shares its cooldown with Nullify)
+            case "chad" -> 150; // Chapter 3's Chad Strength, both versions: 2:30
+            case "bounty" -> 180; // Chapter 3's Bounty Hunter: 3:00 (ST2)
+            case "nullify", "itemlock", "heartdrainer", "circle", "void", "overdrive" -> 120;
             case "fireball" -> 120;
             case "cozy" -> 180;
             case "amp" -> 240;
             case "richrush" -> 300;
-            case "ability", "bounty" -> plugin.getConfig().getInt("cooldowns-seconds.tier2-ability", 35);
+            case "ability" -> plugin.getConfig().getInt("cooldowns-seconds.tier2-ability", 35);
             default -> plugin.getConfig().getInt("cooldowns-seconds.power", 20);
         };
         // Per-ability overrides live under cooldowns.<key> (see /config).
@@ -300,6 +298,9 @@ public class GemListener implements Listener {
     long cooldownLeft(Player p, String key) { return cdRemain(p, key); }
 
     void cooldownStart(Player p, String key, int energy) { cdStart(p, key, cooldownMs(key, energy)); }
+
+    /** A shared cooldown: {@code slot} is the one both powers use, {@code durationKey} the power just used (Frailer / Nullify). */
+    void cooldownStart(Player p, String slot, String durationKey, int energy) { cdStart(p, slot, cooldownMs(durationKey, energy)); }
 
     /** Flux's cooldowns (beam, burst, overdrive) live with the others: cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
     long fluxCooldownLeft(Player p, String key) { return cdRemain(p, key); }
@@ -451,7 +452,6 @@ public class GemListener implements Listener {
         long now = System.currentTimeMillis();
         fireTick(now);
         for (Player p : Bukkit.getOnlinePlayers()) {
-            drawChadDots(p, now);
             ItemStack gem = findGem(p);
             puffFlightTick(p, gem); // everyone, every pass: Puff's allowFlight goes off the moment it isn't needed
             // Broken (D11): nothing on the gem works, so its HUD is the word itself, always (held or not).
@@ -509,22 +509,9 @@ public class GemListener implements Listener {
     }
 
     private void applyPassive(Player p, ItemStack gem, GemType type, int tier, int energy) {
-        int ampStr = plugin.getConfig().getInt("passives.strength-level", 1) - 1;
         switch (type) {
             case STRENGTH:
-                p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 80, Math.max(0, ampStr), true, false, false));
-                // User kit: Sharpness 3 (T1) / Sharpness 5 (T2) on swords and axes while held
-                int wantSharp = (tier >= 2) ? 5 : 3;
-                for (ItemStack w : new ItemStack[]{p.getInventory().getItemInMainHand(), p.getInventory().getItemInOffHand()}) {
-                    if (w == null || gems.isGem(w)) continue;
-                    String mn = w.getType().name();
-                    if (mn.endsWith("_SWORD") || mn.endsWith("_AXE")) {
-                        int cur = w.getEnchantmentLevel(Enchantment.SHARPNESS);
-                        if (cur < wantSharp) {
-                            w.addUnsafeEnchantment(Enchantment.SHARPNESS, wantSharp);
-                        }
-                    }
-                }
+                if (plugin.strength() != null) plugin.strength().passives(p, tier, energy); // Chapter 3: StrengthPower
                 break;
             case FIRE:
                 p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 80, 0, true, false, false));
@@ -628,9 +615,9 @@ public class GemListener implements Listener {
         List<String> bar = new ArrayList<>();
         switch (type) {
             case STRENGTH -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "nullify"), false),
+                    hudEntry(icon(type, "left"), cdRemain(p, "frailer"), false), // Frailer and Nullify share it
                     hudEntry(ability, cdRemain(p, "bounty"), false),
-                    hudEntry(icon(type, "right"), cdRemain(p, "chad"), chadUntil.getOrDefault(id, 0L) > now)));
+                    hudEntry(icon(type, "right"), cdRemain(p, "chad"), plugin.strength() != null && plugin.strength().chadActive(p))));
             case FIRE -> bar.addAll(HudStatus.gemBar(t2,
                     hudEntry(icon(type, "left"), cdRemain(p, "fireball"), fireballChargeStart.containsKey(id)),
                     hudEntry(ability, cdRemain(p, "crisp"), false),
@@ -739,76 +726,6 @@ public class GemListener implements Listener {
     private String abilityIcon(GemType type, int tier) {
         return HudStatus.abilityIcon(type, tier, icon(type, "ability"),
                 plugin.getConfig().getString("actionbar.icons." + type.name() + ".ability-tier2", ""));
-    }
-
-    private final Map<UUID, Long> chadFlashUntil = new HashMap<>(); // Chad's 4th-hit crit: the dots are red until then
-    private static final org.bukkit.Color CHAD_RED = org.bukkit.Color.fromRGB(0xD01A1A), DARK_RED = org.bukkit.Color.fromRGB(0x8B0000),
-            NEAR_BLACK = org.bukkit.Color.fromRGB(0x111111), NULLIFY_RED = org.bukkit.Color.fromRGB(0xC81E1E);
-
-    /** Chad Strength's double-damage hit: the dots turn red (a little bigger) for a moment, with a red burst on the target. */
-    private void chadCritFlash(Player p, Entity target) {
-        chadFlashUntil.put(p.getUniqueId(), System.currentTimeMillis() + 400);
-        drawChadDots(p, System.currentTimeMillis()); // now, not at the next 10-tick redraw
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) drawChadDots(p, System.currentTimeMillis()); }, 4L);
-        Location at = target.getLocation().add(0, target.getHeight() * 0.6, 0);
-        target.getWorld().spawnParticle(Particle.DUST, at, 24, 0.35, 0.45, 0.35, 0, new Particle.DustOptions(CHAD_RED, 1.4f));
-    }
-
-    /** Frailer: two thin intertwined lines, dark red and near-black, from you to them for about 6 ticks (like the hunt's thread). */
-    private void frailerLine(Player p, LivingEntity v) {
-        for (int t = 0; t < 6; t++) {
-            final long age = t;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-                Vector from = p.getLocation().add(0, 1.1, 0).toVector(), to = v.getLocation().add(0, v.getHeight() * 0.55, 0).toVector();
-                double d = from.distance(to);
-                if (d < 0.6) return;
-                BountyMath.Trail tr = BountyMath.trail(from, to, 0.4, d, 0.25, age * 5);
-                World w = p.getWorld();
-                for (Vector a : tr.black()) w.spawnParticle(Particle.DUST, a.getX(), a.getY(), a.getZ(), 1, 0, 0, 0, 0, new Particle.DustOptions(NEAR_BLACK, 0.6f));
-                for (Vector a : tr.red()) w.spawnParticle(Particle.DUST, a.getX(), a.getY(), a.getZ(), 1, 0, 0, 0, 0, new Particle.DustOptions(DARK_RED, 0.6f));
-            }, t);
-        }
-    }
-
-    /** Nullify landing on someone: a red ring at their feet, widening a little and fading over about 10 ticks. */
-    private void nullifyRing(Player o) {
-        for (int t = 0; t < 10; t++) {
-            final int age = t;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!o.isOnline()) return;
-                Location feet = o.getLocation().add(0, 0.1, 0);
-                double r = 0.6 + age * 0.09;
-                float size = 1.2f - age * 0.08f;
-                for (int i = 0; i < 18; i++) {
-                    double a = Math.PI * 2 * i / 18;
-                    o.getWorld().spawnParticle(Particle.DUST, feet.clone().add(Math.cos(a) * r, 0, Math.sin(a) * r), 1, 0, 0, 0, 0,
-                            new Particle.DustOptions(NULLIFY_RED, Math.max(0.3f, size)));
-                }
-            }, t);
-        }
-    }
-
-    /** Chad dots: 3 black dots ahead of the player; each crit turns one red; the 4th-hit crit flashes them all red. */
-    private void drawChadDots(Player p, long now) {
-        Long until = chadUntil.get(p.getUniqueId());
-        if (until == null || until < now) return;
-        boolean flash = chadFlashUntil.getOrDefault(p.getUniqueId(), 0L) > now;
-        int n = critCount.getOrDefault(p.getUniqueId(), 0);
-        int lit = n % 3;
-        if (lit == 0 && n > 0) lit = 3;
-        Location eye = p.getEyeLocation();
-        Vector fwd = eye.getDirection().setY(0).normalize();
-        Vector right = new Vector(-fwd.getZ(), 0, fwd.getX()).normalize();
-        Location base = eye.clone().add(fwd.clone().multiply(1.5));
-        base.setY(eye.getY() + 0.3);
-        for (int i = -1; i <= 1; i++) {
-            Location dot = base.clone().add(right.clone().multiply(0.45 * i));
-            boolean red = (i + 1) < lit;
-            org.bukkit.Color col = flash ? CHAD_RED : red ? org.bukkit.Color.RED : org.bukkit.Color.BLACK;
-            p.getWorld().spawnParticle(Particle.DUST, dot, 1,
-                    new Particle.DustOptions(col, flash ? 1.3f : 1.0f));
-        }
     }
 
     /** Holding Strength with no hunt running: the nearest player within 50 blocks, in pure red, over the cooldown bar for 3s. */
@@ -966,43 +883,22 @@ public class GemListener implements Listener {
         }
 
         if (!EnergyStage.allowsPowers(energy)) {
-            if (right || (left && type == GemType.STRENGTH)) {
+            if (right) {
                 // Silenced — no chat spam
                 GemSounds.playTo(plugin, "general.not-ready", p);
             }
             return;
         }
 
-        // Strength Nullify on LEFT click (T2 power)
-        if (left && type == GemType.STRENGTH) {
-            if (tier < 2) return;
-            long rem = cdRemain(p, "nullify");
-            if (rem > 0) {
-                // Silenced — no chat spam
-                return;
-            }
-            cdStart(p, "nullify", cooldownMs("nullify", energy));
-            useNullify(p, energy);
+        // Strength (Chapter 3): Nullify [Left-click, not on anyone: a hit is Frailer, B16]; Chad Strength [Right-click; at an
+        // entity the group version]. Frailer is StrengthPower's hit. Bounty Hunter is the off hand's (BountyHunt).
+        if (type == GemType.STRENGTH && plugin.strength() != null) {
+            if (tier < 2) { plugin.chat().needTier2(p, "strength", "&#F10303"); return; }
+            if (left) { plugin.strength().nullify(p, energy); return; }
+            plugin.strength().chad(p, energy, targetedEntity(p, 5));
             return;
         }
         if (left && type != GemType.FIRE && type != GemType.WEALTH && type != GemType.PUFF && type != GemType.ASTRA && type != GemType.LIFE && type != GemType.FLUX) return;
-
-        // Strength routing on RIGHT click: Bounty Hunter is offhand-only (BountyHunt).
-        // Chad Strength (power) works from the main hand.
-        if (type == GemType.STRENGTH) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            long rem = cdRemain(p, "chad");
-            if (rem > 0) {
-                // Silenced — no chat spam
-                return;
-            }
-            cdStart(p, "chad", cooldownMs("chad", energy));
-            useChadStrength(p, energy);
-            return;
-        }
 
         // Fire routing: Fireball [Left-click x2] + Cozy Campfire [Right-click block] (T2 powers)
         if (type == GemType.FIRE) {
@@ -1215,51 +1111,6 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.FLUX && plugin.flux() != null) plugin.flux().burst(p, energy); // its cooldown and message there
-    }
-
-    /** Nullify [Left Click]: strip Strength, Speed, and Fire Resistance from untrusted opponents in radius. */
-    private void useNullify(Player p, int energy) {
-        int radius = 12;
-        int cleared = 0;
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (!(e instanceof Player o)) continue;
-            if (isTrusted(p, o)) continue;
-            nullifyRing(o);
-            boolean stripped = false;
-            for (PotionEffect fx : new java.util.ArrayList<>(o.getActivePotionEffects())) {
-                String typeName = fx.getType().getName();
-                if (typeName.equals("STRENGTH") || typeName.equals("SPEED") || typeName.equals("FIRE_RESISTANCE")) {
-                    o.removePotionEffect(fx.getType());
-                    stripped = true;
-                }
-            }
-            if (stripped) {
-                cleared++;
-                o.sendMessage(ChatColor.RED + "Nullified: Strength, Speed, and Fire Resistance stripped.");
-            }
-        }
-        GemSounds.play(plugin, "strength.nullify", p.getLocation());
-        usedGroup(p, GemNames.tx("Nullify"), cleared);
-    }
-
-    /** Chad Strength [Right Click]: self + trusted in radius deal double damage on every 4th hit. */
-    private void useChadStrength(Player p, int energy) {
-        int radius = 15;
-        long dur = 30_000L;
-        long until = System.currentTimeMillis() + dur;
-        chadUntil.put(p.getUniqueId(), until);
-        hitCount.put(p.getUniqueId(), 0);
-        int allies = 0;
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (!(e instanceof Player o)) continue;
-            if (!isTrusted(p, o)) continue;
-            chadUntil.put(o.getUniqueId(), until);
-            hitCount.put(o.getUniqueId(), 0);
-            o.sendMessage(ChatColor.RED + GemNames.tx("Chad Strength: your 4th hit deals double damage!"));
-            allies++;
-        }
-        GemSounds.play(plugin, "strength.chad-strength", p.getLocation());
-        usedGroup(p, GemNames.tx("Chad Strength"), allies + 1);
     }
 
     // ================= FIRE (user kit) =================
@@ -2542,7 +2393,6 @@ public class GemListener implements Listener {
 
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
-            case STRENGTH -> useChadStrength(p, energy);
             case FIRE -> handleFireballClick(p, energy);
             case WEALTH -> useRichRush(p, energy);
             case FLUX -> fluxFire(p, energy);
@@ -2832,13 +2682,6 @@ public class GemListener implements Listener {
             e.setCancelled(true);
             return;
         }
-        // Frailed victims take more damage from anyone (armor-cut flavor)
-        if (e.getEntity() instanceof Player victim) {
-            Long until = frailUntil.get(victim.getUniqueId());
-            if (until != null && until > System.currentTimeMillis()) {
-                e.setDamage(e.getDamage() * 1.2);
-            }
-        }
         ItemStack gem = heldGem(p);
         if (gem == null) return;
         if (isGemDisabled(p)) return;
@@ -2919,48 +2762,7 @@ public class GemListener implements Listener {
             return;
         }
         if (gtype == GemType.FLUX) return; // Ground, Flow State's hits and Overdrive's points: FluxPower
-        if (gtype != GemType.STRENGTH) return;
-        int energy = gems.getEnergy(gem);
-        int tier = gems.getTier(gem);
-        if (!EnergyStage.allowsPassives(energy) && !EnergyStage.allowsPowers(energy)) return;
-
-        // Bloodthorns (user kit): the less HP, the more damage. Up to +60% at 1 HP.
-        if (EnergyStage.allowsPassives(energy)) {
-            double missing = 1.0 - (p.getHealth() / p.getMaxHealth());
-            e.setDamage(e.getDamage() * (1.0 + missing * 0.6));
-        }
-
-        if (!EnergyStage.allowsPowers(energy) || tier < 2) return;
-        // Frailer [Hit]: victim takes more damage (armor effectiveness cut) + Weakness
-        if (e.getEntity() instanceof LivingEntity le) {
-            le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 0));
-            usedOn(p, GemNames.tx("Frailer"), le.getName());
-            frailerLine(p, le);
-            if (le instanceof Player vp) {
-                frailUntil.put(vp.getUniqueId(), System.currentTimeMillis() + 8_000L);
-            } else {
-                e.setDamage(e.getDamage() * 1.15);
-            }
-        }
-        // Chad Strength [Right Click buff]: every 4th hit deals double damage while active
-        Long chad = chadUntil.get(p.getUniqueId());
-        if (chad != null && chad > System.currentTimeMillis()) {
-            int n = hitCount.getOrDefault(p.getUniqueId(), 0) + 1;
-            if (n == 4) {
-                e.setDamage(e.getDamage() * 2.0);
-                p.sendMessage(ChatColor.RED + GemNames.tx("CHAD STRENGTH x2! (hit 4)"));
-                GemSounds.play(plugin, "strength.chad-fourth-hit", p.getLocation());
-                chadCritFlash(p, e.getEntity()); // the dots flash red, and a red burst on them
-                n = 0;
-            }
-            hitCount.put(p.getUniqueId(), n);
-        }
-    }
-
-    @EventHandler
-    public void onNullifiedPotion(EntityPotionEffectEvent e) {
-        if (!(e.getEntity() instanceof Player p)) return;
-        // Nullify no longer blocks potions — it only strips Strength/Speed/FireRes from opponents
+        // Strength: Frailer and Chad Strength's hits are StrengthPower's; Bloodthorns stays off, as in Bliss (ST1)
     }
 
     @EventHandler
@@ -2993,6 +2795,12 @@ public class GemListener implements Listener {
         if (gems.getType(inHand) == GemType.WEALTH) {
             if (p.isSneaking() && gems.getTier(inHand) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p))
                 castAmplification(p, gems.getEnergy(inHand)); // sneak + right-click on someone counts too
+            return;
+        }
+        // Strength T2: the group Chad Strength (Chapter 3: right-click an entity); StrengthPower guards the double click
+        if (gems.getType(inHand) == GemType.STRENGTH) {
+            if (gems.getTier(inHand) < 2 || !EnergyStage.allowsPowers(gems.getEnergy(inHand)) || isGemDisabled(p) || plugin.strength() == null) return;
+            plugin.strength().chad(p, gems.getEnergy(inHand), e.getRightClicked());
             return;
         }
         // Speed T2: the group Speedy Storm (Chapter 3: right-click an entity); onInteract may see the same click (SpeedPower guards it)

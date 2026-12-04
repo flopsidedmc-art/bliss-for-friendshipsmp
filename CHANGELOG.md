@@ -1,3 +1,110 @@
+# Gem parity, Phase 2: Strength as in Chapter 3
+
+## What changed
+Strength now plays as Chapter 3's `strength.sk` and `bliss.sk`, following your decisions ST1 to ST3 and S1 to S5.
+
+**Passives** (gem in either hand):
+- Strength I from energy 2, at both tiers.
+- Sharpness on **every** sword and axe in your inventory:
+  - Tier 2: V / IV / III at energy 5+ / 4 / 3;
+  - Tier 1: II from energy 4, else I.
+- **Bloodthorns is off**, as in Bliss (ST1). The low-health damage bonus is gone.
+- `passives.strength-level` is removed.
+
+**Frailer** (Tier 2, a melee hit with the gem in your main hand):
+- Clears **all** of the victim's effects, then gives Weakness I for 20 s.
+- The victim gets a draining red "Frailer" boss bar.
+- A red and smoke line runs from you to them for 3 s.
+- Cooldown 1:30. It shares its cooldown with Nullify (S3).
+- Hitting a trusted player shows the ally line.
+- The old armour-cut (+20% damage taken) is gone.
+
+**Nullify** (Tier 2, left-click, not on anyone, so a hit is Frailer: B16):
+- Everyone within 5 blocks who isn't trusted, players and mobs, loses every effect.
+- Players can't drink, splash or linger potions for 30 s and get a "Nullify" boss bar.
+- The radius is 4.5 at energy 4 and 3.5 at energy 3.
+- Cooldown 2:00, the shared one. Red-and-smoke rings spread out from you.
+- Everyone is handled at once (B6 fixed).
+
+**Chad Strength** (Tier 2, both versions share 2:30):
+- Right-click: for 60 s, three dots in front of you fill from smoke to red, one per **critical** hit. After 3 crits, your next hit deals double, and it starts again.
+- Right-click a player or mob: the group version. For 60 s, you and your trusted players within 4 blocks of them each have a dot above the head. After **8** crits, the next hit deals double.
+
+**Correction to GEM-PARITY.md:**
+- I wrote that Chad made "hits 1–3 critical". In Skript, `hit is critical` is a *test*, not an effect.
+- So Chapter 3 counts your real crits (jump hits) and then doubles the next hit. That's what is built now.
+
+**Bounty Hunter** (ST2):
+- Your board and item provenance are kept.
+- The cooldown is now 3:00 (was 35 s), starting when a hunt begins.
+- **Every item you offer comes back to you** (Chapter 3 destroyed them: B17).
+- Because the items come back, a running hunt can't be extended ("You're already hunting them.").
+
+**ST3:** Rar's alternative Strength is not ported.
+
+**Chat:**
+- Chapter 3's activation, affected, ally, Tier 2 and cooldown lines, in `strength.messages`.
+- The Tier 2 line appears when a Tier 1 gem is left- or right-clicked.
+
+**Config:**
+- New `strength:` section.
+- `cooldowns.chad` 120 → 150, new `cooldowns.frailer: 90`, `cooldowns.bounty` 35 → 180.
+- Balance migration 21.
+- The `/config` Strength page shows the Frailer cooldown in place of Strength Level.
+
+**Lore:** Chapter 3's power lines with how each is triggered (lore version 18).
+
+## Files
+- `StrengthPower.java` (new): passives, Frailer, Nullify with its potion block, both Chad Strengths, boss bars.
+- `StrengthMath.java` (new): Sharpness levels, Nullify's radius, the Chad crit counter.
+- `GemListener.java`:
+  - routing: left is Nullify, right is Chad, right on an entity is group Chad;
+  - cooldowns and the shared-cooldown helper, the HUD;
+  - the old Bloodthorns, Frailer, Nullify and Chad code removed.
+- `BountyHunt.java`: items always returned, no extending.
+- `SoulboundGemsPlugin.java`: registers StrengthPower; migration 21.
+- `GemManager.java`, `GemType.java`, `ConfigGUI.java`, `config.yml`, `SOUNDS.md`: lore, text, settings, the new Frailer sound.
+- Tests:
+  - new `StrengthTest`;
+  - `BountyTest`, `SpeedTest` and `FixesRoundOneTest` updated (the old Strength visuals test is removed).
+
+## Tested
+- `mvn -B -o clean package`: 430 tests, 0 failures.
+- StrengthTest checks:
+  - Sharpness levels;
+  - Nullify's radius;
+  - the crit counter (3 solo, 8 group, double after);
+  - the shared cooldown, routing, config, messages, lore and migration;
+  - Bounty returning items.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- Not checked in game:
+  - the boss bars;
+  - potion blocking;
+  - crit detection (`isCritical`);
+  - the dots, the line and the rings;
+  - Bounty item return.
+
+## In-game test plan
+1. Hold a Tier 2 Strength gem at energy 5.
+   - Every sword and axe in your inventory gets Sharpness V. You have Strength I.
+2. Frailer: drink Speed, then let a friend hit you with Tier 2 Strength in their main hand.
+   - Speed is gone, you have Weakness, and a "Frailer" bar drains over 20 s.
+   - The friend sees the chat line and the red line.
+   - Their next hit within 1:30: the cooldown line (once a second at most).
+3. Nullify: after the shared cooldown, left-click the air next to two friends, one trusted.
+   - The untrusted one loses their effects and can't drink or throw potions for 30 s.
+   - The trusted one is untouched.
+4. Chad: right-click the air.
+   - Three smoke dots ahead of you.
+   - Land 3 jump-crits: all red. The next hit does double damage.
+5. Group Chad: right-click a trusted friend. Both of you get a dot overhead. After 8 crits, a double hit.
+6. Bounty: open the board, pick a player and offer items they owned.
+   - The hunt begins and **all items come back**.
+   - Offering again while it runs: "You're already hunting them."
+   - Cooldown 3:00.
+
 # Gem parity, Phase 2: Speed as in Chapter 3
 
 ## What changed

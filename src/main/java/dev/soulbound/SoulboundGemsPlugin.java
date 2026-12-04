@@ -71,6 +71,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     GemChat chat() { return chat; }
     private SpeedPower speed;
     SpeedPower speed() { return speed; }
+    private StrengthPower strength;
+    StrengthPower strength() { return strength; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -206,6 +208,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         speed = new SpeedPower(this); // Speed as in Chapter 3: Thunder Step, the armed Blur, both Speedy Storms
         Bukkit.getPluginManager().registerEvents(speed, this);
         speed.start();
+        strength = new StrengthPower(this); // Strength as in Chapter 3: Frailer, Nullify, both Chad Strengths
+        Bukkit.getPluginManager().registerEvents(strength, this);
+        strength.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -364,6 +369,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (bounty != null) bounty.shutdown(); // open offerings go back to their players, every hunt ends
         if (amplification != null) amplification.shutdown(); // no item stays enchanted higher
         if (speed != null) speed.shutdown(); // the group storm's attack speed off
+        if (strength != null) strength.shutdown(); // every Frailer and Nullify bar hidden
         if (flux != null) flux.shutdown(); // watts and charge saved (flux.yml), every stun and speed boost off
         if (gold != null) gold.shutdown(); // every repurpose finishes, every ritual stops, gold.yml saved
     }
@@ -375,7 +381,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 20) return;
+        if (version >= 21) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -484,7 +490,12 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             c.set("abilities.blur.clone-type", clone);
             changed.add("Speed: Chapter 3 settings (speed: in config.yml)");
         }
-        c.set("balance-version", 20);
+        if (version < 21) { // Strength as Chapter 3 had it
+            if (c.getInt("cooldowns.chad", 150) == 120) { c.set("cooldowns.chad", 150); changed.add("Chad Strength cooldown 120 -> 150"); }
+            if (c.getInt("cooldowns.bounty", 180) == 35) { c.set("cooldowns.bounty", 180); changed.add("Bounty Hunter cooldown 35 -> 180"); }
+            if (c.contains("passives.strength-level", true)) { c.set("passives.strength-level", null); changed.add("Strength: Strength I as in Chapter 3"); }
+        }
+        c.set("balance-version", 21);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

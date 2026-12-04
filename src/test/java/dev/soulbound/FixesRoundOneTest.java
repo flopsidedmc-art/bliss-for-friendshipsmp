@@ -34,20 +34,6 @@ class FixesRoundOneTest {
         assertNotEquals("BLOCK_AMETHYST_BLOCK_RESONATE", config().getString("sounds.astra.daggers-summon.event"), "that's the Aegis' sound");
     }
 
-    @Test void strengthVisualsOnly() throws Exception {
-        String g = read("GemListener.java");
-        assertTrue(g.contains("chadCritFlash(p, e.getEntity()); // the dots flash red"), "the 4th-hit crit");
-        assertTrue(g.contains("fromRGB(0xD01A1A)") && g.contains("flash ? 1.3f : 1.0f"), "red, slightly bigger");
-        assertTrue(g.contains("frailerLine(p, le);") && g.contains("fromRGB(0x8B0000)") && g.contains("fromRGB(0x111111)"), "Frailer's red and black line");
-        assertTrue(g.contains("nullifyRing(o);") && g.contains("fromRGB(0xC81E1E)"), "Nullify's ring at their feet");
-        int f = g.indexOf("private void frailerLine(");
-        assertTrue(g.substring(f, f + 1400).contains("for (int t = 0; t < 6; t++)"), "about 6 ticks");
-        int n = g.indexOf("private void nullifyRing(");
-        assertTrue(g.substring(n, n + 900).contains("for (int t = 0; t < 10; t++)"), "about 10 ticks");
-        assertTrue(g.contains("e.setDamage(e.getDamage() * 2.0);\n                p.sendMessage(ChatColor.RED + GemNames.tx(\"CHAD STRENGTH x2! (hit 4)\"));"),
-                "what the powers do is unchanged");
-    }
-
     @Test void breezyBashHitHasACooldown() throws Exception {
         assertEquals(8, config().getInt("abilities.breezy-bash.hit-cooldown-seconds"));
         String g = read("GemListener.java");
