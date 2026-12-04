@@ -52,11 +52,27 @@ Every sound a gem plays, from `config.yml` (`sounds.<gem>.<ability>`). Each abil
 | Astra | dimensional-drift | `BLOCK_END_PORTAL_FRAME_FILL` | 1.0 | 1.2 | everyone near |
 | Astra | dimensional-drift (+ layer) | `ENTITY_ENDERMAN_TELEPORT` | 0.7 | 1.5 | everyone near |
 | Astra | astral-void | `BLOCK_AMETHYST_BLOCK_HIT` | 1.0 | 0.6 | everyone near |
-| Flux | energy-beam | `ENTITY_GUARDIAN_ATTACK` | 0.9 | 1.4 | everyone near |
+| Flux | energy-beam | `ENTITY_WARDEN_SONIC_BOOM` | 1.0 | 1.0 | everyone near |
+| Flux | energy-beam (+ layer) | `ENTITY_GENERIC_EXPLODE` | 0.9 | 0.75 | everyone near |
+| Flux | beam-windup | `ITEM_AXE_SCRAPE` | 1.0 | 0.5 | everyone near |
+| Flux | beam-windup (+ layer) | `ENTITY_GUARDIAN_ATTACK` | 0.8 | 1.6 | everyone near |
+| Flux | beam-windup-strong | `ENTITY_WARDEN_SONIC_CHARGE` | 0.8 | 1.0 | everyone near |
+| Flux | beam-windup-strong (+ layer) | `ITEM_AXE_SCRAPE` | 1.0 | 0.5 | everyone near |
+| Flux | beam-empty | `ENTITY_ZOMBIE_VILLAGER_CONVERTED` | 1.0 | 1.0 | everyone near |
+| Flux | beam-empty (+ layer) | `BLOCK_CONDUIT_ACTIVATE` | 1.0 | 0.8 | everyone near |
+| Flux | beam-max | `BLOCK_TRIAL_SPAWNER_ABOUT_TO_SPAWN_ITEM` | 1.0 | 1.6 | everyone near |
+| Flux | beam-max (+ layer) | `BLOCK_CONDUIT_ACTIVATE` | 1.0 | 1.4 | everyone near |
+| Flux | overload | `BLOCK_CONDUIT_ATTACK_TARGET` | 1.0 | 0.6 | everyone near |
 | Flux | kinetic-burst | `ENTITY_WARDEN_SONIC_BOOM` | 0.5 | 1.6 | everyone near |
 | Flux | overdrive | `BLOCK_BEACON_ACTIVATE` | 0.9 | 1.0 | everyone near |
 | Flux | overdrive (+ layer) | `BLOCK_CONDUIT_ACTIVATE` | 0.8 | 1.0 | everyone near |
-| Flux | ingot-to-watts | `BLOCK_CONDUIT_AMBIENT_SHORT` | 0.8 | 1.6 | you only |
+| Flux | deposit | `BLOCK_CONDUIT_AMBIENT_SHORT` | 0.8 | 1.6 | you only |
+| Flux | beam-charge | `BLOCK_CONDUIT_AMBIENT` | 0.5 | 1.2 | everyone near (louder and higher with the charge) |
+| Flux | overcharge-warning | `BLOCK_CONDUIT_ATTACK_TARGET` | 0.8 | 0.8 | you only |
+| Flux | overcharge | `BLOCK_FIRE_AMBIENT` | 0.8 | 1.8 | everyone near |
+| Flux | overcharge (+ layer) | `BLOCK_CONDUIT_ATTACK_TARGET` | 0.5 | 1.6 | everyone near |
+| Flux | ground | `ITEM_TRIDENT_THUNDER` | 0.6 | 1.6 | everyone near |
+| Flux | shock | `BLOCK_BEACON_ACTIVATE` | 1.0 | 1.0 | everyone near |
 | Wealth | pockets | `BLOCK_ENDER_CHEST_OPEN` | 1.0 | 1.3 | everyone near |
 | Wealth | item-lock | `BLOCK_CHEST_LOCKED` | 1.0 | 1.0 | everyone near |
 | Wealth | item-lock (+ layer) | `BLOCK_IRON_TRAPDOOR_CLOSE` | 0.8 | 0.7 | everyone near |

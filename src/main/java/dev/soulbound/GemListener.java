@@ -68,9 +68,6 @@ public class GemListener implements Listener {
 
     /** Cooldown end times per player, per ability key ("nullify", "chad", "crisp", ...). Nothing is shared. */
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
-    // Flux has four HUD entries with independent status: beam/ground, burst charge, wattage, overdrive.
-    private final Map<UUID, Long> fluxBeamCooldown = new HashMap<>();
-    private final Map<UUID, Long> fluxBurstCooldown = new HashMap<>();
     private final Map<UUID, Integer> hitCount = new HashMap<>();
     private final Map<UUID, Boolean> chadArmed = new HashMap<>();
     private final Map<UUID, List<ItemStack>> pendingRespawnGem = new HashMap<>(); // every standard gem kept through a death
@@ -138,16 +135,6 @@ public class GemListener implements Listener {
     // Life systems (user-supplied kit). Vortex is offhand-right-click only.
     private final Map<UUID, Double> heartOrig = new HashMap<>();
     private final Map<UUID, Long> heartUntil = new HashMap<>();
-    // Flux systems (user-supplied kit). Burst is offhand-right-click only.
-    final Map<UUID, Integer> fluxCharge = new HashMap<>();
-    final Map<UUID, Integer> fluxOre = new HashMap<>();
-    final Map<UUID, Integer> fluxWatts = new HashMap<>();
-    private final Map<UUID, Integer> flowMove = new HashMap<>();
-    private final Map<UUID, Integer> flowMine = new HashMap<>();
-    private final Map<UUID, Location> flowLastLoc = new HashMap<>();
-    private final Map<UUID, Long> overdriveUntil = new HashMap<>();
-    private final Map<UUID, Integer> overdriveTaken = new HashMap<>();
-    private final Map<UUID, Boolean> overdriveArmed = new HashMap<>();
 
     private static class FireCamp {
         Location loc;
@@ -224,15 +211,17 @@ public class GemListener implements Listener {
     private long cooldownMs(String which, int energy) {
         int base = switch (which) {
             case "crisp", "thunderstep" -> 15;
-            case "pockets", "burst" -> 10;
+            case "pockets" -> 10;
+            case "beam" -> 30; // Flux's Energy Beam, shared with Ground (Chapter 3)
+            case "burst" -> 35; // Kinetic Burst (Chapter 3: 35 s)
             case "doublejump" -> 5;
             case "vortex", "bash" -> 60;
             case "dash" -> 40;
             case "daggers" -> 90;
             case "projection" -> 60; // its tags lock gems
-            case "chad", "nullify", "itemlock", "storm", "heartdrainer", "circle", "beam", "void" -> 120;
+            case "chad", "nullify", "itemlock", "storm", "heartdrainer", "circle", "void", "overdrive" -> 120;
             case "fireball" -> 120;
-            case "overdrive", "cozy" -> 180;
+            case "cozy" -> 180;
             case "amp" -> 240;
             case "richrush" -> 300;
             case "ability", "bounty" -> plugin.getConfig().getInt("cooldowns-seconds.tier2-ability", 35);
@@ -299,13 +288,15 @@ public class GemListener implements Listener {
         try { victim.damage(Math.max(0, raw), source); } finally { uncappedHits--; abilityHits--; gemAbilityHits--; }
     }
 
-    void beamUsed(Player p) { used(p, GemNames.tx("Energy Beam")); }
-
-    /** Left-click with Tier 2 Flux: the beam (or Ground), on its short cooldown, which starts only if something fired. */
+    /** Left-click with Tier 2 Flux in the main hand: the Energy Beam (FluxPower), on the beam's cooldown. */
     private void fluxFire(Player p, int energy) {
-        if (remain(fluxBeamCooldown, p.getUniqueId()) > 0 || plugin.flux() == null) return;
-        if (plugin.flux().fire(p)) fluxBeamCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("beam", energy)));
+        if (plugin.flux() != null) plugin.flux().fire(p, energy);
     }
+
+    /** Flux's cooldowns (beam, burst, overdrive) live with the others: cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
+    long fluxCooldownLeft(Player p, String key) { return cdRemain(p, key); }
+
+    void fluxCooldownStart(Player p, String key, int energy) { cdStart(p, key, cooldownMs(key, energy)); }
 
     /** An ability hit is landing right now (the Prismatic Edge doesn't count those as its own melee hits). */
     boolean abilityHitting() { return abilityHits > 0; }
@@ -499,23 +490,6 @@ public class GemListener implements Listener {
                 horse.remove();
             }
 
-            // Flux Flow State: momentum builds speed + mining haste, then decays
-            if (type == GemType.FLUX && EnergyStage.allowsPassives(energy)) {
-                Location last = flowLastLoc.put(p.getUniqueId(), p.getLocation().clone());
-                int move = fluxOf(flowMove, p.getUniqueId());
-                if (last != null && last.getWorld().equals(p.getWorld()) && last.distanceSquared(p.getLocation()) > 0.25) {
-                    move = Math.min(21, move + 1);
-                } else if (move > 0) {
-                    move = Math.max(0, move - 1);
-                }
-                flowMove.put(p.getUniqueId(), move);
-                int mine = Math.max(0, fluxOf(flowMine, p.getUniqueId()) - 1);
-                flowMine.put(p.getUniqueId(), mine);
-                if (move >= 7 && !plugin.eventBlocks(p, "flow-speed"))
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, Math.min(2, move / 7 - 1), true, false, false));
-                if (mine >= 7) p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 60, Math.min(2, mine / 7 - 1), true, false, false));
-            }
-
             // Actionbar for held gem (accurate live status)
             ItemStack held = heldGem(p);
             if (held != null && !plugin.hudHeld(p)) { // a one-off message (1.5 s) or a Pantheon event's own HUD has the bar
@@ -615,11 +589,7 @@ public class GemListener implements Listener {
                 }
                 break;
             case FLUX:
-                // User kit: Tireless — immune to Hunger, Slowness, Weakness (scrubbed here + blocked new).
-                // Flow State speed/haste is applied in tick() from movement/mining momentum.
-                p.removePotionEffect(PotionEffectType.HUNGER);
-                p.removePotionEffect(PotionEffectType.SLOWNESS);
-                p.removePotionEffect(PotionEffectType.WEAKNESS);
+                // Flow State, Tireless, Charged, Conduction and Shocking Chance: FluxPower (Chapter 3's energy thresholds).
                 break;
             case ASTRA:
                 // User kit: dodge handled on hit (Phasing). No aura potion.
@@ -728,23 +698,23 @@ public class GemListener implements Listener {
         return HudStatus.entry(icon, remainMs, active);
     }
 
-    /** Flux: beam, Kinetic Burst (the ability), watts, overdrive at Tier 2; the burst only at Tier 1. */
+    /**
+     * Flux as in Chapter 3: the beam's cooldown, Kinetic Burst (its cooldown, or Conduction's bank in hearts), the charge
+     * in % (a bolt while charging) and Kinetic Overdrive at Tier 2; Kinetic Burst alone at Tier 1.
+     */
     private void sendFluxActionbar(Player p, long now, int tier) {
-        UUID id = p.getUniqueId();
-        String charging = plugin.flux() == null ? null : plugin.flux().beamEntry(p, icon(GemType.FLUX, "left")); // the watts while charging
-        String beam = charging != null ? charging : hudEntry(icon(GemType.FLUX, "left"), remain(fluxBeamCooldown, id), false);
-        int charge = fluxOf(fluxCharge, id);
-        long burstCooldown = remain(fluxBurstCooldown, id);
         String burstIcon = abilityIcon(GemType.FLUX, tier);
-        // Kinetic Burst: a timer while it cools down, then its charge in % (dimmed) until it is full.
-        String burst = burstCooldown > 0 ? hudEntry(burstIcon, burstCooldown, false)
-                : (charge >= 100 ? hudEntry(burstIcon, 0, false) : "§7" + burstIcon + " §b" + charge + "%");
-        String watts = "§f" + tier2Glyph() + " §3" + String.format(java.util.Locale.ROOT, "%.1f", (double) fluxOf(fluxWatts, id));
-        boolean odActive = overdriveUntil.getOrDefault(id, 0L) > now;
-        String overdrive = plugin.flux() == null ? hudEntry(icon(GemType.FLUX, "right"), 0, odActive)
-                : plugin.flux().overdriveEntry(p, icon(GemType.FLUX, "right"), odActive); // its meter, FULL when ready
-
-        String msg = (tier >= 2 ? beam + "  " + burst + "  " + watts + "  " + overdrive : burst) + captureHud(p);
+        long burstCooldown = cdRemain(p, "burst");
+        String bank = plugin.flux() == null ? "0" : plugin.flux().bankText(p);
+        String burst = burstCooldown > 0 ? hudEntry(burstIcon, burstCooldown, false) : "§f" + burstIcon + " §b" + bank;
+        if (tier < 2 || plugin.flux() == null) {
+            p.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(burst + captureHud(p)));
+            return;
+        }
+        String beam = hudEntry(icon(GemType.FLUX, "left"), cdRemain(p, "beam"), plugin.flux().beamActive(p));
+        String charge = plugin.flux().chargeEntry(p, tier2Glyph());
+        String overdrive = hudEntry(icon(GemType.FLUX, "right"), cdRemain(p, "overdrive"), plugin.flux().overdriveActive(p));
+        String msg = beam + "  " + burst + "  " + charge + "  " + overdrive + captureHud(p);
         p.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(msg));
     }
 
@@ -954,7 +924,10 @@ public class GemListener implements Listener {
             ItemStack off = p.getInventory().getItemInOffHand();
             if (!gems.isGem(off)) return;
             if (gems.isMythic(off)) { plugin.mythics().handleInteract(e); return; }
-            if (gems.getType(off) == GemType.FLUX && tryIngotCollect(p, p.getInventory().getItemInMainHand())) return;
+            if (gems.getType(off) == GemType.FLUX && plugin.flux() != null && plugin.flux().tryDeposit(p, p.getInventory().getItemInMainHand())) {
+                e.setCancelled(true); // the item went into the watt bank: no placing or using it
+                return;
+            }
             abilityHold().click(p, off, e.getClickedBlock());
             return;
         }
@@ -987,7 +960,10 @@ public class GemListener implements Listener {
                 ItemStack off = p.getInventory().getItemInOffHand();
                 if (gems.isGem(off)) {
                     if (gems.isMythic(off)) { plugin.mythics().handleInteract(e); return; }
-                    if (gems.getType(off) == GemType.FLUX && tryIngotCollect(p, inHand)) return;
+                    if (gems.getType(off) == GemType.FLUX && plugin.flux() != null && plugin.flux().tryDeposit(p, inHand)) {
+                        e.setCancelled(true); // the item went into the watt bank: no placing or using it
+                        return;
+                    }
                     abilityHold().click(p, off, e.getClickedBlock()); // eating, placing, using an item: ignored there
                 } else {
                     String offKind = gems.getKind(off);
@@ -1163,19 +1139,10 @@ public class GemListener implements Listener {
             return;
         }
 
-        // Flux routing: Energy Beam / Ground [Left-click] + Kinetic Overdrive [Right-click, meter full] (T2 powers). Q charges (onDrop).
-        // Kinetic Burst (ability) is offhand-only.
+        // Flux routing (Chapter 3): Energy Beam [Left-click] (T2). Ground is a hit (FluxPower), Kinetic Overdrive a
+        // right-click on an entity (onEntityInteract), Q charges (onDrop). Kinetic Burst (ability) is offhand-only.
         if (type == GemType.FLUX) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            if (left) { fluxFire(p, energy); return; }
-            // Kinetic Overdrive: only when its meter is full (FluxPower fills it from what happens around you); it empties
-            if (plugin.flux() == null || !plugin.flux().overdriveFull(p)) { /* Silenced */ return; }
-            if (plugin.eventRefuses(p, "overdrive-speed")) return; // the meter stays full
-            plugin.flux().emptyOverdrive(p);
-            useOverdrive(p, energy);
+            if (tier >= 2 && left) fluxFire(p, energy);
             return;
         }
 
@@ -1271,16 +1238,7 @@ public class GemListener implements Listener {
             useVitalityVortex(p, tier, energy);
             return;
         }
-        if (type == GemType.FLUX) {
-            ItemStack main = p.getInventory().getItemInMainHand();
-            if (main != null && main.getType() != Material.AIR && !gems.isGem(main)) {
-                if (tryIngotCollect(p, main)) return;
-            }
-            long rem = remain(fluxBurstCooldown, p.getUniqueId());
-            if (rem > 0) { /* Silenced */ return; }
-            fluxBurstCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("burst", energy)));
-            useKineticBurst(p, tier, energy);
-        }
+        if (type == GemType.FLUX && plugin.flux() != null) plugin.flux().burst(p, energy); // its cooldown and message there
     }
 
     /** Nullify [Left Click]: strip Strength, Speed, and Fire Resistance from untrusted opponents in radius. */
@@ -2759,67 +2717,6 @@ public class GemListener implements Listener {
         usedGroup(p, GemNames.tx("Circle of Life"), stolenFrom);
     }
 
-    // ================= FLUX (user kit, Burst offhand-only) =================
-
-    int fluxOf(Map<UUID, Integer> map, UUID id) {
-        return map.getOrDefault(id, 0);
-    }
-
-    private void fluxAdd(Map<UUID, Integer> map, UUID id, int amount) {
-        map.put(id, Math.max(0, Math.min(100, fluxOf(map, id) + amount)));
-    }
-
-    /** Kinetic Burst [offhand hold right-click]: spend all charge as AoE + knockback. */
-    private void useKineticBurst(Player p, int tier, int energy) {
-        int charge = fluxOf(fluxCharge, p.getUniqueId());
-        if (charge < 10) {
-            p.sendMessage(ChatColor.GRAY + GemNames.tx("Kinetic Burst: not charged yet (take hits to charge: ") + charge + "/100).");
-            fluxBurstCooldown.remove(p.getUniqueId()); // a failed burst costs no cooldown (this used to clear the wrong timer)
-            return;
-        }
-        int radius = 6 + charge / 20;
-        double dmg = 2.0 + charge / 12.0;
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && (o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o))) continue;
-            if (e instanceof LivingEntity le) {
-                abilityDamage(le, dmg, p);
-                Vector away = le.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
-                if (away.lengthSquared() < 0.01) away = p.getLocation().getDirection().setY(0);
-                away.normalize().multiply(1.2 + charge / 60.0);
-                away.setY(0.9);
-                le.setVelocity(away);
-            }
-        }
-        fluxCharge.put(p.getUniqueId(), 0);
-        GemSounds.play(plugin, "flux.kinetic-burst", p.getLocation());
-        p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation(), 60, 2, 1, 2, 0.2);
-        used(p, GemNames.tx("Kinetic Burst"));
-    }
-
-    /** Kinetic Overdrive [Right Click]: 30s buff; every 3 hits taken arms a big next hit. */
-    private void useOverdrive(Player p, int energy) {
-        overdriveUntil.put(p.getUniqueId(), System.currentTimeMillis() + 30_000L);
-        overdriveTaken.put(p.getUniqueId(), 0);
-        overdriveArmed.put(p.getUniqueId(), false);
-        GemSounds.play(plugin, "flux.overdrive", p.getLocation());
-        used(p, GemNames.tx("Kinetic Overdrive"));
-    }
-
-    /** T2 ingot tap: gem in offhand + ingot/block in main + right-click converts it to watts. */
-    private boolean tryIngotCollect(Player p, ItemStack main) {
-        ItemStack off = p.getInventory().getItemInOffHand();
-        if (!gems.isGem(off) || gems.getType(off) != GemType.FLUX || gems.getTier(off) < 2) return false;
-        if (!EnergyStage.allowsPowers(gems.getEnergy(off)) || isGemDisabled(p)) return false;
-        int gain = plugin.flux() == null ? 0 : plugin.flux().ingotWatts(main.getType()); // flux.watts.per-ingot: copper is best
-        if (gain <= 0) return false;
-        if (main.getAmount() > 1) main.setAmount(main.getAmount() - 1);
-        else p.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
-        int now = plugin.flux().feed(p, gain);
-        GemSounds.playTo(plugin, "flux.ingot-to-watts", p);
-        p.sendMessage(ChatColor.YELLOW + GemNames.tx("Conduction: +") + gain + " watts (" + now + "/100).");
-        return true;
-    }
-
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
             case STRENGTH -> useChadStrength(p, energy);
@@ -3211,16 +3108,7 @@ public class GemListener implements Listener {
             }
             return;
         }
-        if (gtype == GemType.FLUX) {
-            int fTier = gems.getTier(gem);
-            int fEnergy = gems.getEnergy(gem);
-            // Overdrive payoff: armed hit lands hard
-            if (Boolean.TRUE.equals(overdriveArmed.remove(p.getUniqueId()))) {
-                e.setDamage(e.getDamage() * 2.0);
-                p.sendMessage(ChatColor.YELLOW + "OVERDRIVE hit!");
-            }
-            return; // Ground is a left-click at 100 W now (FluxPower), not every hit
-        }
+        if (gtype == GemType.FLUX) return; // Ground, Flow State's hits and Overdrive's points: FluxPower
         if (gtype != GemType.STRENGTH) return;
         int energy = gems.getEnergy(gem);
         int tier = gems.getTier(gem);
@@ -3297,6 +3185,13 @@ public class GemListener implements Listener {
                 castAmplification(p, gems.getEnergy(inHand)); // sneak + right-click on someone counts too
             return;
         }
+        // Flux T2: Kinetic Overdrive (Chapter 3: right-click an entity), on its own cooldown (FluxPower)
+        if (gems.getType(inHand) == GemType.FLUX) {
+            if (gems.getTier(inHand) < 2 || !EnergyStage.allowsPowers(gems.getEnergy(inHand)) || isGemDisabled(p) || plugin.flux() == null) return;
+            if (plugin.eventRefuses(p, "overdrive-speed")) return; // no cooldown spent
+            plugin.flux().overdrive(p, (LivingEntity) e.getRightClicked(), gems.getEnergy(inHand));
+            return;
+        }
         // Astra T2 right-click on someone (AstraMath.route): a player is Unbounded, anything else Astral Void; sneaking, Projection
         if (gems.getType(inHand) == GemType.ASTRA && gems.getTier(inHand) >= 2
                 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p)) {
@@ -3318,17 +3213,6 @@ public class GemListener implements Listener {
         Player p = e.getPlayer();
         ItemStack gem = findGem(p);
         if (gem == null) return;
-        if (gems.getType(gem) == GemType.FLUX) {
-            // T2 Flux banks ore energy (drop the gem to convert it into wattage)
-            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPassives(gems.getEnergy(gem)) && !isGemDisabled(p)) {
-                fluxAdd(fluxOre, p.getUniqueId(), 5);
-            }
-            // Flow State mining momentum for any Flux holder
-            if (EnergyStage.allowsPassives(gems.getEnergy(gem))) {
-                flowMine.put(p.getUniqueId(), Math.min(21, fluxOf(flowMine, p.getUniqueId()) + 3));
-            }
-            return;
-        }
         if (gems.getType(gem) != GemType.WEALTH) return;
         if (!EnergyStage.allowsPassives(gems.getEnergy(gem))) return;
         int tier = gems.getTier(gem);
@@ -3415,41 +3299,6 @@ public class GemListener implements Listener {
         if (un != null && un > System.currentTimeMillis() && Math.random() < 0.5) e.setCancelled(true);
     }
 
-    /** Flux: any mining feeds Flow State momentum. */
-    @EventHandler
-    public void onFluxMine(BlockBreakEvent e) {
-        if (e.isCancelled()) return;
-        Player p = e.getPlayer();
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.FLUX) return;
-        if (!EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        flowMine.put(p.getUniqueId(), Math.min(21, fluxOf(flowMine, p.getUniqueId()) + 1));
-    }
-
-    /** Flux: hits taken charge the gem; Overdrive counts them toward an empowered hit. */
-    @EventHandler
-    public void onFluxHurt(EntityDamageEvent e) {
-        if (!(e.getEntity() instanceof Player p)) return;
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.FLUX) return;
-        if (!EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        if (plugin.flux() != null && plugin.flux().selfHurting(p)) return; // Overcharge hurting you doesn't charge the Burst
-        fluxAdd(fluxCharge, p.getUniqueId(), 8);
-        if (fluxOf(fluxCharge, p.getUniqueId()) >= 100) {
-            p.sendMessage(ChatColor.YELLOW + GemNames.tx("Flux fully charged (100)! Unleash Kinetic Burst!"));
-            fluxCharge.put(p.getUniqueId(), 100);
-        }
-        Long od = overdriveUntil.get(p.getUniqueId());
-        if (od != null && od > System.currentTimeMillis()) {
-            int n = overdriveTaken.getOrDefault(p.getUniqueId(), 0) + 1;
-            overdriveTaken.put(p.getUniqueId(), n);
-            if (n % 3 == 0) {
-                overdriveArmed.put(p.getUniqueId(), true);
-                p.sendMessage(ChatColor.YELLOW + "Overdrive charged: your next hit lands hard!");
-            }
-        }
-    }
-
     /**
      * Life: absorption from anything else (a golden apple, a totem, a potion) comes one level higher. Absorption the
      * plugin adds (this bonus, the golden carrot's, the Vortex's) is never raised again.
@@ -3488,19 +3337,7 @@ public class GemListener implements Listener {
         });
     }
 
-    /** Flux Tireless: Hunger, Slowness and Weakness never stick. */
-    @EventHandler
-    public void onFluxImmune(EntityPotionEffectEvent e) {
-        if (!(e.getEntity() instanceof Player p)) return;
-        if (e.getNewEffect() == null) return;
-        PotionEffectType t = e.getNewEffect().getType();
-        if (t != PotionEffectType.HUNGER && t != PotionEffectType.SLOWNESS && t != PotionEffectType.WEAKNESS) return;
-        ItemStack gem = findGem(p);
-        if (gem != null && gems.getType(gem) == GemType.FLUX
-                && EnergyStage.allowsPassives(gems.getEnergy(gem)) && !isGemDisabled(p)) {
-            e.setCancelled(true);
-        }
-    }
+    /** Flux Tireless, Charged, Flow State, Conduction and Shocking Chance: FluxPower (Chapter 3's energy thresholds). */
 
     // ---------- Puff's flight trick: allowFlight only to catch the double-tap, never real flight ----------
 
@@ -3803,7 +3640,7 @@ public class GemListener implements Listener {
         e.getPlayer().sendMessage(ChatColor.RED + "Gems are soulbound and cannot be dropped.");
     }
 
-    /** Flux T2: Q starts (or stops) charging the Energy Beam; the gem never leaves your hand (banked ore energy goes in too). */
+    /** Flux T2: Q starts (or pauses) charging the Energy Beam from the watt bank; the gem never leaves your hand. */
     private boolean fluxCharge(PlayerDropItemEvent e) {
         ItemStack dropped = e.getItemDrop().getItemStack();
         if (!gems.isGem(dropped) || gems.getType(dropped) != GemType.FLUX || gems.getTier(dropped) < 2 || plugin.flux() == null

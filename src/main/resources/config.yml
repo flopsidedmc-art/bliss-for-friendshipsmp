@@ -18,10 +18,10 @@ energy:
 cooldowns-seconds:
   # Fallbacks only — real values are per-ability in GemListener#cooldownMs.
   # Abilities: crisp 15, pockets 10, thunderstep 15, doublejump 5, vortex 60,
-  #   burst 10, drift 45 (flat), bounty 35.
+  #   burst 35, drift 45 (flat), bounty 35.
   # Powers: cozy 180, chad 120, nullify 120, fireball 120, itemlock 120,
   #   richrush 300, amp 240, storm 120, dash 40, bash 60, daggers 90,
-  #   projection 60, heartdrainer 120, circle 120, beam 8, void 120. (Kinetic Overdrive has a meter, not a cooldown: flux.overdrive.)
+  #   projection 60, heartdrainer 120, circle 120, beam 30 (and Ground), overdrive 120, void 120.
   power: 20
   tier2-ability: 35
   # energy 3-4 makes cooldowns 1.5x longer (Cracked/Scratched)
@@ -107,15 +107,21 @@ sounds:
     unbounded-whisper: {event: PARTICLE_SOUL_ESCAPE, volume: 0.5, pitch: 0.6, enabled: true}  # the player you enter only: a faint whisper
     tag-spook: {event: ENTITY_VEX_CHARGE, volume: 0.8, pitch: 0.5, enabled: true, layer: {event: AMBIENT_CAVE, volume: 0.3, pitch: 1.0}}  # the tagged player only
     phasing: {event: ENTITY_ENDERMAN_TELEPORT, volume: 0.4, pitch: 1.8, enabled: true}  # a dodge
-  flux: # Flux: lasers, power
-    energy-beam: {event: ENTITY_GUARDIAN_ATTACK, volume: 0.9, pitch: 1.4, enabled: true}
+  flux: # Flux: lasers, power (Chapter 3's beam sounds; its thunder is left out, as for every gem)
+    energy-beam: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: ENTITY_GENERIC_EXPLODE, volume: 0.9, pitch: 0.75}}  # the beam leaves
+    beam-windup: {event: ITEM_AXE_SCRAPE, volume: 1.0, pitch: 0.5, enabled: true, layer: {event: ENTITY_GUARDIAN_ATTACK, volume: 0.8, pitch: 1.6}}  # up to 65%
+    beam-windup-strong: {event: ENTITY_WARDEN_SONIC_CHARGE, volume: 0.8, pitch: 1.0, enabled: true, layer: {event: ITEM_AXE_SCRAPE, volume: 1.0, pitch: 0.5}}  # 65% and up
+    beam-empty: {event: ENTITY_ZOMBIE_VILLAGER_CONVERTED, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 1.0, pitch: 0.8}}  # fired at 0%
+    beam-max: {event: BLOCK_TRIAL_SPAWNER_ABOUT_TO_SPAWN_ITEM, volume: 1.0, pitch: 1.6, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 1.0, pitch: 1.4}}  # a 200% beam
+    overload: {event: BLOCK_CONDUIT_ATTACK_TARGET, volume: 1.0, pitch: 0.6, enabled: true}  # fired between 100 and 200%: an energy lost
     kinetic-burst: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 0.5, pitch: 1.6, enabled: true}
     overdrive: {event: BLOCK_BEACON_ACTIVATE, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 0.8, pitch: 1.0}}
-    ingot-to-watts: {event: BLOCK_CONDUIT_AMBIENT_SHORT, volume: 0.8, pitch: 1.6, enabled: true}  # you only
-    beam-charge: {event: BLOCK_CONDUIT_AMBIENT, volume: 0.5, pitch: 1.2, enabled: true}  # the hum while charging; louder and higher with the watts
-    overcharge: {event: BLOCK_FIRE_AMBIENT, volume: 0.8, pitch: 1.8, enabled: true, layer: {event: BLOCK_CONDUIT_ATTACK_TARGET, volume: 0.5, pitch: 1.6}}  # the crackle above 100 W
-    beam-max: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 1.0, pitch: 0.8, enabled: true, layer: {event: ENTITY_GENERIC_EXPLODE, volume: 0.9, pitch: 0.7}}  # a 200 W beam
-    ground: {event: ITEM_TRIDENT_THUNDER, volume: 0.6, pitch: 1.6, enabled: true}  # Ground at 100 W
+    deposit: {event: BLOCK_CONDUIT_AMBIENT_SHORT, volume: 0.8, pitch: 1.6, enabled: true}  # you only: watts in
+    beam-charge: {event: BLOCK_CONDUIT_AMBIENT, volume: 0.5, pitch: 1.2, enabled: true}  # the hum each second while charging; louder and higher with the charge
+    overcharge-warning: {event: BLOCK_CONDUIT_ATTACK_TARGET, volume: 0.8, pitch: 0.8, enabled: true}  # you only: each second of the warning
+    overcharge: {event: BLOCK_FIRE_AMBIENT, volume: 0.8, pitch: 1.8, enabled: true, layer: {event: BLOCK_CONDUIT_ATTACK_TARGET, volume: 0.5, pitch: 1.6}}  # each Overcharge step
+    ground: {event: ITEM_TRIDENT_THUNDER, volume: 0.6, pitch: 1.6, enabled: true}
+    shock: {event: BLOCK_BEACON_ACTIVATE, volume: 1.0, pitch: 1.0, enabled: true}  # Shocking Chance
   gold: # The Gold Gem: bells, gold, souls
     switch: {event: BLOCK_NOTE_BLOCK_CHIME, volume: 0.6, pitch: 1.6, enabled: true}  # you only: the active gem changed
     mark: {event: BLOCK_NOTE_BLOCK_PLING, volume: 0.8, pitch: 0.6, enabled: true}  # you only
@@ -752,7 +758,7 @@ cooldowns:
   crisp: 15
   thunderstep: 15
   pockets: 10
-  burst: 10
+  burst: 35 # Kinetic Burst (Chapter 3)
   doublejump: 5
   vortex: 60
   bash: 60
@@ -765,7 +771,8 @@ cooldowns:
   storm: 120
   heartdrainer: 120
   circle: 120
-  beam: 8 # short: charging (Q) is the Energy Beam's cost now
+  beam: 30 # Flux's Energy Beam and Ground share it (Chapter 3)
+  overdrive: 120 # Kinetic Overdrive
   void: 120
   fireball: 120
   cozy: 180
@@ -962,37 +969,98 @@ wealth:
     radius: 8 # blocks
     seconds: 30
 
-# Flux (Tier 2 for the beam, Ground and Overdrive; Shocking Chance at both tiers). Flow State, Tireless and Kinetic Burst
-# are unchanged. Colours follow the gem's colour (names.yml).
+# Flux, as in Chapter 3 (Bliss). Its numbers counted hearts; these are HP (1 heart = 2 HP). Cooldowns: cooldowns.beam
+# (Energy Beam and Ground share it), cooldowns.burst, cooldowns.overdrive. Passives need the gem in your OFF hand (Tireless
+# and Charged: either hand) and Chapter 3's energy: Flow State 2+, Shocking Chance 4+, Tireless and Charged 5+.
 flux:
   watts:
-    # Feeding (Flux in the off hand, the item in your main hand, right-click). Max 100. Add other items by their own
-    # name (copper_block: 100). Ore energy you bank by mining goes in when you start charging.
-    per-ingot: {copper: 3, netherite: 10, gold: 8, iron: 5} # copper is cheap: 34 ingots for a full 100 W
-  beam: # Energy Beam: press Q with the gem in your main hand to charge (the gem stays), left-click to fire; it spends every watt
-    charge-per-second: 12 # watts while charging, on top of what you have
-    min-damage: 3.0 # HP before armour at 1 W ...
-    damage-at-100: 24.0 # ... rising to this at 100 W (and on in Overcharge)
-    min-range: 12 # blocks at 1 W ...
-    range-at-100: 30 # ... to this at 100 W
-    stop-on-damage: 0 # a hit this big (HP) stops the charge; 0 = off
-  ground: # at exactly 100 W, left-click a player in range instead: all 100 W spent, they're stunned and their hotbar and inventory shuffled
-    stun-seconds: 1.5 # no moving or jumping. Trusted players can't be grounded
-  overcharge: # charging holds at 100 W; press Q again there and the watts go on toward 200 (Q once more: back to 100)
-    damage-per-second: 2.0 # what it costs you above 100 W, through armour; it can kill you. Q again: back to 100, no more damage
-    max-damage: 90.0 # the beam at exactly 200 W, HP before armour (it rises from damage-at-100)
-    max-range: 48
-  overdrive: # Kinetic Overdrive fills a 0-100 meter from what happens within radius; right-click when FULL (its effect is unchanged)
-    radius: 12
-    per-hit: 3 # any hit: yours, on you, or a fight near you
-    per-block-mined: 1
-    per-block-moved: 0.25 # anyone moving near you (you too), per block
-    max-per-second: 6 # so no one source fills it at once
-  shock: # Shocking Chance (both tiers): your arrows and bolts
-    chance: 0.10 # per hit: lightning (only the look: no fire, nobody else hurt), a sting and a freeze
-    damage: 2.0 # added to the arrow's hit
-    stun-seconds: 1.0 # no moving or jumping
-    cooldown-seconds: 3 # at most once per target this often. Trusted players are never shocked
+    max: 2000000 # a full bank: 100%
+    # The Watt Deposit (press Q on the Tier 2 gem in your inventory, put items in, close it) and right-click feeding (the
+    # item in your main hand, the Tier 2 gem in your off hand): watts per item. Anything else comes back to you.
+    deposit: {diamond: 1928, diamond_block: 17352, netherite_ingot: 46819, netherite_block: 421378, emerald: 723, emerald_block: 6507, iron_ingot: 106, iron_block: 1067, wither_skeleton_skull: 112047}
+  charge: # Q with the Tier 2 gem in your hand starts or pauses charging; it pauses when you stop holding the gem
+    per-second: 0.667 # % of a full bank into the charge each second (150 s from 0 to 100%)
+    drop-grace-seconds: 2 # after Q, the gem may be out of your hand this long without pausing
+  overcharge: # charging past 100%: a warning, then the charge climbs by itself (hurting you) and jumps to 200%
+    warning-seconds: 5 # "Overcharging begins in... 5"
+    step: 0.667 # % per step ...
+    step-seconds: 1.5 # ... every this many seconds
+    step-damage: 2.0 # HP each step above 101% (1 heart), armour counts
+    jump-at: 115 # here it jumps to 200% and the watt bank empties
+    full-damage: 10.0 # HP (5 hearts) at the jump, and every step after it until you fire
+  beam: # Energy Beam: left-click with the Tier 2 gem in your main hand
+    # Damage: the charge as a % of each victim's current health (before armour); at 0% it does no damage. Every armour
+    # piece loses (charge + armour-shred) durability; a trusted player's armour is mended by as much instead.
+    armour-shred: 44
+    radius: 5.0 # blocks round the beam's head: everything in it is hit once (never you or a trusted player)
+    blocks-per-tick: 1.1 # how fast it travels (through blocks, as in Chapter 3)
+    range-bands: ["0=5", "11=10", "20=16", "41=24", "56=40", "76=70", "100.1=80", "200=132"] # charge up to N%: this many blocks
+    windup-ticks: {empty: 1, low: 14, mid: 19, high: 34, full: 36} # 0%, up to 41%, up to 65%, up to 100%, 200%
+    overload-energy-loss: 1 # fired between 100 and 200%: no beam, you lose this much energy
+    full: # fired at 200%
+      caster-health: 1.0 # you're left at half a heart (HP)
+      launch-up: 2.0 # and thrown up ...
+      launch-back: 4.0 # ... and back (speed)
+    death-message: "%s was obliterated by %s" # victim, killer
+  ground: # Ground: hit a player with the Tier 2 gem in your main hand while the beam is off cooldown (it starts it)
+    players-only: true # Chapter 3's accuracy setting FluxGroundForNonPlayers: false
+    damage: true # the tickless hit (FluxGroundDamage)
+    delay-ticks: 5
+    shuffle-at: 100 # with this much charge, their hotbar (the first 1-9 slots) is shuffled
+    stun-seconds: 4 # then they can't move, and take half the charge as a % of their health, true damage
+    area-radius: 3 # anyone else this close to them (not you, not trusted) ...
+    area-stun-seconds: 3 # ... is stunned too. Your charge is spent
+    death-message: "%s experienced high voltage from %s"
+  burst: # Kinetic Burst (hold right-click, off hand) and Conduction, its bank
+    radius: 5
+    bank-divisor: 3 # Conduction: with the gem in your off hand, a third of the damage you take (in hearts) is banked ...
+    bank-seconds: 15 # ... each part for this long
+    percent-per-heart: 5 # Burst: (bank x 5)% of each victim's current health, halved, true damage
+    push: 2.0 # and they're pushed away this fast
+  overdrive: # Kinetic Overdrive: right-click an entity with the Tier 2 gem in your main hand
+    seconds: 30 # it and the untrusted players within radius of you are marked this long
+    radius: 4.0 # at energy 4 and up
+    radius-low: 3.0 # below
+    knockback: 0.7 # your boosted hit (3+ ATTACK points: x1.1 to x1.5) knocks them back
+    haste-seconds-per-level: 20 # MINING points: every 5 blocks the marked break, Haste one level higher, this long per level
+  flow: # Flow State (off hand)
+    min-energy: 2
+    units-per-move: 0.5 # per move; every 100 units is a step
+    speed-per-step: 0.1 # +10% speed a step, up to 20 steps (+200%)
+    idle-seconds: 1.5 # stop moving (or mining, or hitting) this long and it starts over; being hit stops the speed too
+    hit-bonus: [1.6, 1.8, 2.0, 2.2, 2.4, 3.0] # HP added to hits 1-3, 4-6, 7-9, 10-12, 13-14, 15+ in a row
+  shock: # Shocking Chance (off hand): your arrows
+    min-energy: 4
+    chance-tier1: 0.10
+    chance-tier2: 0.20
+    damage: 1.0 # HP, true damage, with (harmless) lightning
+    stun-seconds: 2 # trusted players are never shocked
+  tireless: {min-energy: 5} # every 2 s: Slowness, Hunger and Weakness come off
+  charged: {min-energy: 5} # Tier 2: charged creepers can't hurt you
+  messages: # "&" colours and "&#RRGGBB"
+    charging-started: "&aCharging started!"
+    charging-paused: "&cCharging paused!"
+    charging-stopped: "&cCharging Stopped!"
+    no-watts: "&cYou don't have enough energy to charge!"
+    ran-out: "&f🔮 You ran out of watts, your gem is charged at {charge}%"
+    watts: "&f🔮 You now have {watts} watts, up to {percent}% charge."
+    deposit-title: "&9Watt Deposit ({watts} watts)"
+    overcharge-warning: "&cᴡᴀʀɴɪɴɢ: ᴅᴏ ɴᴏᴛ ʀᴇʟᴇᴀsᴇ ʙᴇᴀᴍ ᴜɴᴛɪʟ 200%"
+    overcharge-title: "&c&lWARNING"
+    overcharge-subtitle: "&6Overcharging begins in... {n}"
+    beam-cooldown: "&#03EAFF🔮 &#FF686FYour Energy Beam is on cooldown for &#0EC912{time}"
+    ground-used: "&#03EAFF🔮 You have used Ground on &#0EC912{target}"
+    ground-affected: "&#03EAFF🔮 You have been affected with Ground by &#0EC912&b{caster}"
+    ground-cooldown: "&#03EAFF🔮 &#FF686FYour Ground is on cooldown for &#0EC912{time}"
+    ally: "&#FFD773🔮 &fYou cannot cast negative powers on allies!"
+    burst: "&#03EAFF🔮 You have activated &#FF686FKinetic Burst"
+    burst-cooldown: "&#03EAFF🔮 &#FF686FKinetic Burst is on cooldown for &#0EC912{time}"
+    overdrive: "&#03EAFF🔮 You have activated Kinetic Overdrive!"
+    overdrive-affected: "&#03EAFF🔮 You have been affected with {caster}'s Kinetic Overdrive! &7Radius {radius}"
+    overdrive-cooldown: "&#03EAFF🔮 &#FF686FYour Kinetic Energy is on cooldown for &#0EC912{time}"
+    attack-points: "&7You have &b{points} &cATTACK &7points. &7Your next hit will do &b{mult}x damage."
+    mining-points: "&7You have &b{level} &eMINING &7point{s}, giving you Haste level &b{level} &7for &b{seconds}s&7."
+    flow-speed: "&7Now moving at +{percent}% speed!"
 
 # Puff's hit combo (both tiers): land this many melee hits in a row on the same target, each within window-seconds of
 # the last, and they float for levitation-ticks so you can juggle them. Then that target can't be combo-levitated again

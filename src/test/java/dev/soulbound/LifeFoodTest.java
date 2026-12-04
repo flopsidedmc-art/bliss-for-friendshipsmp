@@ -64,7 +64,8 @@ class LifeFoodTest {
         assertTrue(s.contains("if (version < 17 && c.contains(\"life.absorption\", true)) { c.set(\"life.absorption\", null);"));
         String gm = read("GemManager.java");
         assertTrue(gm.contains("\"§7— Bonus Saturation §8[any food]\"") && gm.contains("\"§7— Bonus Absorption §8[golden food]\""));
-        assertTrue(gm.contains("LORE_VERSION = 15"), "old Life gems' lore is rebuilt once");
+        java.util.regex.Matcher lv = java.util.regex.Pattern.compile("LORE_VERSION = (\\d+)").matcher(gm);
+        assertTrue(lv.find() && Integer.parseInt(lv.group(1)) >= 15, "old Life gems' lore is rebuilt once (15, or a later rebuild)");
         assertFalse(read("GemType.java").contains("Absorption 2 over time"));
     }
 }

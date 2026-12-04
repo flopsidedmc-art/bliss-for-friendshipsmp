@@ -1,117 +1,238 @@
 package dev.soulbound;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
-/** Flux's watts, Energy Beam, Overcharge, Overdrive meter and Shocking Chance (FluxPower), the parts that need no server (FluxTest). */
+/**
+ * Flux as in Chapter 3 (flux.sk, beams.sk): the watt bank, the kinetic charge (0-200%), Overcharge, the Energy Beam's
+ * bands, Ground and Kinetic Burst's true damage, Conduction's damage bank, Flow State and Kinetic Overdrive's points.
+ * The parts FluxPower needs no server for (FluxTest). Chapter 3 counts health and damage in hearts; everything here is
+ * in HP (1 heart = 2 HP), so its 0.8-heart hit bonus is 1.6 HP here.
+ */
 final class FluxMath {
     private FluxMath() {}
 
-    /** Full watts; Overcharge goes on to OVER_MAX. */
-    static final double FULL = 100, OVER_MAX = 200;
+    /** Charge is a percentage: 100 is full, Overcharge goes on to MAX. */
+    static final double FULL = 100, MAX = 200;
 
-    // ------------------------------------------------------------------ watts
+    // ------------------------------------------------------------------ the watt bank
+
+    /** The bank as a percentage of a full bank ({@code maxWatts}, 2,000,000 in Chapter 3). One formula everywhere (B22). */
+    static double bankPercent(double watts, double maxWatts) {
+        return maxWatts <= 0 ? 0 : Math.max(0, watts) / maxWatts * 100.0;
+    }
+
+    /** Watts one item is worth in the Watt Deposit (flux.watts.deposit, by material name); 0: it isn't taken. */
+    static long depositWatts(String material, Map<String, Long> table) {
+        Long w = table.get(material.toLowerCase(Locale.ROOT));
+        return w == null ? 0 : Math.max(0, w);
+    }
+
+    /** How many of {@code amount} items (each worth {@code each}) go in: items go in while the bank is below full. */
+    static int itemsTaken(double watts, long each, int amount, double maxWatts) {
+        if (each <= 0 || amount <= 0) return 0;
+        double room = maxWatts - watts;
+        if (room <= 0) return 0;
+        return (int) Math.min(amount, (long) Math.ceil(room / each));
+    }
+
+    /** Deposited watts never take the bank past full. */
+    static double deposit(double watts, double add, double maxWatts) { return Math.min(maxWatts, Math.max(0, watts) + Math.max(0, add)); }
+
+    // ------------------------------------------------------------------ charging (Q)
+
+    /** What one second of charging did. */
+    enum Step { CHARGED, RAN_OUT, OVERCHARGE }
+
+    record Charge(double charge, double watts, Step step) {}
 
     /**
-     * Watts one item gives when fed (flux.watts.per-ingot): a key is an ingot's metal ("copper" for COPPER_INGOT) or any
-     * material's own name ("copper_block"). 0: it can't be fed.
+     * One second of charging: {@code rate}% moves from the bank into the charge. Already above 100%: Overcharge takes over
+     * instead. A bank with less than one step left goes in whole and charging stops ("you ran out of watts").
      */
-    static int ingotWatts(String material, Map<String, Integer> perIngot) {
-        String m = material.toLowerCase(Locale.ROOT);
-        for (Map.Entry<String, Integer> e : perIngot.entrySet()) {
-            String k = e.getKey().toLowerCase(Locale.ROOT);
-            if (m.equals(k) || m.equals(k + "_ingot")) return Math.max(0, e.getValue());
+    static Charge charge(double charge, double watts, double maxWatts, double rate) {
+        double bank = bankPercent(watts, maxWatts);
+        if (bank > rate) {
+            if (charge > FULL) return new Charge(charge, watts, Step.OVERCHARGE);
+            return new Charge(charge + rate, Math.max(0, watts - rate / 100.0 * maxWatts), Step.CHARGED);
         }
-        return 0;
+        return new Charge(charge + bank, 0, Step.RAN_OUT);
     }
 
-    /** Fed watts never go past 100 (only charging goes on into Overcharge). */
-    static double fed(double watts, int gain) { return watts >= FULL ? watts : Math.min(FULL, watts + gain); }
+    /** Q: charging needs some watts in the bank ("You don't have enough energy to charge!"). */
+    static boolean canCharge(double watts) { return watts > 0; }
 
-    /** One step of charging, {@code seconds} long at {@code perSecond}: it holds at 100, unless Overcharge is on (then up to 200). */
-    static double charge(double watts, double perSecond, double seconds, boolean overcharge) {
-        double w = watts + Math.max(0, perSecond) * seconds;
-        return overcharge ? Math.min(OVER_MAX, w) : Math.min(FULL, w);
+    // ------------------------------------------------------------------ Overcharge
+
+    record Over(double charge, double damage, boolean jumped) {}
+
+    /**
+     * One Overcharge step (every 1.5 s once the 5 s warning is over): below {@code jumpAt} the charge climbs {@code step}
+     * and hurts you {@code stepDamage} once it's past 101%; at {@code jumpAt} or above it jumps to 200% and hurts you
+     * {@code fullDamage} (and keeps doing so every step until you fire).
+     */
+    static Over overcharge(double charge, double step, double jumpAt, double stepDamage, double fullDamage) {
+        double c = charge, dmg = 0;
+        if (c < jumpAt) {
+            c += step;
+            if (c > FULL + 1) dmg += stepDamage;
+        }
+        if (c >= jumpAt) return new Over(MAX, dmg + fullDamage, true);
+        return new Over(c, dmg, false);
     }
 
-    /** What Q does: start charging, stop it, or (charging and holding at 100 W) switch Overcharge on. */
-    enum Press { START, STOP, OVERCHARGE }
+    // ------------------------------------------------------------------ the Energy Beam
 
-    static Press press(boolean charging, double watts, boolean overcharge) {
-        if (!charging) return Press.START;
-        if (!overcharge && watts >= FULL) return Press.OVERCHARGE;
-        return Press.STOP; // below 100 W, or in Overcharge (back to 100)
+    /** The beam by charge: how it looks, how long it winds up, and the 100-200% band that costs an energy instead. */
+    enum Band { EMPTY, LOW, MID, HIGH, OVERLOAD, FULL }
+
+    static Band band(double charge) {
+        if (charge <= 0.005) return Band.EMPTY;
+        if (charge <= 41) return Band.LOW;
+        if (charge <= 65) return Band.MID;
+        if (charge <= 100.1) return Band.HIGH;
+        if (charge < 199.99) return Band.OVERLOAD;
+        return Band.FULL;
     }
 
-    /** Stopping (Q again, switching away, logging out): watts you built stay, but Overcharge drops back to 100. */
-    static double stopped(double watts) { return Math.min(FULL, Math.max(0, watts)); }
-
-    static boolean overcharged(double watts) { return watts > FULL; }
-
-    /** Ground needs exactly a full 100 W (not Overcharge). */
-    static boolean canGround(double watts) { return watts >= FULL && watts <= FULL; }
-
-    // ------------------------------------------------------------------ the beam
-
-    /** Up to 100 W: {@code low} at 1 W rising to {@code at100}; in Overcharge on up to {@code at200} at 200 W. */
-    static double scale(double watts, double low, double at100, double at200) {
-        if (watts <= 0) return 0;
-        if (watts <= FULL) return low + (at100 - low) * (Math.max(1, watts) - 1) / (FULL - 1);
-        return at100 + (at200 - at100) * (Math.min(OVER_MAX, watts) - FULL) / (OVER_MAX - FULL);
+    /** "11=10" lines (charge up to 11%: 10 blocks), as flux.beam.range-bands has them. Bad lines are skipped. */
+    static NavigableMap<Double, Double> bands(List<String> lines) {
+        NavigableMap<Double, Double> out = new TreeMap<>();
+        for (String l : lines) {
+            String[] kv = l.split("=");
+            if (kv.length != 2) continue;
+            try { out.put(Double.parseDouble(kv[0].trim()), Double.parseDouble(kv[1].trim())); } catch (NumberFormatException ignored) {}
+        }
+        return out;
     }
 
-    /** How thick the beam is (blocks across): a thin line at low watts, thick at 100, huge at 200. */
-    static double thickness(double watts) { return 0.05 + 0.55 * Math.min(1, Math.max(0, watts) / OVER_MAX); }
-
-    /** How many ticks it glows after firing. */
-    static int afterglowTicks(double watts) { return 2 + (int) (Math.max(0, watts) / 20); }
-
-    /** The action bar entry while charging: "64W", or in Overcharge the percentage "173%". */
-    static String readout(double watts) {
-        return overcharged(watts) ? Math.round(watts) + "%" : (int) Math.floor(watts) + "W";
+    /** How far the beam goes at this charge: the first band at or above it (the last band past the end). */
+    static double range(double charge, NavigableMap<Double, Double> bands) {
+        if (bands.isEmpty()) return 0;
+        Map.Entry<Double, Double> e = bands.ceilingEntry(charge);
+        return (e == null ? bands.lastEntry() : e).getValue();
     }
 
-    /** 0 at 100 W, 1 at 200 W: how far the readout has gone from the gem's colour to white. */
-    static double whiteness(double watts) { return Math.max(0, Math.min(1, (watts - FULL) / (OVER_MAX - FULL))); }
+    /** The beam hit: charge% of the victim's current health (before armour). */
+    static double beamDamage(double health, double charge) { return Math.max(0, health) * Math.max(0, charge) / 100.0; }
 
-    /** Charging particles per tick by stage, kept within 60. */
-    static int particles(double watts) {
-        double w = Math.max(0, Math.min(OVER_MAX, watts));
-        if (w < 50) return 2 + (int) (w / 10);           // a few above your head
-        if (w < 100) return 8 + (int) ((w - 50) / 4);    // swirls round your upper body
-        if (w < 150) return 22 + (int) ((w - 100) / 3);  // white joins, sonic puffs
-        return Math.min(60, 40 + (int) ((w - 150) / 2.5)); // the full storm
+    /** Armour durability each piece loses (and a trusted player's gains back): charge + 44. */
+    static int shred(double charge, double base) { return (int) Math.round(Math.max(0, charge) + base); }
+
+    /** A piece's damage value after the shred (positive) or the repair (negative), within 0 and max - 1. */
+    static int wear(int damage, int amount, int maxDurability) { return Math.max(0, Math.min(Math.max(0, maxDurability - 1), damage + amount)); }
+
+    // ------------------------------------------------------------------ Ground, Kinetic Burst (true damage)
+
+    /** Ground: half the charge as a % of the victim's current health, true damage. */
+    static double groundDamage(double health, double charge) { return Math.max(0, health) * Math.max(0, charge) / 100.0 / 2.0; }
+
+    /** Kinetic Burst: (bank x 5)% of each victim's current health, halved, true damage. */
+    static double burstDamage(double health, double bankHearts, double percentPerHeart) {
+        return Math.max(0, health) * Math.max(0, bankHearts) * percentPerHeart / 100.0 / 2.0;
     }
 
-    // ------------------------------------------------------------------ Overdrive's meter
+    /** Conduction: a third of the damage you take, in hearts, for Kinetic Burst. */
+    static double banked(double finalDamageHp, double divisor) { return divisor <= 0 ? 0 : Math.max(0, finalDamageHp) / 2.0 / divisor; }
 
-    /** Overdrive's 0-100 meter, filled by what happens nearby, at most {@code capPerSecond} each second. */
-    static final class Meter {
-        double value;
-        private long second = Long.MIN_VALUE;
-        private double thisSecond;
+    /** Conduction's bank: each part of it runs out on its own after a while. */
+    static final class Bank {
+        private final Deque<double[]> parts = new ArrayDeque<>(); // {amount, expires at (ms)}
 
-        /** Adds what fits under this second's cap and the meter's 100. Returns what was added. */
-        double add(double amount, long nowMs, double capPerSecond) {
-            if (amount <= 0 || value >= FULL) return 0;
-            long s = Math.floorDiv(nowMs, 1000);
-            if (s != second) { second = s; thisSecond = 0; }
-            double room = Math.min(FULL - value, Math.max(0, capPerSecond - thisSecond));
-            double add = Math.min(amount, room);
-            value += add;
-            thisSecond += add;
-            return add;
+        void add(double amount, long nowMs, long lifeMs) { if (amount > 0) parts.addLast(new double[] {amount, nowMs + lifeMs}); }
+
+        double total(long nowMs) {
+            parts.removeIf(p -> p[1] <= nowMs);
+            double t = 0;
+            for (double[] p : parts) t += p[0];
+            return t;
         }
 
-        boolean full() { return value >= FULL; }
-
-        void empty() { value = 0; }
+        /** Spent: all of it, so nothing runs out later (Chapter 3's later expiry went below zero). */
+        void clear() { parts.clear(); }
     }
 
-    // ------------------------------------------------------------------ Shocking Chance
+    // ------------------------------------------------------------------ Flow State
 
-    /** An arrow hit shocks if the roll is under the chance and this target wasn't shocked in the last {@code cooldownMs}. */
-    static boolean shock(double roll, double chance, Long lastShockMs, long nowMs, long cooldownMs) {
-        return roll < chance && (lastShockMs == null || nowMs - lastShockMs >= cooldownMs);
+    /** Movement: every 100 units (half a unit per move) is +10% speed, up to 20 steps (+200%). */
+    static int flowStep(double units) { return (int) Math.min(20, Math.floor(Math.max(0, units) / 100.0)); }
+
+    /** Mining: more than 5 blocks in a row is Haste I, more than 10 Haste II ... more than 50 Haste X. 0: none. */
+    static int flowHaste(int blocks) { return blocks > 5 ? Math.min(10, (blocks - 1) / 5) : 0; }
+
+    /**
+     * Hits in a row: hits 1-3 add the first bonus, 4-6 the second ... 13-14 the fifth, 15 and on the last
+     * (Chapter 3: +0.8, 0.9, 1.0, 1.1, 1.2, 1.5 hearts).
+     */
+    static double flowHitBonus(int hits, List<Double> bonuses) {
+        if (hits <= 0 || bonuses.isEmpty()) return 0;
+        int i = hits >= 15 ? 5 : Math.min(4, (hits - 1) / 3);
+        return bonuses.get(Math.min(i, bonuses.size() - 1));
+    }
+
+    // ------------------------------------------------------------------ Kinetic Overdrive
+
+    /** Your next hit with this many ATTACK points: x1.1 at 3, x1.2 at 6, x1.3 at 9, x1.4 at 12, x1.5 at 15 and on. */
+    static double attackMultiplier(int points) {
+        if (points >= 15) return 1.5;
+        if (points >= 12) return 1.4;
+        if (points >= 9) return 1.3;
+        if (points >= 6) return 1.2;
+        if (points >= 3) return 1.1;
+        return 1.0;
+    }
+
+    /** The point counts that send the ATTACK message. */
+    static boolean attackMilestone(int points) { return points > 0 && points <= 15 && points % 3 == 0; }
+
+    /** MINING points: every 5th (up to 25) gives Haste of that level (1-5). 0: no change. */
+    static int miningHaste(int points) { return points > 0 && points <= 25 && points % 5 == 0 ? points / 5 : 0; }
+
+    /** How far Overdrive marks from you: Chapter 3's rings end at 4 blocks at energy 4 and up, 3 below. */
+    static double overdriveRadius(int energy, double full, double low) { return energy >= 4 ? full : low; }
+
+    // ------------------------------------------------------------------ text
+
+    /** "17352", "0.87", "100": at most two decimals, no trailing zeros (Chapter 3's Format). */
+    static String fmt(double v) {
+        BigDecimal b = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros();
+        return b.scale() < 0 ? b.setScale(0).toPlainString() : b.toPlainString();
+    }
+
+    /** "&#03EAFF" hex colours and "&" codes as § codes. */
+    static String colour(String s) {
+        if (s == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '&' && i + 1 < s.length() && s.charAt(i + 1) == '#' && isHex(s, i + 2)) {
+                out.append("§x");
+                for (int k = 0; k < 6; k++) out.append('§').append(Character.toLowerCase(s.charAt(i + 2 + k)));
+                i += 7;
+            } else if (ch == '&' && i + 1 < s.length() && "0123456789abcdefklmnorABCDEFKLMNOR".indexOf(s.charAt(i + 1)) >= 0) {
+                out.append('§').append(Character.toLowerCase(s.charAt(i + 1)));
+                i++;
+            } else out.append(ch);
+        }
+        return out.toString();
+    }
+
+    private static boolean isHex(String s, int from) {
+        if (from + 6 > s.length()) return false;
+        for (int k = 0; k < 6; k++) if (Character.digit(s.charAt(from + k), 16) < 0) return false;
+        return true;
+    }
+
+    /** "1:05" or "35s": a cooldown as Chapter 3's messages show it. */
+    static String time(long ms) {
+        long s = (long) Math.ceil(Math.max(0, ms) / 1000.0);
+        return s >= 60 ? (s / 60) + ":" + String.format(Locale.ROOT, "%02d", s % 60) : s + "s";
     }
 }

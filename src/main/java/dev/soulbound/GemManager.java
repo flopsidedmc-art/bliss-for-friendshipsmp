@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 15; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food
+    private static final int LORE_VERSION = 16; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -484,16 +484,16 @@ public class GemManager {
             lore.add("§7— Shocking Chance");
             lore.add("§7— Tireless");
             lore.add("§7— Conduction");
-            lore.add("§7— Charged");
+            if (tier >= 2) lore.add("§7— Charged");
             lore.add("§e● §bABILITY");
             lore.add("§7— §bKinetic Burst");
             lore.add("§e● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §e⚡ ENERGY BEAM §c🔥 §8[Q charges, left-click fires]");
-                lore.add("§7— §e◉ GROUND ◉ §8[Left-click a player at 100 W]");
-                lore.add("§7— §fOVERCHARGE §8[Q again at 100 W: up to 200]");
+                lore.add("§7— §b☄ ENERGY BEAM 🧑 §8[Left-click; Q charges]");
+                lore.add("§7— §b☄ GROUND 🤼 §8[Hit a player]");
                 lore.add("");
-                lore.add("§7— §b≫ KINETIC OVERDRIVE §a〰 §8[Right-click when FULL]");
+                lore.add("§7— §b🌀 KINETIC OVERDRIVE 🤼 §8[Right-click an entity]");
+                lore.add("§8Q on the gem in your inventory: Watt Deposit");
             } else {
                 lore.add("§8Unknown");
             }

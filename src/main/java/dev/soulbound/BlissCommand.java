@@ -3,6 +3,7 @@ package dev.soulbound;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -116,12 +117,9 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                     p.sendMessage(ChatColor.YELLOW + "Gem: " + type.coloredName() + ChatColor.GRAY + " T" + gems.getTier(gem)
                             + ChatColor.YELLOW + " Energy: " + EnergyStage.name(gems.getEnergy(gem)));
                 }
-                if (type == GemType.FLUX) {
-                    p.sendMessage(ChatColor.YELLOW + "Charge " + plugin.listener().fluxOf(
-                            plugin.listener().fluxCharge, p.getUniqueId()) + "/100 • Watts "
-                            + plugin.listener().fluxOf(plugin.listener().fluxWatts, p.getUniqueId())
-                            + "/100 • Banked ore "
-                            + plugin.listener().fluxOf(plugin.listener().fluxOre, p.getUniqueId()) + "/100");
+                if (type == GemType.FLUX && plugin.flux() != null) {
+                    plugin.flux().tellWatts(p); // the bank, as Chapter 3's /watts
+                    p.sendMessage(ChatColor.YELLOW + "Charge " + FluxMath.fmt(plugin.flux().charge(p.getUniqueId())) + "%");
                 }
                 if (plugin.listener().isGemDisabled(p)) p.sendMessage(ChatColor.DARK_PURPLE + "Your gem is DISABLED.");
                 Player bounty = plugin.bounty() == null ? null : plugin.bounty().target(p);
@@ -240,6 +238,11 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                 } else s.sendMessage(ChatColor.YELLOW + "Usage: /bliss starter <give <player>|reset <player|all>>");
                 return true;
             }
+            case "flux" -> {
+                if (!s.hasPermission("bliss.admin")) { s.sendMessage(ChatColor.RED + "No permission."); return true; }
+                flux(s, a);
+                return true;
+            }
             case "landprotect" -> {
                 if (!s.hasPermission("bliss.admin")) { s.sendMessage(ChatColor.RED + "No permission."); return true; }
                 landProtect(s, a);
@@ -331,7 +334,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
         }
         // Players without bliss.admin see only their own subcommands (every argument of them); the admin ones are hidden.
         boolean admin = s.hasPermission("bliss.admin");
-        if (a.length == 1) return filter(admin ? List.of("info", "withdraw", "track", "trust", "give", "setenergy", "giveitem", "menu", "config", "pedestal", "landprotect", "starter", "build")
+        if (a.length == 1) return filter(admin ? List.of("info", "withdraw", "track", "trust", "give", "setenergy", "giveitem", "menu", "config", "pedestal", "landprotect", "starter", "build", "flux")
                 : PLAYER_SUBS, a[0]);
         String sub = a[0].toLowerCase();
         if (!admin && !PLAYER_SUBS.contains(sub)) return List.of();
@@ -341,6 +344,9 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
             case "give" -> n == 2 ? players(typed) : n == 3 ? filter(Arrays.stream(GemType.values()).map(g -> g.name().toLowerCase()).collect(Collectors.toList()), typed)
                     : n == 4 ? filter(List.of("1", "2"), typed) : n == 5 ? filter(numbers(0, 10), typed) : List.of();
             case "setenergy" -> n == 2 ? players(typed) : n == 3 ? filter(numbers(0, 10), typed) : List.of();
+            case "flux" -> n == 2 ? filter(FLUX_SUBS, typed) : n == 3 && a[1].equalsIgnoreCase("resetcharge") ? filter(concat(players(typed), "all"), typed)
+                    : n == 3 && (a[1].equalsIgnoreCase("watts") || a[1].equalsIgnoreCase("charge")) ? filter(List.of("0", "100", "200", "2000000"), typed)
+                    : n == 3 || n == 4 ? players(typed) : List.of();
             case "giveitem" -> n == 2 ? players(typed) : n == 3 ? filter(ITEMS, typed) : List.of();
             case "track" -> n == 2 ? players(typed) : List.of();
             case "trust" -> n == 2 ? filter(List.of("add", "remove", "list"), typed)
@@ -433,6 +439,47 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(ChatColor.GOLD + "/bliss landprotect <pos1|pos2|add <name>|remove <name>|list>" + ChatColor.GRAY + " — boxes Crisp and Vortex leave alone");
         s.sendMessage(ChatColor.GOLD + "/bliss starter <give <player>|reset <player|all>>" + ChatColor.GRAY + " — starter gems");
         s.sendMessage(ChatColor.GOLD + "/bliss build <create <name> [size]|save <name>|paste <name>|list|exit>");
+        s.sendMessage(ChatColor.GOLD + "/bliss flux <show|maxwatts|resetwatts|startcharging|stopcharging> [player]" + ChatColor.GRAY + " | "
+                + ChatColor.GOLD + "watts|charge <n> [player]" + ChatColor.GRAY + " | " + ChatColor.GOLD + "resetcharge <player|all>");
+    }
+
+    static final List<String> FLUX_SUBS = List.of("show", "watts", "maxwatts", "resetwatts", "charge", "resetcharge", "startcharging", "stopcharging");
+
+    /** /bliss flux: Chapter 3's /watts, /maxwatts, /resetwatts, /startcharging, /stopcharging and /reset-charge, for admins. */
+    private void flux(CommandSender s, String[] a) {
+        FluxPower f = plugin.flux();
+        String sub = a.length < 2 ? "" : a[1].toLowerCase();
+        if (f == null || !FLUX_SUBS.contains(sub)) {
+            s.sendMessage(ChatColor.YELLOW + "Usage: /bliss flux <" + String.join("|", FLUX_SUBS) + "> ...");
+            return;
+        }
+        if (sub.equals("resetcharge") && a.length >= 3 && a[2].equalsIgnoreCase("all")) {
+            s.sendMessage(ChatColor.GREEN + "Flux charge reset for everyone (" + f.resetAllCharges() + " had some).");
+            return;
+        }
+        boolean amount = sub.equals("watts") || sub.equals("charge");
+        if (amount && a.length < 3) { s.sendMessage(ChatColor.RED + "Usage: /bliss flux " + sub + " <n> [player]"); return; }
+        int who = amount ? 3 : 2;
+        Player t = a.length > who ? Bukkit.getPlayerExact(a[who]) : s instanceof Player p ? p : null;
+        if (t == null) { s.sendMessage(ChatColor.RED + "Player not found."); return; }
+        UUID id = t.getUniqueId();
+        double max = plugin.getConfig().getDouble("flux.watts.max", 2_000_000);
+        switch (sub) {
+            case "watts" -> f.setWatts(id, parseDouble(a[2], f.watts(id)));
+            case "maxwatts" -> f.setWatts(id, max);
+            case "resetwatts" -> f.setWatts(id, 0);
+            case "charge" -> f.setCharge(id, parseDouble(a[2], f.charge(id)));
+            case "resetcharge" -> f.setCharge(id, 0);
+            case "startcharging" -> f.setCharging(t, true);
+            case "stopcharging" -> f.setCharging(t, false);
+            default -> { }
+        }
+        s.sendMessage(ChatColor.YELLOW + t.getName() + ": " + FluxMath.fmt(Math.floor(f.watts(id))) + " watts ("
+                + FluxMath.fmt(FluxMath.bankPercent(f.watts(id), max)) + "%), charge " + FluxMath.fmt(f.charge(id)) + "%");
+    }
+
+    private static double parseDouble(String s, double def) {
+        try { return Double.parseDouble(s); } catch (NumberFormatException e) { return def; }
     }
 
     private static List<String> concat(List<String> list, String extra) {

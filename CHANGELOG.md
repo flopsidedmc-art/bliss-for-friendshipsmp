@@ -1,3 +1,214 @@
+# Gem parity, Phase 2: Flux as in Chapter 3
+
+## What changed
+Flux now works as Chapter 3 does, per decisions FX1–FX7 and S2, S3, S5, Q1, Q2. Chapter 3 counts health and damage in **hearts**; this plugin counts **HP**, so every C3 heart value is doubled here (shown below as HP).
+
+**The watt bank and charging (FX1, FX2, Q2)**
+- **Watt bank:** 0–2,000,000 watts = 0–100% (`flux.watts.max`).
+- **Watt Deposit:** press **Q on the Tier 2 gem in your inventory** to open a chest called "Watt Deposit (N watts)". Put items in and close it.
+  - Table items become watts, up to a full bank.
+  - Everything else comes back to you, including table items that didn't fit. Items that still don't fit drop at your feet.
+- **Right-click feeding:** hold a table item in your main hand and the Tier 2 gem in your off hand, then right-click. One item goes in.
+- **The table (Rar's, typos fixed):**
+
+  | Item | Watts |
+  |---|---|
+  | Diamond | 1,928 |
+  | Diamond block | 17,352 (B1) |
+  | Netherite ingot | 46,819 |
+  | Netherite block | 421,378 |
+  | Emerald | 723 |
+  | Emerald block | 6,507 |
+  | Iron ingot | 106 (B2) |
+  | Iron block | 1,067 |
+  | Wither skeleton skull | 112,047 |
+
+- **One percent formula everywhere (B22).**
+- **Ingot feeding and ore banking are gone.**
+- **Q with the gem in your hand** starts or pauses charging: "Charging started!", "Charging paused!", or "You don't have enough energy to charge!" with an empty bank.
+  - Each second, 0.667% of the bank moves into the charge, so 0 to 100% takes about 150 s.
+  - Charging pauses when you hold neither hand's gem (2 s grace after Q).
+  - With an empty bank: "🔮 You ran out of watts, your gem is charged at N%".
+- **Saving:** watts and charge are saved per player in `plugins/SoulboundGems/flux.yml` (every minute when changed, on quit, on shutdown).
+- **Death:** the charge goes to 0; the watts stay.
+
+**Overcharge (FX4)**
+- Charging past 100% starts it:
+  - chat "ᴡᴀʀɴɪɴɢ: ᴅᴏ ɴᴏᴛ ʀᴇʟᴇᴀsᴇ ʙᴇᴀᴍ ᴜɴᴛɪʟ 200%";
+  - a 5 s title countdown "Overcharging begins in... 5…1".
+- Then every 1.5 s the charge climbs 0.667% and hurts you 2 HP once past 101%.
+- At 115% it **jumps to 200%**. You take 10 HP and the bank empties.
+- **As in C3, at 200% you keep taking 10 HP every 1.5 s until you fire.** Armour reduces these hits.
+
+**Energy Beam [left-click, Tier 2, main hand] (FX3)**
+- **Cooldown:** 30 s (`cooldowns.beam`), ×1.5 at energy 3–4 as before.
+- **Damage:** the charge as a % of each victim's **current health**, as a normal hit (armour counts).
+- **Area:** everything within 5 blocks of the beam's head is hit once. You and trusted players never are.
+- **Armour:**
+  - Each victim's armour pieces lose (charge + 44) durability, **each from its own durability (B3)**.
+  - Trusted players caught in it get their armour **mended** by the same amount.
+- **Travel:** the beam travels 1.1 blocks a tick, through blocks as in C3.
+- **Wind-up and range by charge:**
+
+  | Charge | Wind-up | Range |
+  |---|---|---|
+  | 0% | 1 tick | 5 blocks (no damage) |
+  | Up to 41% | 0.7 s | 10–24 blocks |
+  | Up to 65% | 0.95 s | 40 blocks |
+  | Up to 100% | 1.7 s | 70–80 blocks |
+  | 200% | 1.8 s | 132 blocks |
+
+- **Fired between 100 and 200%:** no beam. You lose 1 energy and rings spread out from you.
+- **Fired at 200%:** you're left at **half a heart** (as you approved; C3 literally sets 0.1 hearts) and thrown up 2 and back 4.
+- **Death message:** "X was obliterated by Y".
+
+**Ground [hit a player, Tier 2, main hand] (FX7, S3)**
+- **Cooldown:** shares the beam's cooldown and starts it. A trusted player gets the ally message and costs no cooldown.
+- **Messages:** "You have used Ground on X" and "You have been affected with Ground by Y".
+- **5 ticks later:**
+  - if your charge is ≥100%, their first 1–9 hotbar slots are shuffled;
+  - they're **stunned for 4 s** and take **half the charge as a % of their health as true damage**, plus a tickless hit;
+  - anyone else within 3 (not you, not trusted) is stunned for 3 s and gets a tickless hit.
+- **After:** your charge goes to 0.
+- **Death message:** "X experienced high voltage from Y".
+- **Target:** players only (C3's accuracy setting; `flux.ground.players-only`).
+
+**Kinetic Burst and Conduction (FX5)**
+- **Conduction:** with Flux in your off hand, a third of the damage you take (in hearts) is banked for 15 s, each part separately.
+- **Kinetic Burst** (your off-hand hold, kept):
+  - **Cooldown:** 35 s (was 10).
+  - **Effect:** everyone within 5 (not trusted, with the ally message) takes (bank × 5)% of their current health ÷ 2 as true damage, then is pushed away at speed 2.
+  - **Look:** 10 expanding rings, the last lingering.
+  - **After:** the bank is spent.
+- **The HUD** shows the bank (hearts) when Kinetic Burst is ready.
+
+**Kinetic Overdrive [right-click an entity, Tier 2, main hand] (FX6)**
+- **Cooldown:** 2:00 (`cooldowns.overdrive`).
+- **Marks for 30 s:** the target, plus untrusted players within 4 blocks of you (3 blocks below energy 4). Everyone is marked at once (B6).
+- **ATTACK points:** every hit a marked one lands gives you one.
+  - At 3/6/9/12/15 you get "You have N ATTACK points. Your next hit will do 1.1x–1.5x damage."
+  - Your next melee hit with 3+ points is multiplied, knocks them back 0.7, and spends the points.
+  - Past 15 points it stays ×1.5 (C3 gave nothing).
+- **MINING points:** every 5 blocks the marked break gives you Haste I–V for 20–100 s.
+- **When it ends:** your Haste is removed.
+- **The old meter is gone.**
+
+**Passives (S2: C3's energy thresholds)**
+- **Flow State** (off hand, energy 2+):
+  - **Movement:** +10% speed per 100 movement units, up to +200%, with "Now moving at +N% speed!". It stops after 1.5 s still or when you're hit. This uses a speed modifier, not the Speed effect.
+  - **Mining:** more than 5 blocks in a row gives Haste I, up to Haste X past 50.
+  - **Hits in a row:** +1.6 / 1.8 / 2.0 / 2.2 / 2.4 / 3.0 HP (C3's 0.8–1.5 hearts). The C3 double bonus on hit 3 is fixed.
+- **Shocking Chance** (off hand, energy 4+):
+  - 10% (T1) / 20% (T2) of your arrows get a cyan trail.
+  - On hit: lightning (only the look), 1 HP true damage and a 2 s stun.
+  - Trusted players are never shocked, and the old per-target cooldown is gone.
+- **Tireless** (either hand, energy 5+): every 2 s, Slowness, Hunger and Weakness come off. They're no longer blocked outright.
+- **Charged** (Tier 2, either hand, energy 5+): charged creepers can't hurt you.
+
+**True damage (B4):** Ground, Burst and Shock set health directly, with kill credit to you. A lethal one against a totem holder pops the totem.
+
+**Messages (S5):** C3's chat lines are used, all in `flux.messages`.
+- A cooldown message only appears when you try a power on cooldown (at most once a second).
+- I added one for the Energy Beam (C3 had none), worded like Ground's.
+
+**HUD (T2):** ☄ beam cooldown · burst cooldown or bank · charge % (fading to white above 100, ⚡ while charging) · 🌀 Overdrive cooldown. T1 shows the burst only.
+
+**Lore:** original names.
+- Charged is listed at Tier 2 only.
+- The power lines are "☄ ENERGY BEAM 🧑", "☄ GROUND 🤼" and "🌀 KINETIC OVERDRIVE 🤼", plus a hint for the Watt Deposit.
+- The OVERCHARGE line is gone (it isn't a power in C3).
+- Existing gems' lore rebuilds once (lore version 16).
+
+**Admin:** `/bliss flux <show|watts <n>|maxwatts|resetwatts|charge <n>|resetcharge <player|all>|startcharging|stopcharging> [player]` (bliss.admin). `/bliss info` shows your watts and charge.
+
+**Config migration 19:**
+- An old `flux:` section (with `watts.per-ingot`) is replaced by the new defaults.
+- The old Flux sounds are replaced.
+- `cooldowns.burst` 10 → 35 and `cooldowns.beam` 8 → 30, only if they were at the old defaults.
+
+**Sounds:** C3's beam sounds (sonic boom and explosion, axe scrape, sonic charge, zombie-villager convert at 0%). C3's thunder is left out, as for every gem.
+
+## Files
+- `FluxMath.java` (rewritten): the bank, charge step, Overcharge, bands and ranges, % damage, armour wear, Ground and Burst damage, Conduction's bank, Flow State, Overdrive points, text helpers.
+- `FluxPower.java` (rewritten):
+  - charging, Overcharge, the Watt Deposit and right-click feeding;
+  - the beam, Ground, Burst, Overdrive;
+  - Flow State, Shocking Chance, Tireless, Charged, Conduction;
+  - true damage, death messages, the HUD parts, saving and the admin hooks.
+- `GemListener.java`:
+  - removed: the old Flux maps, meter, ingot feeding, Flow State tick, Tireless scrubbing and blocking, and Burst/Overdrive code;
+  - routes the beam, burst, deposit and Overdrive (right-click entity) to FluxPower;
+  - cooldowns: beam 30, burst 35, overdrive 120;
+  - the new Flux HUD.
+- `BlissCommand.java`: `/bliss flux …`; `/bliss info` shows watts and charge.
+- `SoulboundGemsPlugin.java`: balance migration 19.
+- `GemManager.java`: Flux lore, `LORE_VERSION` 16.
+- `GemType.java`: Flux blurbs.
+- `config.yml`: the new `flux:` section, `sounds.flux`, the cooldowns.
+- `SOUNDS.md`: Flux sound rows.
+- `FluxTest.java` (rewritten, 21 tests).
+- `LifeFoodTest.java`: accepts a lore version of 15 or later.
+
+## Tested (416 tests pass; `mvn -B -o clean package`)
+- **The bank:**
+  - the deposit table, with B1 and B2 fixed;
+  - one percent formula (B22);
+  - deposits capped at a full bank, with leftover items counted back.
+- **Charging:** 0.667%/s takes 150 s to 100%; running out puts the rest in; past 100% goes to Overcharge; you can't charge with no watts.
+- **Overcharge:** no damage until past 101%, 2 HP a step, the jump at 115% to 200% with 10 HP, and 10 HP per step held at 200%.
+- **The beam:**
+  - the bands, including 100.05% still firing a beam;
+  - range from the bands; % of current health; charge + 44 shred;
+  - armour wear clamped, and mending for trusted players;
+  - each armour piece worn from its own durability (B3).
+- **Ground and Burst:** the % formulas; Ground shares the beam cooldown and an ally costs none; true hits pop totems (B4) and give kill credit; the death message keys.
+- **Conduction:** each part runs out after 15 s, and spending clears it.
+- **Overdrive:** multipliers, milestones, mining Haste, radius by energy, marks all at once, the meter gone.
+- **Flow State:** steps, Haste levels, the hit bonus with no double at 3.
+- **Passives:** thresholds and hands for each passive; the lightning is only a look; trusted players are never shocked.
+- **Text and wiring:** colours, number formatting, cooldown text; the Q drop is cancelled; no ingot feeding; the deposit cancels the click; the routing; migration 19; `/bliss flux`; the sounds exist and are Flux-only; the lore names.
+
+## Not tested (nothing was run on a Paper server)
+- **Everything in game:**
+  - charging and Overcharge timing and titles;
+  - the Watt Deposit GUI (open, deposit, item return);
+  - right-click feeding (and that a diamond block isn't placed);
+  - beam travel, hits, armour wear, the 200% launch;
+  - Ground's stun and shuffle, Burst, Overdrive points;
+  - Flow State speed, Shocking arrows, Tireless, Charged;
+  - the HUD, death messages, `flux.yml` saving and `/bliss flux`.
+- **Watch for:**
+  - **At 200% you're left at half a heart and launched about 20 blocks up.** As in C3, nothing stops the fall damage, so this can kill you without water or a slow-fall source.
+  - **Holding 200% without firing** keeps costing 10 HP every 1.5 s (C3).
+  - **🧑 and 🤼 in the lore** may show as boxes if the pack's font doesn't have them.
+  - **The beam goes through walls** (C3).
+
+## In-game test plan
+1. `/bliss give <you> flux 2 10`, then `/bliss flux maxwatts`. Hold the gem and press Q: "Charging started!", cyan dust each second, and the HUD charge % rises (⚡). Switch to another slot: "Charging paused!" after 2 s.
+2. `/bliss flux charge 50`, look at a zombie 20 blocks away and left-click. Check: a 0.95 s wind-up (axe scrape), then a cyan/white beam travels; the zombie loses about half its health. Left-click again: "Your Energy Beam is on cooldown for 30s".
+3. With a trusted friend in diamond armour in the beam's path: no damage, and their armour durability goes **up**. With an untrusted player: they take damage and each armour piece loses durability on its own.
+4. `/bliss flux charge 150` and fire: no beam, rings, and your energy drops by 1.
+5. `/bliss flux charge 99`, `/bliss flux maxwatts`, Q to charge. Check: past 100%, the warning chat and the 5…1 titles, then damage every 1.5 s, then the jump to 200% (10 HP) and the bank empties. Fire: a 1.8 s wind-up, a huge beam, you at half a heart and thrown back. **Stand over water.**
+6. Ground: with the beam off cooldown and charge at 100, hit an untrusted player with the gem in your main hand. Check:
+   - both messages;
+   - their hotbar shuffles;
+   - they're frozen for 4 s and lose half their health;
+   - a player standing next to them is frozen for 3 s;
+   - your charge resets;
+   - the beam is now on cooldown.
+7. Hit a trusted player: the ally message, no cooldown.
+8. Q on the T2 gem in your inventory: "Watt Deposit (N watts)" opens. Put in 2 diamond blocks, 3 iron ingots and a stick, then close. Check: the watts message is +35,022, and the stick comes back. Right-click a diamond block with the gem in your off hand: +17,352 and the block isn't placed.
+9. Gem in your off hand: take damage from a zombie, then hold right-click (Kinetic Burst). Check: mobs within 5 lose health and fly off; rings; HUD burst shows the cooldown 35 s.
+10. Right-click a player with the T2 gem in your main hand (Overdrive). Check:
+    - they get "affected with … Radius 4";
+    - let them hit a mob 3 times: "You have 3 ATTACK points…";
+    - your next hit is stronger and knocks back;
+    - let them break 5 blocks: "1 MINING point, Haste level 1 for 20s".
+11. Gem in your off hand, sprint for about 10 s: "Now moving at +10% speed!", speed rises; stop for 2 s and it resets. Mine 6+ blocks quickly: Haste.
+12. Gem in your off hand at energy 4+, shoot about 20 arrows at a mob. Check: some have a cyan trail and strike lightning (no fire), and the mob is frozen for 2 s.
+13. Relog and check `/bliss info` shows the same watts and charge. Restart the server and check again.
+14. Die with charge: after respawn the charge is 0 and the watts are kept.
+
 # Gem parity, Phase 1: read and report (no code changes)
 
 ## What changed
