@@ -333,4 +333,72 @@ class FluxTest {
         assertTrue(lore.contains("if (tier >= 2) lore.add(\"§7— Charged\");"), "Charged is Tier 2 only");
         assertFalse(lore.contains("OVERCHARGE"), "not a power of its own in Chapter 3");
     }
+
+    // ------------------------------------------------------------------ the beam's look (beams.sk)
+
+    @Test void looksFollowChapter3sFinerBands() {
+        assertEquals(FluxMath.Look.ZERO, FluxMath.look(0));
+        assertEquals(FluxMath.Look.SPARK, FluxMath.look(3));
+        assertEquals(FluxMath.Look.FLICKER, FluxMath.look(10));
+        assertEquals(FluxMath.Look.BOLT, FluxMath.look(15));
+        assertEquals(FluxMath.Look.ARC, FluxMath.look(30));
+        assertEquals(FluxMath.Look.SURGE, FluxMath.look(50));
+        assertEquals(FluxMath.Look.BEAM, FluxMath.look(60));
+        assertEquals(FluxMath.Look.BEAM_PLUS, FluxMath.look(70));
+        assertEquals(FluxMath.Look.RAY, FluxMath.look(80));
+        assertEquals(FluxMath.Look.RAY_PLUS, FluxMath.look(100));
+        assertNull(FluxMath.look(150), "100-200%: no beam");
+        assertEquals(FluxMath.Look.MAX, FluxMath.look(200));
+    }
+
+    @Test void onlyThe200BeamHitsOnEverySweep() {
+        assertEquals(7, FluxMath.Look.MAX.sweeps().length);
+        assertEquals(7, FluxMath.Look.MAX.hittingSweeps());
+        assertArrayEquals(new int[] {0, 16, 34}, FluxMath.Look.BEAM.sweeps());
+        for (FluxMath.Look l : FluxMath.Look.values()) if (l != FluxMath.Look.MAX) assertEquals(1, l.hittingSweeps(), l.name());
+        assertEquals(6, FluxMath.Look.SPARK.bursts);
+        assertEquals(8, FluxMath.Look.ARC.bursts);
+    }
+
+    @Test void theBeamHitsAlongItsWholeLineAtOnce() {
+        double[] s = {0, 0, 0}, d = {1, 0, 0};
+        assertEquals(0, FluxMath.distanceToBeam(s, d, 40, new double[] {30, 0, 0}), 1e-9);
+        assertEquals(4, FluxMath.distanceToBeam(s, d, 40, new double[] {30, 4, 0}), 1e-9);
+        assertEquals(5, FluxMath.distanceToBeam(s, d, 40, new double[] {45, 0, 0}), 1e-9, "past the end: from the end");
+        assertEquals(3, FluxMath.distanceToBeam(s, d, 40, new double[] {-3, 0, 0}), 1e-9, "behind you: from the start");
+    }
+
+    @Test void coneAndPulseRadii() {
+        assertEquals(0.3, FluxMath.coneRadius(0), 1e-9);
+        assertEquals(2.6, FluxMath.coneRadius(9), 1e-9);
+        assertEquals(2.6, FluxMath.coneRadius(30), 1e-9);
+        assertEquals(5.0, FluxMath.pulseRadius(0), 1e-9);
+        assertEquals(2.8, FluxMath.pulseRadius(3.3), 1e-9);
+    }
+
+    @Test void thePainterKeepsEveryBeamUnderTheBudget() {
+        for (FluxMath.Look l : FluxMath.Look.values()) {
+            Map<String, Integer> plan = FluxBeamFx.plan(l, 132, 120);
+            assertTrue(plan.get("peak") <= 120, l + " peak " + plan.get("peak"));
+            assertTrue(plan.get("jobs") > 0, l.name());
+        }
+        FluxBeamFx.Painter p = new FluxBeamFx.Painter(10);
+        int[] ran = {0};
+        for (int i = 0; i < 5; i++) p.at(0, 4, () -> ran[0]++);
+        p.at(1, 4, () -> ran[0] += 100);
+        assertEquals(8, p.tick());
+        assertEquals(2, ran[0]);
+        assertEquals(8, p.tick(), "the carried-over jobs go first");
+        assertEquals(4, ran[0]);
+        assertEquals(8, p.tick());
+        assertTrue(p.done());
+    }
+
+    @Test void theBeamNoLongerTravels() throws Exception {
+        String src = read("FluxPower.java");
+        assertFalse(src.contains("blocks-per-tick"));
+        assertTrue(src.contains("hitLine("));
+        assertNull(config().get("flux.beam.blocks-per-tick"));
+        assertEquals(1.0, config().getDouble("particles.budget"), 1e-9);
+    }
 }

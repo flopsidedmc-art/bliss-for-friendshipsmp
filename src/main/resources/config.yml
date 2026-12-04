@@ -33,6 +33,8 @@ passives:
   strength-level: 1
   speed-level: 1
 
+particles:
+  budget: 1.0 # scales the gems' heaviest effects (Chapter 3's beams, rings): 1.0 = up to 120 particles a tick per effect, 0.5 = fewer, 0.1 = minimal
 actionbar:
   update-ticks: 2
   show-cooldown: true
@@ -114,6 +116,8 @@ sounds:
     beam-empty: {event: ENTITY_ZOMBIE_VILLAGER_CONVERTED, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 1.0, pitch: 0.8}}  # fired at 0%
     beam-max: {event: BLOCK_TRIAL_SPAWNER_ABOUT_TO_SPAWN_ITEM, volume: 1.0, pitch: 1.6, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 1.0, pitch: 1.4}}  # a 200% beam
     overload: {event: BLOCK_CONDUIT_ATTACK_TARGET, volume: 1.0, pitch: 0.6, enabled: true}  # fired between 100 and 200%: an energy lost
+    beam-pulse: {event: BLOCK_CONDUIT_AMBIENT_SHORT, volume: 1.2, pitch: 1.6, enabled: true}  # each later sweep of a 56-100% beam (Chapter 3's beacon hum)
+    beam-max-pulse: {event: BLOCK_CONDUIT_ACTIVATE, volume: 1.0, pitch: 1.6, enabled: true, layer: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 0.5, pitch: 1.4}}  # each later sweep of a 200% beam
     kinetic-burst: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 0.5, pitch: 1.6, enabled: true}
     overdrive: {event: BLOCK_BEACON_ACTIVATE, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: BLOCK_CONDUIT_ACTIVATE, volume: 0.8, pitch: 1.0}}
     deposit: {event: BLOCK_CONDUIT_AMBIENT_SHORT, volume: 0.8, pitch: 1.6, enabled: true}  # you only: watts in
@@ -992,8 +996,9 @@ flux:
     # Damage: the charge as a % of each victim's current health (before armour); at 0% it does no damage. Every armour
     # piece loses (charge + armour-shred) durability; a trusted player's armour is mended by as much instead.
     armour-shred: 44
-    radius: 5.0 # blocks round the beam's head: everything in it is hit once (never you or a trusted player)
-    blocks-per-tick: 1.1 # how fast it travels (through blocks, as in Chapter 3)
+    radius: 5.0 # blocks round the beam's line: everything in it is hit at once, through blocks, as in Chapter 3 (never you)
+    # The look follows Chapter 3's bands: end-rod rings and dust cones up to 56%; a thick core, sonic booms and swirls
+    # from 56%, swept 3-6 times; at 200% seven sweeps that each hit, and a pulsing sonic-boom cone. particles.budget caps it.
     range-bands: ["0=5", "11=10", "20=16", "41=24", "56=40", "76=70", "100.1=80", "200=132"] # charge up to N%: this many blocks
     windup-ticks: {empty: 1, low: 14, mid: 19, high: 34, full: 36} # 0%, up to 41%, up to 65%, up to 100%, 200%
     overload-energy-loss: 1 # fired between 100 and 200%: no beam, you lose this much energy

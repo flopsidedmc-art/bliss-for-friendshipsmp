@@ -1,3 +1,56 @@
+# Gem parity, Phase 2: the Flux beam's look (Chapter 3's beams.sk)
+
+## What changed
+The Energy Beam now looks and hits as Chapter 3's `beams.sk` does, within a particle budget.
+
+**How it hits (corrected from the last batch)**
+- **Instant:** Chapter 3's damage lines have no wait, so the beam hits everything within 5 blocks of its **whole line** at once (through blocks). The last batch moved a 1.1 blocks/tick head; that is gone (`flux.beam.blocks-per-tick` removed).
+- **Repeated hits:** only the **200%** beam hits on every sweep, 7 times (at 0, 0.5, 1.2, 1.8, 2.5, 3.1 and 3.8 s), each 200% of current health with its own armour shred. Every other beam hits once.
+  - Correction: I said earlier that big beams pulse 3–5 times. In Chapter 3 the 56–100% beams repeat only their **look**; the damage line runs once. The low beams' repeated dust bursts also call a damage line, but without the caster, so they deal 0 (and would hit the caster); they're looks only here.
+  - Chapter 3's 76–85% damage line never moved off the start (a bug); here it covers the whole line like the others.
+
+**How it looks, by charge**
+
+| Charge | Chapter 3 | Here |
+|---|---|---|
+| 0% | energyboom651 + 6 × 6544844 | a 5-block tube of 8-point end-rod rings, then 6 expanding cyan-to-white dust cones, 3 ticks apart |
+| up to 5% | 659 + 6 × 654444 | 8-point rings, 6 cones |
+| 5–11% | 654 + 6 × 6544 | 12-point rings, 6 cones |
+| 11–20% | 607 + 5 × 6077 | 6-point rings every 0.2 blocks, 5 cones 5 ticks apart |
+| 20–41% | 609999 + 8 × 60999 | 8-point rings every 0.8, 8 cones |
+| 41–56% | 609 + 8 × 6099 | 6-point rings every 0.8, 8 cones |
+| 56–65% | 314 + 315 + 316–318 + 1002, 3 sweeps | thick core (size 2.5), end-rod line, one wobbling end-rod strand pair per sweep, a sonic-boom line; sweeps at 0, 0.8, 1.7 s |
+| 65–76% | + 500, 4 sweeps | the same, 4 sweeps (0, 0.5, 1.3, 2.2 s) |
+| 76–85% | 3144 + 500–504, 6 sweeps | 2 strand pairs, 6 sweeps |
+| 85–100% | 31444 + 505–509, 6 sweeps | 3 strand pairs, 6 sweeps |
+| 200% | 312 + 313 + 1001 + 510–513, 7 sweeps | core size 4, 4 strand pairs, 7 sweeps, and a cone of sonic booms that narrows from 5 to 2.8 blocks and widens again every 6.6 blocks |
+
+- **Budget:** Chapter 3 draws up to ~3,000 particles in one tick. Every beam here goes through a painter that draws at most `particles.budget` × 120 particles a tick (new key, default 1.0) and carries the rest to the next tick, so a big beam's core appears over 2–5 ticks.
+- **Sounds:** each later sweep of a 56–100% beam plays `sounds.flux.beam-pulse` (conduit hum, Chapter 3's beacon hum); each later 200% sweep plays `sounds.flux.beam-max-pulse`. Thunder stays out.
+
+## Files
+- `FluxBeamFx.java` (new): the looks, the budget painter, the ring/cone/core/strand/sonic/pulse-cone drawers.
+- `FluxMath.java`: `Look` (the 11 bands with their rings, bursts, sweeps and strands), `look(charge)`, `distanceToBeam`, `coneRadius`, `pulseRadius`.
+- `FluxPower.java`: the travelling beam replaced by instant `hitLine` sweeps; draws through `FluxBeamFx`.
+- `config.yml`: `particles.budget`; `flux.beam.blocks-per-tick` removed; `sounds.flux.beam-pulse`, `beam-max-pulse`.
+- `FluxTest.java`: 6 new tests.
+
+## Tested
+- `mvn -B -o clean package`: build succeeds, 422 tests, 0 failures.
+- New tests: every charge maps to Chapter 3's band; only the 200% beam hits on every sweep (7); distance to the beam line (on it, beside it, past the end, behind you); cone and pulse radii; no look ever draws more than 120 particles in a tick, and carried-over particles go first; the travel setting is gone.
+
+## Not tested
+- Nothing was run on a Paper server or tested in game.
+- How the looks read on screen, how the sweeps feel with the 200% launch, and client frame rate with several beams.
+
+## In-game test plan
+1. `/bliss flux charge <you> 0`, left-click with the Tier 2 Flux: a short ring tube and 6 cones.
+2. Repeat at 3, 10, 15, 30, 50: rings change density, cones repeat 6 or 8 times; a zombie in front takes 3/10/15/30/50% of its health once.
+3. At 60, 70, 80, 100: a thick cyan-white core with a sonic-boom line and swirls, swept 3, 4, 6, 6 times with a conduit hum; the zombie is hit once.
+4. Stand a zombie 30 blocks out behind a wall at 60%: hit instantly through the wall.
+5. At 200: 7 sweeps with the sonic-boom cone; an armoured iron golem in range takes up to 7 hits.
+6. `particles.budget: 0.3` and `/bliss reload`: the same beams, thinner and drawn over more ticks.
+
 # Gem parity, Phase 2: Flux as in Chapter 3
 
 ## What changed

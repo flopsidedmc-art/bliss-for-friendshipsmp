@@ -102,6 +102,81 @@ final class FluxMath {
         return Band.FULL;
     }
 
+    /**
+     * How the beam looks, by Chapter 3's finer charge bands (beams.sk). Up to 56% it is a tube of end-rod rings
+     * ({@code ringPoints} round it every {@code ringStep} blocks) followed by {@code bursts} expanding dust cones every
+     * {@code burstGap} ticks. From 56% it is a thick cyan-to-white core with an end-rod line, a sonic-boom line and
+     * {@code swirls} end-rod strands, swept again at each of {@code sweeps} (ticks after it leaves). At 200% a pulsing
+     * cone of sonic booms rides it too, and every sweep hits.
+     */
+    enum Look {
+        ZERO(8, 0.4, 6, 3, false, new int[] {0}, 0),
+        SPARK(8, 0.4, 6, 3, false, new int[] {0}, 0),
+        FLICKER(12, 0.4, 6, 3, false, new int[] {0}, 0),
+        BOLT(6, 0.2, 5, 5, false, new int[] {0}, 0),
+        ARC(8, 0.8, 8, 3, false, new int[] {0}, 0),
+        SURGE(6, 0.8, 8, 3, false, new int[] {0}, 0),
+        BEAM(0, 0, 0, 0, true, new int[] {0, 16, 34}, 1),
+        BEAM_PLUS(0, 0, 0, 0, true, new int[] {0, 10, 26, 44}, 1),
+        RAY(0, 0, 0, 0, true, new int[] {0, 10, 26, 44, 52, 60}, 2),
+        RAY_PLUS(0, 0, 0, 0, true, new int[] {0, 10, 26, 44, 52, 60}, 3),
+        MAX(0, 0, 0, 0, true, new int[] {0, 10, 24, 36, 50, 62, 76}, 4);
+
+        final int ringPoints, bursts, burstGap, swirls;
+        final double ringStep;
+        final boolean core;
+        private final int[] sweeps;
+
+        Look(int ringPoints, double ringStep, int bursts, int burstGap, boolean core, int[] sweeps, int swirls) {
+            this.ringPoints = ringPoints; this.ringStep = ringStep; this.bursts = bursts; this.burstGap = burstGap;
+            this.core = core; this.sweeps = sweeps; this.swirls = swirls;
+        }
+
+        /** Ticks after the beam leaves at which it is drawn again. */
+        int[] sweeps() { return sweeps.clone(); }
+
+        /** How many of those sweeps hit: only the 200% beam hits on every one (Chapter 3 calls its damage line each time). */
+        int hittingSweeps() { return this == MAX ? sweeps.length : 1; }
+    }
+
+    /** The look for this charge; null between 100 and 200% (no beam: an energy is lost instead). */
+    static Look look(double charge) {
+        if (charge <= 0.005) return Look.ZERO;
+        if (charge <= 5) return Look.SPARK;
+        if (charge <= 11) return Look.FLICKER;
+        if (charge <= 20) return Look.BOLT;
+        if (charge <= 41) return Look.ARC;
+        if (charge <= 56) return Look.SURGE;
+        if (charge <= 65) return Look.BEAM;
+        if (charge <= 76) return Look.BEAM_PLUS;
+        if (charge <= 85) return Look.RAY;
+        if (charge <= 100.1) return Look.RAY_PLUS;
+        if (charge < 199.99) return null;
+        return Look.MAX;
+    }
+
+    /**
+     * How far a point is from the beam: from {@code start} along the unit {@code dir} for {@code len} blocks. The beam hits
+     * everything within flux.beam.radius of its line at once, as Chapter 3's damage lines do (no travel time).
+     */
+    static double distanceToBeam(double[] start, double[] dir, double len, double[] point) {
+        double t = 0;
+        for (int i = 0; i < 3; i++) t += (point[i] - start[i]) * dir[i];
+        t = Math.max(0, Math.min(len, t));
+        double d = 0;
+        for (int i = 0; i < 3; i++) { double k = point[i] - (start[i] + dir[i] * t); d += k * k; }
+        return Math.sqrt(d);
+    }
+
+    /** The expanding dust cone's radius {@code d} blocks along: 0.3 at the start, 2.6 from 9 blocks on. */
+    static double coneRadius(double d) { return 0.3 + 2.3 * Math.min(1.0, Math.max(0, d) / 9.0); }
+
+    /** The 200% beam's pulsing sonic-boom cone: radius 5 narrowing to 2.8 and back every 6.6 blocks. */
+    static double pulseRadius(double d) {
+        double phase = (Math.max(0, d) % 6.6) / 6.6; // 0..1
+        return 5.0 - 2.2 * Math.sin(Math.PI * phase);
+    }
+
     /** "11=10" lines (charge up to 11%: 10 blocks), as flux.beam.range-bands has them. Bad lines are skipped. */
     static NavigableMap<Double, Double> bands(List<String> lines) {
         NavigableMap<Double, Double> out = new TreeMap<>();

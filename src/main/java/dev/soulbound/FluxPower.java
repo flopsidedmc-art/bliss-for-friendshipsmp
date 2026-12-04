@@ -114,6 +114,7 @@ final class FluxPower implements Listener {
     }
 
     private final SoulboundGemsPlugin plugin;
+    private final FluxBeamFx fx;
     private final NamespacedKey stunKey, flowKey;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, Mark> marks = new HashMap<>(); // marked by Kinetic Overdrive
@@ -132,6 +133,7 @@ final class FluxPower implements Listener {
 
     FluxPower(SoulboundGemsPlugin plugin) {
         this.plugin = plugin;
+        this.fx = new FluxBeamFx(plugin);
         this.stunKey = new NamespacedKey(plugin, "flux_stun");
         this.flowKey = new NamespacedKey(plugin, "flux_flow");
         this.file = new File(plugin.getDataFolder(), "flux.yml");
@@ -508,45 +510,44 @@ final class FluxPower implements Listener {
         if (band != FluxMath.Band.EMPTY) GemSounds.play(plugin, "flux.energy-beam", p.getLocation());
         double range = FluxMath.range(c, FluxMath.bands(plugin.getConfig().getStringList("flux.beam.range-bands")));
         if (range <= 0) range = 10;
-        travel(p, start, dir, range, c, band);
+        FluxMath.Look look = FluxMath.look(c);
+        if (look == null) look = FluxMath.Look.MAX;
+        fx.draw(start, dir, range, look);
+        int[] sweeps = look.sweeps();
+        int hitting = look.hittingSweeps();
+        final double len = range;
+        final boolean max = look == FluxMath.Look.MAX;
+        for (int k = 0; k < sweeps.length; k++) {
+            final int i = k;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (i > 0 && start.getWorld() != null) GemSounds.play(plugin, max ? "flux.beam-max-pulse" : "flux.beam-pulse", start);
+                if (i < hitting && p.isOnline()) hitLine(p, start, dir, len, c);
+                if (i == sweeps.length - 1) firing.remove(id);
+            }, Math.max(0, sweeps[k]));
+        }
     }
 
-    /** The beam travels flux.beam.blocks-per-tick, hitting everything within flux.beam.radius of its head once. */
-    private void travel(Player p, Location start, Vector dir, double range, double c, FluxMath.Band band) {
-        double speed = Math.max(0.2, cfg("beam.blocks-per-tick", 1.1)), radius = cfg("beam.radius", 5.0);
-        int shred = FluxMath.shred(c, cfg("beam.armour-shred", 44));
-        boolean big = band == FluxMath.Band.FULL || band == FluxMath.Band.HIGH;
-        Set<UUID> hit = new HashSet<>();
-        new org.bukkit.scheduler.BukkitRunnable() {
-            double d = 0;
-
-            @Override public void run() {
-                if (!p.isOnline() || start.getWorld() == null) { firing.remove(p.getUniqueId()); cancel(); return; }
-                double from = d;
-                d = Math.min(range, d + speed);
-                drawSegment(start, dir, from, d, big);
-                Location head = start.clone().add(dir.clone().multiply(d));
-                for (Entity e : start.getWorld().getNearbyEntities(head, radius, radius, radius)) {
-                    if (!(e instanceof LivingEntity le) || e.equals(p) || le.isDead() || !hit.add(e.getUniqueId())) continue;
-                    if (le.getLocation().add(0, le.getHeight() / 2, 0).distanceSquared(head) > radius * radius) { hit.remove(e.getUniqueId()); continue; }
-                    if (trustedPlayer(p, e)) { wearArmour(le, -shred); continue; } // a trusted player's armour is mended instead
-                    tag(le, p, "beam.death-message", "%s was obliterated by %s", 2000);
-                    gl().beamHit(le, FluxMath.beamDamage(le.getHealth(), c), p);
-                    wearArmour(le, shred);
-                }
-                if (d >= range) { firing.remove(p.getUniqueId()); cancel(); }
-            }
-        }.runTaskTimer(plugin, 0L, 1L);
-    }
-
-    /** One tick of the beam: cyan-to-white dust and end rods along the stretch it just crossed (within ~40 particles). */
-    private void drawSegment(Location start, Vector dir, double from, double to, boolean big) {
+    /**
+     * One sweep of the beam: everything within flux.beam.radius of its whole line is hit at once, as Chapter 3's damage
+     * lines do (through blocks), never you; a trusted player's armour is mended instead.
+     */
+    private void hitLine(Player p, Location start, Vector dir, double range, double c) {
         World w = start.getWorld();
-        Particle.DustTransition dust = new Particle.DustTransition(CYAN, WHITE, big ? 2.5f : 1.5f);
-        for (double x = from; x <= to; x += 0.4) {
-            Location at = start.clone().add(dir.clone().multiply(x));
-            w.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, big ? 6 : 3, big ? 0.5 : 0.2, big ? 0.5 : 0.2, big ? 0.5 : 0.2, 0, dust, true);
-            w.spawnParticle(Particle.END_ROD, at, 1, 0.05, 0.05, 0.05, 0.02, null, true);
+        if (w == null) return;
+        double radius = cfg("beam.radius", 5.0);
+        int shred = FluxMath.shred(c, cfg("beam.armour-shred", 44));
+        Vector d = dir.clone().normalize();
+        Location end = start.clone().add(d.clone().multiply(range));
+        org.bukkit.util.BoundingBox box = org.bukkit.util.BoundingBox.of(start, end).expand(radius);
+        double[] s0 = {start.getX(), start.getY(), start.getZ()}, dv = {d.getX(), d.getY(), d.getZ()};
+        for (Entity e : w.getNearbyEntities(box)) {
+            if (!(e instanceof LivingEntity le) || e.equals(p) || le.isDead()) continue;
+            Location m = le.getLocation().add(0, le.getHeight() / 2, 0);
+            if (FluxMath.distanceToBeam(s0, dv, range, new double[] {m.getX(), m.getY(), m.getZ()}) > radius) continue;
+            if (trustedPlayer(p, e)) { wearArmour(le, -shred); continue; } // a trusted player's armour is mended instead
+            tag(le, p, "beam.death-message", "%s was obliterated by %s", 2000);
+            gl().beamHit(le, FluxMath.beamDamage(le.getHealth(), c), p);
+            wearArmour(le, shred);
         }
     }
 
