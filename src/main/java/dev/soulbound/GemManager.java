@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 21; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth; 21: Puff
+    private static final int LORE_VERSION = 22; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth; 21: Puff; 22: Astra
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -423,11 +423,11 @@ public class GemManager {
             lore.add("§7— §dDimensional Drift §8[Hold right-click (off hand)]");
             lore.add("§d● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §d🔪 DAGGERS §c🔥 §8[Left-click]");
-                lore.add("§7— §d⛓ UNBOUNDED §c🔥 §8[Right-click a player]");
+                lore.add("§7— §f🔪 §fDAGGERS §4🧑 §8[Left-click]");
+                lore.add("§7— §f🔪 §7UNBOUNDED §4🤼 §8[Hit a player]");
                 lore.add("");
-                lore.add("§7— §5👁 ASTRAL PROJECTION §a〰 §8[Sneak + right-click]");
-                lore.add("§7— §5◉ ASTRAL VOID §a〰 §8[Right-click]");
+                lore.add("§7— §f👻 §fASTRAL PROJECTION §a🧑 §8[Right-click]");
+                lore.add("§7— §f👻 §fASTRAL VOID §a🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }

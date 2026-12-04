@@ -19,7 +19,10 @@ final class SpectatorSessions {
     /** Every way a session can end. */
     enum End { TIME_UP, SNEAK, BODY_HIT, TARGET_GONE, LOGOUT, DEATH, WORLD_CHANGE, DISABLE, MODE_CHANGED,
         /** They were pulled into a Pantheon event: they stay where the event put them. */ EVENT,
-        /** The player they ride (Unbounded) is in a Pantheon event: back where they started, never into the arena. */ HOST_EVENT }
+        /** The player they ride (Unbounded) is in a Pantheon event: back where they started, never into the arena. */ HOST_EVENT,
+        /** Projection: a left-click back to the body (Chapter 3). */ RETURN,
+        /** Projection: you spectated someone and spooked them (Chapter 3), straight back to the body. */ SPOOK,
+        /** Unbounded: the player you ride was hurt (Chapter 3), you come out on them. */ HOST_HIT }
 
     /** {@code home}: the body's exact spot and facing (projection) or where the rider stood (Unbounded). */
     record Session(Kind kind, GameMode mode, Location home, long endsAt) {}
@@ -48,16 +51,16 @@ final class SpectatorSessions {
     Session end(UUID id, End why) { return live.remove(id); }
 
     /**
-     * Where they go back to. Projection: always the body's spot and facing. Unbounded: just behind the target
-     * ({@code behindTarget}, already made safe), or where the target was last seen if they're gone, or where the rider
-     * started if neither is known. Death: nowhere (they respawn), but the game mode still comes back.
+     * Where they go back to. Projection: always the body's spot and facing. Unbounded: on the target (Chapter 3:
+     * {@code onTarget}), or where the target was last seen if they're gone, or where the rider started if neither is
+     * known. Death: nowhere (they respawn), but the game mode still comes back.
      */
-    static Location where(Session s, End why, Location behindTarget, Location targetLast) {
+    static Location where(Session s, End why, Location onTarget, Location targetLast) {
         if (why == End.DEATH || why == End.EVENT) return null;
         if (why == End.HOST_EVENT) return s.home();
         if (s.kind() == Kind.PROJECTION) return s.home();
         if (why == End.TARGET_GONE && targetLast != null) return targetLast;
-        if (behindTarget != null) return behindTarget;
+        if (onTarget != null) return onTarget;
         return targetLast != null ? targetLast : s.home();
     }
 }

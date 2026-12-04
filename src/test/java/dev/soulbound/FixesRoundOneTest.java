@@ -17,18 +17,15 @@ class FixesRoundOneTest {
     private static YamlConfiguration config() { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")); }
 
     @Test void theDaggersFollowOnTheirOwnTick() throws Exception {
-        String plugin = read("SoulboundGemsPlugin.java"), g = read("GemListener.java");
-        assertTrue(plugin.contains("runTaskTimer(this, () -> listener.tickAstraDaggers(), 1L, 1L)"), "every tick, not the 10-tick gem tick");
-        int t = g.indexOf("public void tick() {");
-        assertFalse(g.substring(t, g.indexOf("private void applyPassive(")).contains("tickAstraDaggers()"), "not from the slow tick any more");
-        assertTrue(g.contains("boolean move = (++daggerTicks & 1) == 0;"), "every 2 of its own ticks, whatever the server's tick count");
-        assertFalse(g.contains("Bukkit.getCurrentTick() % 2 == 0"));
+        String a = read("AstraPower.java");
+        assertTrue(a.contains("task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);"), "every tick, not the 10-tick gem tick");
+        assertTrue(a.contains("if (ticks % 2 == 0) follow(p, v, false);"), "every 2 of its own ticks, whatever the server's tick count");
+        assertFalse(a.contains("Bukkit.getCurrentTick() % 2 == 0"));
     }
 
     @Test void astraSettings() throws Exception {
-        assertEquals(60, config().getInt("cooldowns.projection"));
-        assertTrue(read("GemListener.java").contains("case \"projection\" -> 60;"));
-        assertFalse(read("GemListener.java").contains("Unbounded exit"), "leaving Unbounded no longer disables your gem");
+        assertEquals(225, config().getInt("cooldowns.projection"), "Chapter 3's 3:45 (it was 60)");
+        assertTrue(read("GemListener.java").contains("case \"projection\" -> 225;"));
         assertFalse(read("AstralSpectate.java").contains("unboundedExit("));
         assertEquals("BLOCK_AMETHYST_BLOCK_CHIME", config().getString("sounds.astra.daggers-summon.event"));
         assertNotEquals("BLOCK_AMETHYST_BLOCK_RESONATE", config().getString("sounds.astra.daggers-summon.event"), "that's the Aegis' sound");

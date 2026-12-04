@@ -2,8 +2,6 @@ package dev.soulbound;
 
 import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
@@ -13,10 +11,10 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
+import org.bukkit.event.block.Action;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
@@ -31,13 +29,18 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -50,18 +53,20 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * Astra's spectator powers. Astral Projection: spectator for projection.seconds, your body (a Mannequin with your skin
- * and armour, or a zombie with your head where there's no Mannequin) left where you stood; you can't go further than
- * projection.max-distance from it, can't possess anything or use portals, and a left-click on a player within
- * projection.tag-range tags them instead. Unbounded: spectator with your camera inside the player you right-clicked,
- * for unbounded.seconds. Every way out goes through end(), which puts back your game mode and spot exactly once
- * (SpectatorSessions); a restore record on disk covers logouts and crashes, so nobody is left in spectator.
+ * Astra's spectator powers, as Chapter 3 had them (astra.sk, A3 and A4). Astral Projection: spectator with no time
+ * limit (astra.projection.max-seconds caps it), your body (a Mannequin with your skin and armour, or a zombie with your
+ * head where there's no Mannequin) left where you stood, a world border of your own 100 wide round it, Blindness in
+ * stone, dirt and grass. Right-click an entity: it glows 20 s (tagged). Spectate one: it's spooked (Darkness 10 s, its gem
+ * disabled 10 s) and you're back. A left-click (or sneaking) takes you back; a hit on your body pulls you back.
+ * Unbounded: spectator with your camera inside the player you hit, up to 15 s; sneaking, their being hurt or the time
+ * running out brings you out on them (AstraPower haunts whoever is there). Every way out goes through end(), which puts
+ * back your game mode and spot exactly once (SpectatorSessions); a restore record on disk covers logouts and crashes,
+ * so nobody is left in spectator.
  */
 final class AstralSpectate implements Listener {
     private final SoulboundGemsPlugin plugin;
@@ -69,7 +74,9 @@ final class AstralSpectate implements Listener {
     private final Map<UUID, LivingEntity> bodies = new HashMap<>();
     private final Map<UUID, UUID> hosts = new HashMap<>(); // Unbounded rider -> the player they're in
     private final Map<UUID, Location> hostLast = new HashMap<>(); // where that player was last tick
-    private final Map<UUID, Set<UUID>> tagged = new HashMap<>(); // this projection's tags
+    private final Map<UUID, WorldBorder> borders = new HashMap<>(); // the personal border each projector had before (null: none)
+    private long ticks;
+    private final Map<UUID, Long> projectedAt = new HashMap<>(); // a swing sent with the starting click doesn't end it
     private final File file;
     private final YamlConfiguration records;
     private BukkitTask task;
@@ -104,6 +111,8 @@ final class AstralSpectate implements Listener {
 
     boolean busy(Player p) { return p != null && sessions.any(p.getUniqueId()); }
 
+    private static final Color PURPLE = Color.fromRGB(160, 31, 255);
+
     // ------------------------------------------------------------------ Astral Projection
 
     boolean startProjection(Player p) {
@@ -111,14 +120,21 @@ final class AstralSpectate implements Listener {
         if (busy(p) || p.isDead() || p.getGameMode() == GameMode.SPECTATOR) return false;
         if (p.isInsideVehicle()) p.leaveVehicle();
         Location home = p.getLocation().clone();
-        long ends = System.currentTimeMillis() + (long) (Math.max(1, cfgD("projection.seconds", 10)) * 1000);
+        double max = cfgD("projection.max-seconds", 0); // A4: 0 is Chapter 3's no limit
+        long ends = max > 0 ? System.currentTimeMillis() + (long) (max * 1000) : Long.MAX_VALUE;
         if (!sessions.start(id, SpectatorSessions.Kind.PROJECTION, p.getGameMode(), home, ends)) return false;
         writeRecord(id, home, p.getGameMode());
         LivingEntity body = spawnBody(p, home);
         body.setGravity(false); // it stays exactly where you were, even mid-air
         bodies.put(id, body);
-        tagged.put(id, new HashSet<>());
         p.setGameMode(GameMode.SPECTATOR);
+        projectedAt.put(id, System.currentTimeMillis());
+        // Chapter 3: a world border of your own, 100 wide, round where you left your body
+        borders.put(id, p.getWorldBorder());
+        WorldBorder wb = Bukkit.createWorldBorder();
+        wb.setCenter(home);
+        wb.setSize(Math.max(2, cfgD("projection.border-size", 100)));
+        p.setWorldBorder(wb);
         GemSounds.play(plugin, "astra.projection", home);
         return true;
     }
@@ -173,23 +189,42 @@ final class AstralSpectate implements Listener {
         return skull;
     }
 
-    /** Left-click on a player while projected (the spectator "possess" click): their gem locks and they're spooked. */
-    private void tryTag(Player p, Player o) {
-        if (o.equals(p) || o.getGameMode() == GameMode.SPECTATOR || !o.getWorld().equals(p.getWorld())) return;
-        if (o.getEyeLocation().distance(p.getEyeLocation()) > cfgD("projection.tag-range", 4)) return;
-        Set<UUID> done = tagged.computeIfAbsent(p.getUniqueId(), k -> new HashSet<>());
-        int max = (int) cfgD("projection.max-tags", 3);
-        if (done.contains(o.getUniqueId()) || done.size() >= max) return;
-        if (plugin.listener() != null && plugin.listener().isTrusted(p, o)) return; // like Astral Void: never your own side
-        done.add(o.getUniqueId());
-        long lock = (long) (cfgD("projection.tag-lock-seconds", 6) * 1000);
-        if (plugin.listener() != null && lock > 0) plugin.listener().applyGemDisable(o, lock, "something unseen"); // never who
-        GemSounds.playTo(plugin, "astra.tag-spook", o);
-        o.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 30, 0, true, false, false));
-        Location face = o.getEyeLocation().add(o.getLocation().getDirection().multiply(0.35));
-        o.spawnParticle(Particle.SOUL, face, 12, 0.25, 0.25, 0.25, 0.02);
-        o.spawnParticle(Particle.DUST, face, 14, 0.3, 0.3, 0.3, 0, new Particle.DustOptions(Color.fromRGB(0x8E, 0x44, 0xFF), 1.1f));
-        p.sendActionBar(Component.text("Tagged " + done.size() + "/" + max, NamedTextColor.LIGHT_PURPLE));
+    /** Right-click an entity while projected (Chapter 3): "Tagged X", and it glows for 20 s. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onTag(PlayerInteractEntityEvent e) {
+        Player p = e.getPlayer();
+        if (!projecting(p) || e.getHand() != EquipmentSlot.HAND) return;
+        e.setCancelled(true);
+        if (!(e.getRightClicked() instanceof LivingEntity le)) return;
+        le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, (int) (cfgD("projection.tag-glow-seconds", 20) * 20), 0, false, false, false));
+        if (plugin.chat() != null) plugin.chat().say(p, "astra", "tagged", "&#A01FFF🔮 &#B8FFFBTagged {target}", "target", plugin.chat().name(le));
+        GemSounds.playTo(plugin, "astra.tag", p);
+    }
+
+    /**
+     * Spectating something while projected is Chapter 3's Spook: Darkness for 10 s, the warden's "closer" in their ears,
+     * their gem disabled 10 s, and you're straight back in your body (cooldown 2:30). Never on your own side.
+     */
+    private void spook(Player p, Entity target) {
+        if (!(target instanceof LivingEntity le) || target.equals(p)) return;
+        if (le instanceof Player o && plugin.listener() != null && plugin.listener().isTrusted(p, o)) {
+            if (plugin.chat() != null) plugin.chat().ally(p, "astra");
+            return;
+        }
+        int secs = (int) cfgD("projection.spook-seconds", 10);
+        le.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, secs * 20, 0, false, false, false));
+        if (plugin.chat() != null) {
+            plugin.chat().say(p, "astra", "spooked", "&#A01FFF🔮 &#B8FFFBSpooked &e{target} &#B8FFFBfor &e{seconds}s",
+                    "target", plugin.chat().name(le), "seconds", String.valueOf(secs));
+            if (le instanceof Player o)
+                plugin.chat().say(o, "astra", "spooked-by", "&#A01FFF🔮 &#B8FFFBYou have been Spooked by &e{player} &#B8FFFBfor &e{seconds} &7seconds",
+                        "player", plugin.chat().name(p), "seconds", String.valueOf(secs));
+        }
+        if (le instanceof Player o) {
+            o.playSound(o.getLocation(), Sound.ENTITY_WARDEN_NEARBY_CLOSER, 20f, 0.5f);
+            if (plugin.listener() != null) plugin.listener().applyGemDisable(o, secs * 1000L, "Spooked");
+        }
+        end(p, SpectatorSessions.End.SPOOK);
     }
 
     // ------------------------------------------------------------------ Unbounded
@@ -199,7 +234,7 @@ final class AstralSpectate implements Listener {
         if (busy(p) || busy(host) || p.isDead() || host.isDead() || host.getGameMode() == GameMode.SPECTATOR
                 || p.getGameMode() == GameMode.SPECTATOR || !host.getWorld().equals(p.getWorld())) return false;
         if (p.isInsideVehicle()) p.leaveVehicle();
-        long ends = System.currentTimeMillis() + (long) (Math.max(1, cfgD("unbounded.seconds", 4)) * 1000);
+        long ends = System.currentTimeMillis() + (long) (Math.max(1, cfgD("unbounded.seconds", 15)) * 1000);
         if (!sessions.start(id, SpectatorSessions.Kind.UNBOUNDED, p.getGameMode(), p.getLocation(), ends)) return false;
         writeRecord(id, p.getLocation(), p.getGameMode());
         hosts.put(id, host.getUniqueId());
@@ -216,44 +251,21 @@ final class AstralSpectate implements Listener {
         return h == null ? null : Bukkit.getPlayer(h);
     }
 
-    /** Just behind them, facing their back; the nearest safe spot if that one isn't. */
-    private Location behind(Player host) {
-        Location l = host.getLocation();
-        Vector f = l.getDirection().setY(0);
-        if (f.lengthSquared() < 1e-6) f = new Vector(0, 0, 1);
-        Location spot = l.clone().subtract(f.normalize().multiply(1.2));
-        spot.setYaw(l.getYaw());
-        spot.setPitch(0);
-        Location safe = safeNear(spot, true);
-        if (safe == null) safe = safeNear(spot, false);
-        if (safe != null) return safe;
-        Location at = l.clone();
+    /** Chapter 3: you come out on them, facing the way you were looking. */
+    private static Location onHost(Player host, Player rider) {
+        Location at = host.getLocation().clone();
+        at.setYaw(rider.getLocation().getYaw());
         at.setPitch(0);
         return at;
-    }
-
-    private static Location safeNear(Location at, boolean ground) {
-        for (int r = 0; r <= 2; r++) for (int dy : new int[] {0, 1, -1}) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue; // this ring only
-            Location c = at.clone().add(dx, dy, dz);
-            if (safe(c, ground)) return c;
-        }
-        return null;
-    }
-
-    private static boolean safe(Location c, boolean ground) {
-        Block feet = c.getBlock(), head = feet.getRelative(BlockFace.UP), below = feet.getRelative(BlockFace.DOWN);
-        if (!feet.isPassable() || !head.isPassable()) return false;
-        if (feet.getType() == Material.LAVA || head.getType() == Material.LAVA || below.getType() == Material.LAVA
-                || feet.getType() == Material.FIRE || feet.getType() == Material.SOUL_FIRE) return false;
-        return !ground || below.getType().isSolid();
     }
 
     // ------------------------------------------------------------------ every tick
 
     private void tick() {
         long now = System.currentTimeMillis();
-        double max = cfgD("projection.max-distance", 48);
+        double max = Math.max(1, cfgD("projection.border-size", 100) / 2);
+        boolean half = ++ticks % 10 == 0, puff = ticks % 40 == 0;
+        List<Material> blinding = blinding();
         for (UUID id : sessions.ids()) {
             Player p = Bukkit.getPlayer(id);
             SpectatorSessions.Session s = sessions.get(id);
@@ -269,8 +281,13 @@ final class AstralSpectate implements Listener {
                 Vector back = AstraMath.clamp(body.getLocation().toVector(), p.getLocation().toVector(), max);
                 if (back != null) {
                     Location to = back.toLocation(p.getWorld(), p.getLocation().getYaw(), p.getLocation().getPitch());
-                    p.teleport(to); // pulled back at the edge
+                    p.teleport(to); // pulled back at the edge (a spectator isn't stopped by the border)
                 }
+                // Chapter 3: Blindness V inside stone, grass, dirt or cobblestone; a purple puff where you are every 2 s
+                if (half && blinding.contains(p.getEyeLocation().getBlock().getType()))
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 60, 4, false, false, false));
+                if (puff) p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 20, 0.4, 0.4, 0.4, 0,
+                        new Particle.DustOptions(PURPLE, 1f), true);
             } else {
                 Player host = hostOf(id);
                 if (host == null || !host.isOnline() || host.isDead() || !host.getWorld().equals(p.getWorld())) {
@@ -286,6 +303,17 @@ final class AstralSpectate implements Listener {
         }
     }
 
+    private List<Material> blinding() {
+        List<Material> out = new ArrayList<>();
+        for (String n : plugin.getConfig().getStringList("astra.projection.blinding-blocks")) {
+            Material m = Material.matchMaterial(n);
+            if (m != null) out.add(m);
+        }
+        if (out.isEmpty() && !plugin.getConfig().isList("astra.projection.blinding-blocks"))
+            out.addAll(List.of(Material.STONE, Material.GRASS_BLOCK, Material.DIRT, Material.COBBLESTONE));
+        return out;
+    }
+
     // ------------------------------------------------------------------ the end, every way
 
     /** Back to the body (or out behind the target), in the old game mode, once. */
@@ -293,19 +321,21 @@ final class AstralSpectate implements Listener {
         UUID id = p.getUniqueId();
         SpectatorSessions.Session s = sessions.end(id, why);
         if (s == null) return;
-        Location behind = null, last = null;
+        Location on = null, last = null;
         if (s.kind() == SpectatorSessions.Kind.PROJECTION) {
             LivingEntity body = bodies.remove(id);
             if (body != null && body.isValid()) body.remove();
-            tagged.remove(id);
+            projectedAt.remove(id);
+            WorldBorder before = borders.remove(id);
+            p.setWorldBorder(before); // null: back to the world's own border
         } else {
             Player host = hostOf(id);
             hosts.remove(id);
             last = hostLast.remove(id);
             if (host != null && host.isOnline() && !host.isDead() && host.getWorld().equals(p.getWorld())
-                    && why != SpectatorSessions.End.TARGET_GONE) behind = behind(host);
+                    && why != SpectatorSessions.End.TARGET_GONE) on = onHost(host, p);
         }
-        Location to = SpectatorSessions.where(s, why, behind, last);
+        Location to = SpectatorSessions.where(s, why, on, last);
         if (p.getGameMode() == GameMode.SPECTATOR && p.getSpectatorTarget() != null) p.setSpectatorTarget(null);
         if (to != null) p.teleport(to);
         if (why != SpectatorSessions.End.MODE_CHANGED) p.setGameMode(s.mode()); // someone gave them another mode: theirs stands
@@ -314,9 +344,10 @@ final class AstralSpectate implements Listener {
         else clearRecord(id);
         if (s.kind() == SpectatorSessions.Kind.PROJECTION) {
             if (to != null) GemSounds.play(plugin, "astra.projection-end", to);
+            if (plugin.astra() != null && why != SpectatorSessions.End.DISABLE) plugin.astra().projectionEnded(p, why);
         } else {
             GemSounds.play(plugin, "astra.unbounded-exit", p.getLocation());
-            // no gem disable on the way out any more: the ride is only unbounded.seconds (its own cooldown still applies)
+            if (plugin.astra() != null && why != SpectatorSessions.End.DISABLE) plugin.astra().unboundedEnded(p, why); // the cooldown, the haunting (A3)
         }
     }
 
@@ -327,7 +358,8 @@ final class AstralSpectate implements Listener {
         if (body != null && body.isValid()) body.remove();
         hosts.remove(id);
         hostLast.remove(id);
-        tagged.remove(id);
+        borders.remove(id);
+        projectedAt.remove(id);
     }
 
     /** Everyone riding inside {@code host} comes out where they were. */
@@ -368,18 +400,49 @@ final class AstralSpectate implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline() && !busy(p)) restoreRecord(p); });
     }
 
+    /** Sneaking: out of Unbounded; back from a projection (as a left-click is, in case a spectator's click never arrives). */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSneak(PlayerToggleSneakEvent e) {
-        if (e.isSneaking() && busy(e.getPlayer())) end(e.getPlayer(), SpectatorSessions.End.SNEAK);
+        if (!e.isSneaking() || !busy(e.getPlayer())) return;
+        end(e.getPlayer(), projecting(e.getPlayer()) ? SpectatorSessions.End.RETURN : SpectatorSessions.End.SNEAK);
     }
 
-    /** No possessing: while projected the click tags a player instead; while Unbounded the camera stays in them. */
+    /** Chapter 3: a left-click while projected takes you back to your body. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onReturnClick(PlayerInteractEvent e) {
+        if (e.getAction() != Action.LEFT_CLICK_AIR && e.getAction() != Action.LEFT_CLICK_BLOCK) return;
+        if (returnable(e.getPlayer())) end(e.getPlayer(), SpectatorSessions.End.RETURN);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onReturnSwing(PlayerAnimationEvent e) {
+        if (e.getAnimationType() == PlayerAnimationType.ARM_SWING && returnable(e.getPlayer())) end(e.getPlayer(), SpectatorSessions.End.RETURN);
+    }
+
+    private boolean returnable(Player p) {
+        Long at = projectedAt.get(p.getUniqueId());
+        return projecting(p) && (at == null || System.currentTimeMillis() - at >= 500);
+    }
+
+    /** Chapter 3: whoever is riding inside a player who gets hurt comes out on them. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHostHurt(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player host) || hosts.isEmpty()) return;
+        for (Map.Entry<UUID, UUID> en : new ArrayList<>(hosts.entrySet())) {
+            if (!en.getValue().equals(host.getUniqueId())) continue;
+            Player rider = Bukkit.getPlayer(en.getKey());
+            if (rider != null) Bukkit.getScheduler().runTask(plugin, () -> { if (unbounded(rider)) end(rider, SpectatorSessions.End.HOST_HIT); });
+        }
+    }
+
+    /** Spectating while projected is a Spook (Chapter 3); while Unbounded the camera stays in them. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onSpectate(PlayerStartSpectatingEntityEvent e) {
         Player p = e.getPlayer();
         if (projecting(p)) {
             e.setCancelled(true);
-            if (e.getNewSpectatorTarget() instanceof Player o) tryTag(p, o);
+            Entity target = e.getNewSpectatorTarget();
+            Bukkit.getScheduler().runTask(plugin, () -> { if (projecting(p)) spook(p, target); });
         } else if (unbounded(p)) {
             UUID h = hosts.get(p.getUniqueId());
             if (h == null || !h.equals(e.getNewSpectatorTarget().getUniqueId())) e.setCancelled(true);
@@ -421,31 +484,15 @@ final class AstralSpectate implements Listener {
         return null;
     }
 
-    /**
-     * Hits on the body go to you (projection.body-takes-hits): attacks, arrows and explosions. One that would kill you
-     * ends the projection first and lands on you in your body. Anything else (falling, drowning ...) can't hurt it.
-     */
+    /** Chapter 3: a hit on your body pulls you back into it (cooldown 2:30). The body itself can't be hurt. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onBodyHit(EntityDamageEvent e) {
         UUID owner = ownerOf(e.getEntity());
         if (owner == null) return;
-        double dealt = e.getFinalDamage(), raw = e.getDamage();
         e.setCancelled(true);
-        boolean hit = e instanceof EntityDamageByEntityEvent || e.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION;
-        if (!hit || !plugin.getConfig().getBoolean("astra.projection.body-takes-hits", true) || dealt <= 0) return;
+        if (!(e instanceof EntityDamageByEntityEvent) && e.getCause() != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) return;
         Player p = Bukkit.getPlayer(owner);
-        if (p == null) return;
-        if (e.getEntity() instanceof LivingEntity body) body.playHurtAnimation(0);
-        Entity source = e instanceof EntityDamageByEntityEvent by ? by.getDamager() : null;
-        if (p.getHealth() - dealt <= 0) {
-            end(p, SpectatorSessions.End.BODY_HIT); // back in your body, and the hit lands on you there
-            if (source != null) p.damage(raw, source);
-            else p.damage(raw);
-            return;
-        }
-        p.setHealth(Math.max(0.5, p.getHealth() - dealt));
-        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.8f, 1.0f);
-        p.sendActionBar(Component.text("Your body is being hit!", NamedTextColor.RED));
+        if (p != null && projecting(p)) end(p, SpectatorSessions.End.BODY_HIT);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

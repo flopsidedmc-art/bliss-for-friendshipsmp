@@ -90,17 +90,8 @@ public class GemListener implements Listener {
         if (blurClones == null) blurClones = new BlurClones(plugin);
         return blurClones;
     }
-    // Astra systems (user-supplied kit). Abilities are offhand-right-click only.
+    // The gem disable (Astra's daggers, Unbounded, Spook and Void; Strength's Nullify; the Gold Gem's Snap; Relay).
     private final Map<UUID, Long> gemDisabledUntil = new HashMap<>();
-    private final Map<UUID, Long> unboundedLast = new HashMap<>(); // Unbounded: 30 s between uses (AstralSpectate does the rest)
-    private final Map<UUID, Long> voidCooldown = new HashMap<>();
-    private final Map<UUID, Integer> astraRightTick = new HashMap<>(); // one Astra right-click a tick (a click on a player arrives twice)
-    private final Set<UUID> daggerShots = new HashSet<>();
-    // Astra Daggers (T2): a fan of 5 behind you, summoned by the first throw (Volley)
-    private final Map<UUID, Volley> volleys = new HashMap<>();
-    private final Map<UUID, Long> astraDaggerFireCooldown = new HashMap<>();
-    private final Set<ItemDisplay> flyingDaggers = new HashSet<>(); // dagger models following their arrows, or fading out
-    private static final int ASTRA_DAGGER_CMD = 12350; // the pack's Astra dagger (blissgems:custom/astra_dagger), not the Spirit Dagger
     // Life systems (user-supplied kit). Vortex is offhand-right-click only.
     private final Map<UUID, Double> heartOrig = new HashMap<>();
     private final Map<UUID, Long> heartUntil = new HashMap<>();
@@ -182,13 +173,18 @@ public class GemListener implements Listener {
             case "vortex" -> 60;
             case "bash" -> 75; // Chapter 3's Breezy Bash, both versions: 1:15
             case "dash" -> 45; // Chapter 3's Dash
-            case "daggers" -> 90;
-            case "projection" -> 60; // its tags lock gems
+            case "daggers" -> 90; // Chapter 3's Phantom Daggers: 1:30 after the fifth
+            case "daggers-unused" -> 275; // Chapter 3: 4:35 when they go unthrown (50 s)
+            case "unbounded" -> 270; // Chapter 3's Unbounded: 4:30 (the daggers' cooldown)
+            case "projection" -> 225; // Chapter 3's Astral Projection: 3:45 while you're out
+            case "projection-return" -> 120; // back with a left-click: 2:00
+            case "projection-spook", "projection-hit" -> 150; // after a Spook, or a hit on your body: 2:30
+            case "void" -> 150; // Chapter 3's Astral Void: 2:30 (Projection's cooldown)
             case "frailer" -> 90; // Chapter 3's Frailer: 1:30 (shares its cooldown with Nullify)
             case "chad" -> 150; // Chapter 3's Chad Strength, both versions: 2:30
             case "bounty" -> 180; // Chapter 3's Bounty Hunter: 3:00 (ST2)
             case "unfortunate", "itemlock" -> 70; // Chapter 3's Unfortune and Item Lock: 1:10, one cooldown
-            case "nullify", "heartdrainer", "circle", "void", "overdrive" -> 120;
+            case "nullify", "heartdrainer", "circle", "overdrive" -> 120;
             case "fireball" -> 150; // Chapter 3: 2:30 (Meteor Shower shares it)
             case "meteor" -> 105; // Chapter 3: 1:45
             case "cozy" -> 60; // Chapter 3: 1:00
@@ -273,6 +269,9 @@ public class GemListener implements Listener {
 
     /** A cooldown that runs from when a timed power ends: {@code extraMs} (its duration) is added untouched (Crisp). */
     void cooldownStart(Player p, String key, int energy, long extraMs) { cdStart(p, key, extraMs + cooldownMs(key, energy)); }
+
+    /** A cooldown of exactly {@code ms}, whatever the energy (Dimensional Drift, flat as in Chapter 3). */
+    void cooldownStartFlat(Player p, String key, long ms) { cdStart(p, key, ms); }
 
     /** A cooldown's length in whole seconds, for the chat lines that name it (Double Jump). */
     long cooldownSeconds(String key, int energy) { return Math.round(cooldownMs(key, energy) / 1000.0); }
@@ -464,14 +463,6 @@ public class GemListener implements Listener {
                 continue;
             }
 
-            // The Drift horse never carries anyone through a Pantheon event: dismounted and gone.
-            if (p.getVehicle() != null && p.getVehicle().getPersistentDataContainer().has(DRIFT_HORSE, org.bukkit.persistence.PersistentDataType.BYTE)
-                    && plugin.inPantheonEvent(p)) {
-                Entity horse = p.getVehicle();
-                horse.eject();
-                horse.remove();
-            }
-
             // Actionbar for held gem (accurate live status)
             ItemStack held = heldGem(p);
             if (held != null && !plugin.hudHeld(p)) { // a one-off message (1.5 s) or a Pantheon event's own HUD has the bar
@@ -561,9 +552,10 @@ public class GemListener implements Listener {
                         hudEntry(ability, cdRemain(p, "doublejump"), false),
                         hudEntry(icon(type, "right"), cdRemain(p, "dash"), false)));
             }
-            case ASTRA -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "daggers"), volleys.containsKey(id)),
-                    hudEntry(ability, cdRemain(p, "drift"), plugin.astral() != null && plugin.astral().unbounded(p)),
+            case ASTRA -> bar.addAll(HudStatus.gemBar(t2, // Daggers and Unbounded share one cooldown, Projection and Void another
+                    hudEntry(icon(type, "left"), cdRemain(p, "daggers"), plugin.astra() != null && plugin.astra().daggersOut(p)
+                            || plugin.astral() != null && plugin.astral().unbounded(p)),
+                    hudEntry(ability, cdRemain(p, "drift"), plugin.astra() != null && plugin.astra().drifting(p)),
                     hudEntry(icon(type, "right"), cdRemain(p, "projection"), isProjecting(p))));
             case LIFE -> bar.addAll(HudStatus.gemBar(t2,
                     hudEntry(icon(type, "left"), cdRemain(p, "heartdrainer"), false),
@@ -713,7 +705,6 @@ public class GemListener implements Listener {
         restoreHearts(p); // a heart lock running out while they're away would never put them back
         if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
         trackAlertUntil.remove(p.getUniqueId());
-        clearAstraDaggers(p.getUniqueId());
         plugin.forgetHold(p.getUniqueId());
         if (plugin.eventBlock() != null) plugin.eventBlock().forget(p.getUniqueId());
     }
@@ -860,20 +851,15 @@ public class GemListener implements Listener {
             return;
         }
 
-        // Astra routing (T2 powers, AstraMath.route): Daggers [Left-click]; Unbounded [Right-click a player];
-        // Astral Void [Right-click anywhere else]; Astral Projection [Sneak + right-click]. Drift is off-hand only.
+        // Astra (Chapter 3, AstraPower): Phantom Daggers [Left-click]; Unbounded [Hit a player] (AstraPower's hit);
+        // Astral Void [Right-click an entity: onEntityInteract, or here when one is under the crosshair]; Astral
+        // Projection [Right-click anywhere else]. Dimensional Drift is the off hand's.
         if (type == GemType.ASTRA) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            if (left) {
-                long rem = cdRemain(p, "daggers");
-                if (rem > 0) { /* Silenced */ return; }
-                handleAstraDaggers(p, energy); // the cooldown starts after the fifth, or when the rest fade
-                return;
-            }
-            astraRight(p, targetedEntity(p, 5), energy);
+            if (plugin.astra() == null) return;
+            if (tier < 2) { plugin.chat().needTier2(p, "astra", "&#A01FFF"); return; }
+            if (left) { plugin.astra().daggersClick(p, energy); return; } // B16 in there: a hit is Unbounded
+            Entity at = p.getTargetEntity(3);
+            plugin.astra().rightClick(p, at instanceof LivingEntity && !(at instanceof org.bukkit.entity.ArmorStand) ? at : null, energy);
             return;
         }
 
@@ -966,13 +952,8 @@ public class GemListener implements Listener {
             plugin.puff().doubleJump(p, energy); // its cooldown starts when you land
             return;
         }
-        if (type == GemType.ASTRA) {
-            if (isGemDisabled(p)) { /* Silenced */ return; }
-            long rem = cdRemain(p, "drift");
-            if (rem > 0) { /* Silenced */ return; }
-            if (plugin.eventRefuses(p, "drift")) return;
-            cdStart(p, "drift", Math.max(0, plugin.getConfig().getInt("cooldowns.drift", 45)) * 1000L); // flat: no energy multiplier
-            useDimensionalDrift(p, tier, energy);
+        if (type == GemType.ASTRA) { // Dimensional Drift (both tiers): its cooldown, refusals and messages are in AstraPower
+            if (plugin.astra() != null) plugin.astra().drift(p, energy);
             return;
         }
         if (type == GemType.LIFE) {
@@ -985,227 +966,6 @@ public class GemListener implements Listener {
         if (type == GemType.FLUX && plugin.flux() != null) plugin.flux().burst(p, energy); // its cooldown and message there
     }
 
-    // ---------- Astra Daggers (T2): no daggers until you use them ----------
-
-    /** One volley: the daggers still waiting behind you (left to right; null once thrown) and when you last threw. */
-    private static final class Volley {
-        final ItemDisplay[] waiting = new ItemDisplay[AstraMath.DAGGERS];
-        int thrown;
-        long lastAt;
-        float yaw;
-    }
-
-    private static final float FAN_SCALE = 0.5f;
-    private long daggerTicks;
-
-    /**
-     * Every tick: a gem swap, a projection or daggers.linger-seconds without a throw ends the volley (the cooldown
-     * starts as if all 5 were thrown). Every 2 ticks the waiting daggers glide after you (each move smoothed by the
-     * client over 2 ticks) and turn with you (an interpolated pose), instead of snapping every tick.
-     */
-    void tickAstraDaggers() { // its own every-tick task (SoulboundGemsPlugin): the gem tick only runs every 10 ticks
-        if (volleys.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        long linger = (long) (plugin.getConfig().getDouble("astra.daggers.linger-seconds", 8.0) * 1000);
-        boolean move = (++daggerTicks & 1) == 0; // every 2 ticks of this task, whatever the server's tick count
-        for (UUID id : new ArrayList<>(volleys.keySet())) {
-            Player p = Bukkit.getPlayer(id);
-            Volley v = volleys.get(id);
-            if (p == null || v == null) { endVolley(id, false); continue; }
-            ItemStack gem = p.getInventory().getItemInMainHand();
-            boolean holding = gems.isGem(gem) && gems.getType(gem) == GemType.ASTRA && gems.getTier(gem) >= 2;
-            if (!holding || p.isDead() || p.getGameMode() == org.bukkit.GameMode.SPECTATOR) { endVolley(id, true); continue; }
-            if (AstraMath.lingered(v.lastAt, now, linger)) { endVolley(id, true); continue; }
-            if (move) follow(p, v, false);
-        }
-    }
-
-    /** The fan of 5 appears behind your shoulders, tips forward, growing in over a few ticks. */
-    private Volley summonVolley(Player p) {
-        Volley v = new Volley();
-        v.lastAt = System.currentTimeMillis();
-        v.yaw = p.getLocation().getYaw();
-        Location anchor = unturned(p.getLocation());
-        for (int i = 0; i < AstraMath.DAGGERS; i++) {
-            final int slot = i;
-            v.waiting[i] = p.getWorld().spawn(anchor, ItemDisplay.class, d -> {
-                d.setItemStack(createAstraDaggerItem());
-                d.setPersistent(false);
-                d.setBrightness(new Display.Brightness(15, 15));
-                d.setTeleportDuration(2);
-                d.setTransformation(fanPose(slot, v.yaw, 0f)); // nothing yet: it grows in (the fade-in)
-            });
-        }
-        volleys.put(p.getUniqueId(), v);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> follow(p, v, true), 1L);
-        GemSounds.play(plugin, "astra.daggers-summon", p.getLocation());
-        return v;
-    }
-
-    /** Dagger {@code i} of the fan at this yaw: its spot behind you (AstraMath.fanSlot), tip pointing the way you face. */
-    static Transformation fanPose(int i, float yaw, float scale) {
-        Vector off = AstraMath.turned(AstraMath.fanSlot(i), yaw);
-        double r = Math.toRadians(yaw);
-        Transformation pose = daggerPose(new Vector(-Math.sin(r), 0, Math.cos(r)), scale);
-        Vector3f t = new Vector3f((float) off.getX(), (float) off.getY(), (float) off.getZ()).add(pose.getTranslation());
-        return new Transformation(t, pose.getLeftRotation(), pose.getScale(), pose.getRightRotation());
-    }
-
-    /** The waiting daggers move with you (a 2-tick client-side glide) and turn with you (an interpolated pose). */
-    private void follow(Player p, Volley v, boolean grow) {
-        if (volleys.get(p.getUniqueId()) != v || !p.isOnline()) return;
-        Location anchor = unturned(p.getLocation());
-        float yaw = p.getLocation().getYaw();
-        float turn = (yaw - v.yaw) % 360f;
-        if (turn > 180) turn -= 360;
-        if (turn < -180) turn += 360;
-        boolean pose = grow || Math.abs(turn) > 1.5f;
-        for (int i = 0; i < v.waiting.length; i++) {
-            ItemDisplay d = v.waiting[i];
-            if (d == null || !d.isValid()) continue;
-            if (!d.getWorld().equals(p.getWorld())) { d.remove(); v.waiting[i] = null; continue; }
-            d.teleport(anchor);
-            if (pose) {
-                d.setInterpolationDelay(0);
-                d.setInterpolationDuration(grow ? 4 : 3);
-                d.setTransformation(fanPose(i, yaw, FAN_SCALE));
-            }
-        }
-        if (pose) v.yaw = yaw;
-    }
-
-    /** The volley is over: the daggers still waiting fade out (or just go), and the cooldown starts as if all 5 were thrown. */
-    private void endVolley(UUID id, boolean fade) {
-        Volley v = volleys.remove(id);
-        if (v == null) return;
-        for (ItemDisplay d : v.waiting) {
-            if (d == null || !d.isValid()) continue;
-            if (!fade) { d.remove(); continue; }
-            Transformation t = d.getTransformation();
-            d.setInterpolationDelay(0);
-            d.setInterpolationDuration(5);
-            d.setTransformation(new Transformation(t.getTranslation(), t.getLeftRotation(), new Vector3f(), t.getRightRotation()));
-            flyingDaggers.add(d);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (d.isValid()) d.remove(); flyingDaggers.remove(d); }, 6L);
-        }
-        Player p = Bukkit.getPlayer(id);
-        if (p != null && cdRemain(p, "daggers") <= 0) {
-            ItemStack gem = findGem(p);
-            cdStart(p, "daggers", cooldownMs("daggers", gem != null ? gems.getEnergy(gem) : 10));
-        }
-    }
-
-    private ItemStack createAstraDaggerItem() {
-        ItemStack item = new ItemStack(Material.NAUTILUS_SHELL);
-        ItemMeta meta = item.getItemMeta();
-        meta.setCustomModelData(ASTRA_DAGGER_CMD);
-        item.setItemMeta(meta);
-        return item;
-    }
-
-    private void clearAstraDaggers(UUID id) {
-        endVolley(id, false);
-        astraDaggerFireCooldown.remove(id);
-    }
-
-    /** Throws the next waiting dagger from behind you, tip first, at where you're looking. False if none was thrown. */
-    public boolean fireAstraDagger(Player p) {
-        Volley v = volleys.get(p.getUniqueId());
-        if (v == null) return false;
-        Long spacing = astraDaggerFireCooldown.get(p.getUniqueId());
-        if (spacing != null && spacing > System.currentTimeMillis()) return false; // one click can arrive as two events
-        int index = -1;
-        for (int i = 0; i < v.waiting.length; i++) if (v.waiting[i] != null && v.waiting[i].isValid()) { index = i; break; }
-        if (index < 0) return false;
-        ItemDisplay dagger = v.waiting[index];
-        v.waiting[index] = null;
-        World w = p.getWorld();
-        Location launchLoc = unturned(p.getLocation()).add(AstraMath.turned(AstraMath.fanSlot(index), p.getLocation().getYaw()));
-        dagger.remove();
-        // Aim at what's under the crosshair (it starts behind you, so a throw parallel to your look would miss it)
-        Location eye = p.getEyeLocation();
-        Vector look = eye.getDirection().normalize();
-        var hit = w.rayTrace(eye, look, 64, org.bukkit.FluidCollisionMode.NEVER, true, 0.2,
-                en -> en instanceof LivingEntity && !en.getUniqueId().equals(p.getUniqueId()));
-        Vector aim = hit != null ? hit.getHitPosition() : eye.toVector().add(look.clone().multiply(64));
-        Vector dir = aim.subtract(launchLoc.toVector());
-        if (dir.lengthSquared() < 1e-6) dir = look.clone();
-        dir.normalize();
-        // A spectral arrow does the flying and the hit, hidden from everyone; the pack's dagger model flies in its place.
-        org.bukkit.entity.SpectralArrow arrow = w.spawn(launchLoc, org.bukkit.entity.SpectralArrow.class, a -> {
-            a.setVisibleByDefault(false);
-            a.setShooter(p); // the hit handler needs the shooter to disable their gem
-            a.setPickupStatus(org.bukkit.entity.AbstractArrow.PickupStatus.DISALLOWED);
-            a.setDamage(1.0); // the hit itself is replaced by astra.dagger-hit-damage (onHit)
-            a.setCritical(true);
-        });
-        double speed = plugin.getConfig().getDouble("astra.dagger-speed", 3.0);
-        arrow.setVelocity(dir.multiply(speed));
-        daggerShots.add(arrow.getUniqueId());
-        flyDaggerModel(arrow);
-        v.thrown++;
-        v.lastAt = System.currentTimeMillis();
-        GemSounds.play(plugin, "astra.daggers", launchLoc);
-        w.spawnParticle(Particle.PORTAL, launchLoc, 10, 0.2, 0.2, 0.2, 0.1);
-        astraDaggerFireCooldown.put(p.getUniqueId(), System.currentTimeMillis() + 300L);
-        return true;
-    }
-
-    /** The pack's Astra dagger, tip first, following its (hidden) arrow; it sticks in a wall for a second, then goes. */
-    private void flyDaggerModel(org.bukkit.entity.AbstractArrow arrow) {
-        float scale = 0.8f;
-        ItemDisplay model = arrow.getWorld().spawn(unturned(arrow.getLocation()), ItemDisplay.class, d -> {
-            d.setItemStack(createAstraDaggerItem());
-            d.setPersistent(false);
-            d.setBrightness(new Display.Brightness(15, 15));
-            d.setTeleportDuration(1);
-            d.setInterpolationDuration(1);
-            d.setTransformation(daggerPose(arrow.getVelocity(), scale));
-        });
-        flyingDaggers.add(model);
-        new org.bukkit.scheduler.BukkitRunnable() {
-            int age, stuck;
-            @Override public void run() {
-                if (!model.isValid() || !arrow.isValid() || ++age > 200) { finish(); return; }
-                if (arrow.isInBlock()) { if (++stuck > 20) finish(); return; } // stays stuck where it hit, then goes
-                model.teleport(unturned(arrow.getLocation()));
-                Vector v = arrow.getVelocity();
-                if (v.lengthSquared() > 1.0e-4) { model.setInterpolationDelay(0); model.setTransformation(daggerPose(v, scale)); }
-            }
-            private void finish() {
-                if (model.isValid()) model.remove();
-                flyingDaggers.remove(model);
-                if (arrow.isValid() && arrow.isInBlock()) arrow.remove();
-                cancel();
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
-    }
-
-    /**
-     * Turns the Astra dagger model (blade along +Y, tip at the top, flat face toward +Z) so the tip points along
-     * {@code v} with the flat face sideways, then centres the model on the display.
-     */
-    static Transformation daggerPose(Vector v, float scale) {
-        Vector3f tip = new Vector3f((float) v.getX(), (float) v.getY(), (float) v.getZ());
-        if (tip.lengthSquared() < 1.0e-6f) tip.set(0, 1, 0);
-        tip.normalize();
-        Vector3f side = new Vector3f(-tip.z, 0, tip.x);
-        if (side.lengthSquared() < 1.0e-6f) side.set(1, 0, 0); else side.normalize();
-        Vector3f x = new Vector3f(tip).cross(side);
-        Quaternionf rot = new Quaternionf().setFromNormalized(new Matrix3f(x, tip, side));
-        // The model's middle sits at (8.5, 5.5, 6.5) px, not the item's centre (8, 8, 8): move it back onto the display.
-        Vector3f centre = new Vector3f(-0.5f / 16, 2.5f / 16, 1.5f / 16).mul(scale).rotate(rot);
-        return new Transformation(centre, rot, new Vector3f(scale, scale, scale), new Quaternionf());
-    }
-
-    private static Location unturned(Location at) {
-        Location l = at.clone();
-        l.setYaw(0);
-        l.setPitch(0);
-        return l;
-    }
-
-    /** Plugin disable: the waiting, fading and flying dagger models go (they're never saved, but a reload would leave them). */
     /** A heart lock ends now (logout, plugin disable): their own max health back. */
     private void restoreHearts(Player p) {
         Double orig = heartOrig.remove(p.getUniqueId());
@@ -1222,9 +982,6 @@ public class GemListener implements Listener {
         }
         savePockets(); // what's in everyone's Pockets survives the restart
         if (blurClones != null) blurClones.removeAll(); // every Blur clone is gone
-        for (UUID id : new ArrayList<>(volleys.keySet())) clearAstraDaggers(id);
-        for (ItemDisplay d : flyingDaggers) if (d.isValid()) d.remove();
-        flyingDaggers.clear();
     }
 
     // ================= WEALTH (user kit, abilities offhand-only) =================
@@ -1340,7 +1097,7 @@ public class GemListener implements Listener {
         for (Entity en : e.getEntities()) blurClones.forget(en);
     }
 
-    // ================= ASTRA (user kit, Drift offhand-only) =================
+    // ================= the gem disable (Astra and others) =================
 
     public boolean isGemDisabled(Player p) {
         Long until = gemDisabledUntil.get(p.getUniqueId());
@@ -1373,151 +1130,21 @@ public class GemListener implements Listener {
         }
     }
 
-    private static final org.bukkit.NamespacedKey DRIFT_HORSE = new org.bukkit.NamespacedKey("soulboundgems", "drift_horse");
-
-    /** The Drift horse drops nothing (its saddle was free). */
-    @EventHandler
-    public void onDriftHorseDeath(org.bukkit.event.entity.EntityDeathEvent e) {
-        if (!e.getEntity().getPersistentDataContainer().has(DRIFT_HORSE, org.bukkit.persistence.PersistentDataType.BYTE)) return;
-        e.getDrops().clear();
-        e.setDroppedExp(0);
-    }
-
-    /** Dimensional Drift [offhand right-click]: the ghost horse ride for 5s, at both tiers. */
-    private void useDimensionalDrift(Player p, int tier, int energy) {
-        GemSounds.play(plugin, "astra.dimensional-drift", p.getLocation());
-        org.bukkit.entity.Horse horse = p.getWorld().spawn(p.getLocation(), org.bukkit.entity.Horse.class);
-        horse.setPersistent(false); // never saved: a stop mid-ride can't leave a tame saddled horse behind
-        horse.getPersistentDataContainer().set(DRIFT_HORSE, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
-        horse.setAdult();
-        horse.setTamed(true);
-        horse.getInventory().setSaddle(new ItemStack(Material.SADDLE));
-        horse.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 140, 0, false, false, false));
-        horse.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 140, 3, true, false, false));
-        horse.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 140, 3, true, false, false));
-        horse.addPassenger(p);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 100, 0, false, false, false));
-        used(p, GemNames.tx("Dimensional Drift"));
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            horse.remove();
-            p.sendMessage(ChatColor.GRAY + "The drift fades...");
-        }, 5 * 20L);
-    }
-
-    /** Daggers [Left-click]: the first click summons the fan of 5 behind you and throws one; each click after throws the next. */
-    private void handleAstraDaggers(Player p, int energy) {
-        Volley v = volleys.get(p.getUniqueId());
-        if (v == null) v = summonVolley(p);
-        if (!fireAstraDagger(p)) return;
-        used(p, GemNames.tx("Daggers"));
-        if (v.thrown >= AstraMath.DAGGERS) endVolley(p.getUniqueId(), false); // the fifth: the cooldown starts
-    }
-
-    /**
-     * Astra's Tier 2 right-click (AstraMath.route), from either click event: a right-click on a player can arrive as
-     * an entity click and an air click in the same tick, so only the first counts.
-     */
-    private void astraRight(Player p, Player onPlayer, int energy) {
-        int tick = Bukkit.getCurrentTick();
-        Integer last = astraRightTick.put(p.getUniqueId(), tick);
-        if (last != null && last == tick) return;
-        switch (AstraMath.route(false, true, p.isSneaking(), onPlayer != null)) {
-            case PROJECTION -> useProjection(p, energy);
-            case UNBOUNDED -> useUnbounded(p, onPlayer);
-            case VOID -> tryAstralVoid(p, energy);
-            default -> { }
+    /** Astra's Phantom Daggers (Chapter 3): each hit adds to what's left of the disable instead of restarting it. */
+    void stackGemDisable(Player p, long addMs, String reason) {
+        if (plugin.mythics().heldMythicType(p) == GemType.RELAY) return; // Relay: Clean Signal
+        boolean already = isGemDisabled(p);
+        long now = System.currentTimeMillis();
+        gemDisabledUntil.put(p.getUniqueId(), AstraMath.stackedUntil(gemDisabledUntil.get(p.getUniqueId()), now, addMs));
+        if (!already) {
+            p.sendMessage(ChatColor.DARK_PURPLE + "Your gem is disabled (" + reason + ")!");
+            GemSounds.playTo(plugin, "general.gem-disabled", p);
         }
     }
 
-    /** Unbounded [Right-click a player] T2: your camera goes inside them for unbounded.seconds (AstralSpectate). 30 s between uses. */
-    private void useUnbounded(Player p, Player host) {
-        long now = System.currentTimeMillis();
-        Long last = unboundedLast.get(p.getUniqueId());
-        if (last != null && now - last < 30_000) return;
-        if (plugin.eventRefuses(p, "unbounded")) return;
-        if (plugin.inPantheonEvent(host)) { if (plugin.eventBlock() != null) plugin.eventBlock().say(p); return; } // never into an event
-        if (plugin.astral() == null || !plugin.astral().startUnbounded(p, host)) return;
-        unboundedLast.put(p.getUniqueId(), now);
-        usedOn(p, GemNames.tx("Unbounded"), host.getName());
-    }
-
-    /** Coming out of Unbounded darkens your own gem for 30 s (as before). */
+    /** Out of your body (Astral Projection, AstralSpectate). */
     public boolean isProjecting(Player p) {
         return plugin.astral() != null && plugin.astral().projecting(p);
-    }
-
-    /** Astral Projection [Sneak + right-click] T2: out of your body as a spectator, your body left behind (AstralSpectate). */
-    private void useProjection(Player p, int energy) {
-        if (cdRemain(p, "projection") > 0) return; // Silenced
-        if (plugin.eventRefuses(p, "projection")) return;
-        if (plugin.astral() == null || !plugin.astral().startProjection(p)) return;
-        endVolley(p.getUniqueId(), false);
-        cdStart(p, "projection", cooldownMs("projection", energy));
-        used(p, GemNames.tx("Astral Projection"));
-    }
-
-    /** Astral Void [Right-click anywhere that isn't a player] T2: the same mass gem disable as before, around you. */
-    private void tryAstralVoid(Player p, int energy) {
-        if (remain(voidCooldown, p.getUniqueId()) > 0) return; // Silenced: right-clicking the air is common
-        voidCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("void", energy)));
-        useAstralVoid(p, p.getLocation(), energy);
-    }
-
-    private static final EquipmentSlot[] PHASE_SLOTS = {EquipmentSlot.HAND, EquipmentSlot.OFF_HAND, EquipmentSlot.HEAD,
-            EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-
-    /**
-     * Phasing: a ring flashes at your waist and you're gone for astra.phasing.vanish-ticks, armour and held items too.
-     * The items are hidden only on other players' screens (client-side equipment changes), then the real ones are
-     * sent back; your own items are never touched.
-     */
-    private void phase(Player p) {
-        Location c = p.getLocation().add(0, 1.0, 0);
-        Particle.DustOptions purple = new Particle.DustOptions(Color.fromRGB(0x9B, 0x5C, 0xE6), 1.0f);
-        Particle.DustOptions white = new Particle.DustOptions(Color.WHITE, 0.8f);
-        for (int i = 0; i < 24; i++) {
-            double a = i * Math.PI * 2 / 24;
-            Location at = c.clone().add(Math.cos(a) * 0.85, 0, Math.sin(a) * 0.85);
-            p.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, i % 3 == 0 ? white : purple);
-            if (i % 2 == 0) p.getWorld().spawnParticle(Particle.PORTAL, at, 1, 0, 0, 0, 0.05);
-        }
-        GemSounds.play(plugin, "astra.phasing", c);
-        int ticks = plugin.getConfig().getInt("astra.phasing.vanish-ticks", 8);
-        if (ticks <= 0) return;
-        if (!p.hasPotionEffect(PotionEffectType.INVISIBILITY))
-            p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, ticks, 0, true, false, false));
-        Map<EquipmentSlot, ItemStack> none = new java.util.EnumMap<>(EquipmentSlot.class);
-        for (EquipmentSlot s : PHASE_SLOTS) none.put(s, new ItemStack(Material.AIR));
-        List<Player> viewers = new ArrayList<>();
-        for (Player o : p.getWorld().getPlayers()) {
-            if (o.equals(p) || o.getLocation().distanceSquared(p.getLocation()) > 128 * 128) continue;
-            o.sendEquipmentChange(p, none);
-            viewers.add(o);
-        }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline()) return;
-            Map<EquipmentSlot, ItemStack> real = new java.util.EnumMap<>(EquipmentSlot.class);
-            for (EquipmentSlot s : PHASE_SLOTS) {
-                ItemStack it = p.getInventory().getItem(s);
-                real.put(s, it == null ? new ItemStack(Material.AIR) : it);
-            }
-            for (Player o : viewers) if (o.isOnline() && o.getWorld().equals(p.getWorld())) o.sendEquipmentChange(p, real);
-        }, ticks);
-    }
-
-    /** Astral Void: disable untrusted gems in a radius. */
-    private void useAstralVoid(Player p, Location around, int energy) {
-        int radius = 10;
-        int hit = 0;
-        for (Entity e : around.getWorld().getNearbyEntities(around, radius, radius / 2, radius)) {
-            if (!(e instanceof Player o)) continue;
-            if (o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
-            disableGem(o, 20_000L, GemNames.tx("Astral Void"));
-            hit++;
-        }
-        GemSounds.play(plugin, "astra.astral-void", p.getLocation());
-        p.getWorld().spawnParticle(Particle.DRAGON_BREATH, around, 60, 3, 2, 3, 0.1);
-        usedGroup(p, GemNames.tx("Astral Void"), hit);
     }
 
     // ================= LIFE (user kit, Vortex offhand-only) =================
@@ -1654,7 +1281,6 @@ public class GemListener implements Listener {
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
             case FLUX -> fluxFire(p, energy);
-            case ASTRA -> handleAstraDaggers(p, energy);
             case LIFE -> {
                 double heal = Math.min(p.getMaxHealth() - p.getHealth(), 4.0);
                 p.setHealth(p.getHealth() + heal);
@@ -1871,33 +1497,6 @@ public class GemListener implements Listener {
 
     @EventHandler
     public void onHit(EntityDamageByEntityEvent e) {
-        // Phasing: Astra holders dodge hits (10% T1 / 15% T2)
-        if (e.getEntity() instanceof Player phaseVictim && !isGemDisabled(phaseVictim)) {
-            ItemStack vGem = heldGem(phaseVictim);
-            if (vGem == null) vGem = findGem(phaseVictim);
-            if (vGem != null && gems.getType(vGem) == GemType.ASTRA
-                    && EnergyStage.allowsPassives(gems.getEnergy(vGem))) {
-                double dodge = (gems.getTier(vGem) >= 2) ? 0.15 : 0.10;
-                if (Math.random() < dodge) {
-                    e.setCancelled(true);
-                    phase(phaseVictim);
-                    return;
-                }
-            }
-        }
-        // Dagger shots disable gems on hit
-        if (e.getDamager() instanceof org.bukkit.entity.Projectile proj && daggerShots.remove(proj.getUniqueId())) {
-            // The arrow's own damage (base x speed, through armour) is replaced by astra.dagger-hit-damage as an ability hit.
-            e.setCancelled(true);
-            proj.remove(); // a cancelled hit would bounce the arrow back
-            if (proj.getShooter() instanceof Player shooter && e.getEntity() instanceof LivingEntity le
-                    && !le.getUniqueId().equals(shooter.getUniqueId())) {
-                abilityDamage(le, plugin.getConfig().getDouble("astra.dagger-hit-damage", 2.5), shooter);
-                le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 200, 0)); // what the spectral arrow did
-                if (le instanceof Player hit) disableGem(hit, 8_000L, GemNames.tx("Daggers"));
-            }
-            return;
-        }
         if (!(e.getDamager() instanceof Player p)) return;
         ItemStack gem = heldGem(p);
         if (gem == null) return;
@@ -1906,7 +1505,7 @@ public class GemListener implements Listener {
         if (gtype == GemType.WEALTH) return; // Unfortune and Durability Chip: WealthPower
         if (gtype == GemType.SPEED) return; // Blur is armed by a left-click and lands on your next hit (SpeedPower)
         if (gtype == GemType.PUFF) return; // Breezy Bash's hit: PuffPower (the combo float is gone, P3)
-        if (gtype == GemType.ASTRA) return; // Unbounded is a right-click on a player now
+        if (gtype == GemType.ASTRA) return; // Unbounded, Phasing and the daggers' hits: AstraPower
         if (gtype == GemType.LIFE) {
             // Heartlock [Hit] T2: freeze the victim at their current hearts for 15s
             if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem))
@@ -1921,7 +1520,7 @@ public class GemListener implements Listener {
         // Strength: Frailer and Chad Strength's hits are StrengthPower's; Bloodthorns stays off, as in Bliss (ST1)
     }
 
-    /** Right-clicking an entity: Wealth's Amplification; Astra's Unbounded / Astral Void. */
+    /** Right-clicking an entity: Wealth's Amplification, Strength's and Speed's group powers, Overdrive, Astral Void. */
     @EventHandler
     public void onEntityInteract(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
@@ -1953,19 +1552,12 @@ public class GemListener implements Listener {
             plugin.flux().overdrive(p, (LivingEntity) e.getRightClicked(), gems.getEnergy(inHand));
             return;
         }
-        // Astra T2 right-click on someone (AstraMath.route): a player is Unbounded, anything else Astral Void; sneaking, Projection
+        // Astra T2: Astral Void (Chapter 3: right-click an entity), Projection's cooldown (AstraPower guards the double click)
         if (gems.getType(inHand) == GemType.ASTRA && gems.getTier(inHand) >= 2
-                && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p)) {
-            astraRight(p, e.getRightClicked() instanceof Player o ? o : null, gems.getEnergy(inHand));
+                && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p) && plugin.astra() != null) {
+            plugin.astra().rightClick(p, e.getRightClicked(), gems.getEnergy(inHand));
         }
     }
-
-    /** The waiting daggers go on death and on a world change (and the cooldown starts, as if they were thrown). */
-    @EventHandler
-    public void onAstraVolleyDeath(PlayerDeathEvent e) { endVolley(e.getEntity().getUniqueId(), false); }
-
-    @EventHandler
-    public void onAstraVolleyWorld(org.bukkit.event.player.PlayerChangedWorldEvent e) { endVolley(e.getPlayer().getUniqueId(), false); }
 
     /** Mythic gems (Heretic/Auratus) use a command block material; never let them be placed as blocks. */
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -2207,10 +1799,6 @@ public class GemListener implements Listener {
                 } else {
                     gems.setEnergy(kGem, en + plugin.getConfig().getInt("energy.kill-gain", 1));
                     killer.sendMessage(ChatColor.YELLOW + "+1 energy (" + EnergyStage.name(gems.getEnergy(kGem)) + ")");
-                }
-                // Soul Healing: Astra killers drink in a little life
-                if (gems.getType(kGem) == GemType.ASTRA && EnergyStage.allowsPassives(gems.getEnergy(kGem))) {
-                    killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + 4.0));
                 }
             }
         }

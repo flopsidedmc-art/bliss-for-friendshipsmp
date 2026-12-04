@@ -18,15 +18,15 @@ class BalanceConfigTest {
         assertTrue(CFG.getBoolean("ability-damage.pierce-armor", false));
         assertEquals(7.0, CFG.getDouble("mythics.heretic.bloodsaws.damage"));
         assertEquals(11.0, CFG.getDouble("mythics.heretic.bloodlinking.damage"));
-        assertEquals(2.5, CFG.getDouble("astra.dagger-hit-damage"));
+        assertEquals(2.5, CFG.getDouble("astra.daggers.damage")); // true damage (Chapter 3)
         assertEquals(List.of(2.0, 2.0, 3.0, 2.0), CFG.getDoubleList("speed.blur.damage")); // Chapter 3's Blur strikes
         assertFalse(CFG.contains("balance-version"), "the migration writes this; shipping it would skip the migration");
     }
 
     @Test void codeReadsTheSameKeys() throws Exception {
         String gl = Files.readString(Path.of("src/main/java/dev/soulbound/GemListener.java"));
-        for (String k : new String[] {"ability-damage.pierce-armor", "astra.dagger-hit-damage"})
-            assertTrue(gl.contains("\"" + k + "\""), k);
+        assertTrue(gl.contains("\"ability-damage.pierce-armor\""));
+        assertTrue(Files.readString(Path.of("src/main/java/dev/soulbound/AstraPower.java")).contains("cfg(\"daggers.damage\", 2.5)"));
         // The Auratus stays tuned with armour: its hits go through abilityHit, which doesn't pierce.
         assertTrue(gl.contains("abilityDamage(victim, base, source, false);"));
     }

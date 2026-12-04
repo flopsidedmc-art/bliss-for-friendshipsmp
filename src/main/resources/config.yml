@@ -17,11 +17,11 @@ energy:
 
 cooldowns-seconds:
   # Fallbacks only — real values are per-ability in GemListener#cooldownMs.
-  # Abilities: crisp 15, pockets 10, thunderstep 33, doublejump 5, vortex 60,
-  #   burst 35, drift 45 (flat), bounty 35.
-  # Powers: cozy 180, chad 120, nullify 120, fireball 120, itemlock 120,
-  #   richrush 300, amp 240, storm 120, dash 40, bash 60, daggers 90,
-  #   projection 60, heartdrainer 120, circle 120, beam 30 (and Ground), overdrive 120, void 120.
+  # Abilities: crisp 30, pockets 0, thunderstep 33, doublejump 5, vortex 60,
+  #   burst 35, drift 40 (flat), bounty 180.
+  # Powers: cozy 60, chad 150, nullify 120, frailer 90, fireball 150, meteor 105, itemlock 70,
+  #   richrush 600, amp 180, storm 150, blur 90, dash 45, bash 75, daggers 90, unbounded 270,
+  #   projection 225, void 150, heartdrainer 120, circle 120, beam 30 (and Ground), overdrive 120.
   power: 20
   tier2-ability: 35
   # energy 3-4 makes cooldowns 1.5x longer (Cracked/Scratched)
@@ -104,7 +104,10 @@ sounds:
     unbounded-enter: {event: BLOCK_AMETHYST_CLUSTER_PLACE, volume: 0.8, pitch: 0.7, enabled: true}
     unbounded-exit: {event: BLOCK_AMETHYST_CLUSTER_BREAK, volume: 0.8, pitch: 1.3, enabled: true}
     unbounded-whisper: {event: PARTICLE_SOUL_ESCAPE, volume: 0.5, pitch: 0.6, enabled: true}  # the player you enter only: a faint whisper
-    tag-spook: {event: ENTITY_VEX_CHARGE, volume: 0.8, pitch: 0.5, enabled: true, layer: {event: AMBIENT_CAVE, volume: 0.3, pitch: 1.0}}  # the tagged player only
+    tag: {event: BLOCK_AMETHYST_BLOCK_STEP, volume: 0.8, pitch: 1.5, enabled: true}  # you, tagging something while projected (the Spook itself is the warden's "closer")
+    soul-capture: {event: BLOCK_SCULK_CATALYST_BLOOM, volume: 0.8, pitch: 1.4, enabled: true}  # a soul taken in
+    soul-release: {event: ENTITY_VEX_AMBIENT, volume: 0.9, pitch: 0.7, enabled: true}  # a captured soul let out
+    haunt: {event: ENTITY_ALLAY_ITEM_THROWN, volume: 0.9, pitch: 0.5, enabled: true}  # out of Unbounded, haunting who's there
     phasing: {event: ENTITY_ENDERMAN_TELEPORT, volume: 0.4, pitch: 1.8, enabled: true}  # a dodge
   flux: # Flux: lasers, power (Chapter 3's beam sounds; its thunder is left out, as for every gem)
     energy-beam: {event: ENTITY_WARDEN_SONIC_BOOM, volume: 1.0, pitch: 1.0, enabled: true, layer: {event: ENTITY_GENERIC_EXPLODE, volume: 0.9, pitch: 0.75}}  # the beam leaves
@@ -692,26 +695,54 @@ abilities:
     # fails to spawn falls back to the armour stand for that strike.
     clone-type: citizens
 
-# Astra Daggers (T2): 5 hover round you; each left-click fires one (the pack's dagger model, flying tip first).
-# The cooldown (cooldowns.daggers, 90 s) starts after the fifth; then all 5 come back.
-# Astra (Tier 2, gem in the main hand): left-click Daggers; right-click a player Unbounded; right-click anywhere else
-# Astral Void; sneak + right-click Astral Projection. Off-hand right-click: Dimensional Drift (the ghost horse, both tiers).
+# Astra as in Chapter 3 (astra.sk). Tier 2, gem in the main hand: left-click Phantom Daggers; hit a player Unbounded
+# (the daggers' cooldown); right-click an entity Astral Void; right-click anywhere else Astral Projection (Void's
+# cooldown). Off hand: Dimensional Drift (both tiers); sneak + right-click a block lets out a captured soul.
 astra:
-  dagger-speed: 3.0 # blocks per tick
-  dagger-hit-damage: 2.5 # each dagger that hits, x ability-damage.multiplier (7.5), pierces armour; also disables their gem 8 s
-  daggers: # the first left-click summons 5 behind your shoulders and throws one; each click after throws the next
-    linger-seconds: 8 # no throw for this long: the rest fade out and the cooldown starts, as if all 5 were thrown
-  projection: # spectator for a while, your body (your skin and armour) left where you stood; sneak to end it early
-    seconds: 10
-    max-distance: 48 # how far from your body you can go; you're pulled back at the edge
-    tag-range: 4 # left-click a player this close to tag them (instead of the spectator possess)
-    tag-lock-seconds: 6 # a tagged player's gem is disabled this long; they're spooked, and never told who did it
-    max-tags: 3 # per projection, each player once
-    body-takes-hits: true # hits on your body come to you; one that would kill you ends the projection first. false: the body can't be hurt
-  unbounded: # right-click a player: you see through their eyes (spectator), then come out just behind them
-    seconds: 4 # sneak to leave early; leaving disables your own gem for 30 s, as before
-  phasing:
-    vanish-ticks: 8 # a dodge makes you fully invisible this long (armour and held items too), with a purple ring
+  phasing: # the gem anywhere in your inventory: a hit cancelled and you're hidden from everyone for a moment
+    chance-tier1: 0.05
+    chance-tier2: 0.10
+    vanish-ticks: 10 # hidden this long (and nothing can hurt you); Tier 1 is also invisible
+  souls: # Soul Healing and Soul Capture, Astra in the off hand at energy 3+ (A1)
+    seconds: 30 # a kill's purple soul lasts this long
+    pickup-radius: 1.0
+    heal-mob-kill: 4 # HP, walking into your own mob kill's soul (Soul Healing)
+    saturation-mob-kill: 4
+    heal-player-kill: 8 # HP, your own player kill's soul
+    saturation-player-kill: 10
+    heal-capture: 4 # HP, taking in a mob's soul (Soul Capture; anyone with Astra in the off hand)
+    saturation-capture: 3
+    max-stored: 2 # the newest are kept; sneak + right-click a block within 5 lets the newest out (a plain vanilla mob)
+  drift: # Dimensional Drift: an invisible ghost horse; a new one each time you land; sneak ends it (cooldowns.drift-early)
+    seconds: 5
+    no-fall-seconds: 11
+    horse-speed: 0.243
+    horse-jump: 1.2
+    jump-up: 1.5 # the horse's jump throws you off: up, and forward
+    jump-forward: 2.5
+  daggers: # Phantom Daggers (A2): five in a fan in front of you, one thrown per left-click
+    speed: 3.0 # blocks per tick
+    damage: 2.5 # HP, true damage (armour ignored), each dagger that hits
+    knockback: 0.4
+    disable-seconds: 10 # added to their gem's disable, each hit (it stacks)
+    throw-gap-ticks: 7
+    unused-seconds: 50 # not all thrown by then: the rest go, and cooldowns.daggers-unused starts (4:35)
+  unbounded: # hit a player: you ride inside them (spectator); sneak to leave early
+    seconds: 15
+    haunt-radius: 1 # coming out on them: every gem not on your side this close is disabled
+    haunt-seconds: 25
+  projection: # Astral Projection (A4): out of your body as a spectator, your body left where you stood
+    max-seconds: 0 # 0: no limit (Chapter 3); otherwise you're back in your body after this long
+    border-size: 100 # a world border of your own, this wide round your body
+    blinding-blocks: [STONE, GRASS_BLOCK, DIRT, COBBLESTONE] # your head inside one of these: Blindness
+    tag-glow-seconds: 20 # right-click an entity while projected: it glows
+    spook-seconds: 10 # spectate a player while projected: Darkness and their gem disabled this long, then you're back
+  void: # Astral Void (A5): right-click an entity; a zone at its spot
+    seconds: 120
+    radius: 7 # every gem not on your side inside it stays disabled
+  messages: # Chapter 3's lines are the defaults; add daggers, daggers-cooldown, unbounded, unbounded-cooldown, haunted,
+    # projection, tagged, spooked, spooked-by, void, drift, drift-cooldown, ally or tier-2 here to change one
+    death-pierced: "%s was pierced by %s" # killed by a dagger's hit
 
 # Crafting recipes. min-progression gates by era (1-4).
 # Edit shapes/ingredients freely, then /progression <1-4> to reload.
@@ -762,8 +793,13 @@ cooldowns:
   vortex: 60
   bash: 75 # Breezy Bash, both versions (Chapter 3: 1:15)
   dash: 45 # Dash (Chapter 3)
-  daggers: 90
-  projection: 60 # Astral Projection (its tags lock gems)
+  daggers: 90 # Phantom Daggers, after the fifth (Chapter 3: 1:30); Unbounded shares it
+  daggers-unused: 275 # the daggers went unthrown for 50 s (Chapter 3: 4:35)
+  unbounded: 270 # Unbounded, from when you come out (Chapter 3: 4:30)
+  projection: 225 # Astral Projection while you're out (Chapter 3: 3:45); Astral Void shares it
+  projection-return: 120 # back in your body with a left-click (Chapter 3: 2:00)
+  projection-spook: 150 # after a Spook (Chapter 3: 2:30)
+  projection-hit: 150 # your body was hit (Chapter 3: 2:30)
   chad: 150 # Chad Strength, both versions (Chapter 3: 2:30)
   frailer: 90 # Frailer (Chapter 3: 1:30); Frailer and Nullify share one cooldown, each sets it to its own length
   nullify: 120 # Nullify (Chapter 3: 2:00)
@@ -775,14 +811,15 @@ cooldowns:
   circle: 120
   beam: 30 # Flux's Energy Beam and Ground share it (Chapter 3)
   overdrive: 120 # Kinetic Overdrive
-  void: 120
+  void: 150 # Astral Void (Chapter 3: 2:30)
   fireball: 150 # Fireball (Chapter 3: 2:30); Meteor Shower shares it, setting it to its own length
   meteor: 105 # Meteor Shower (Chapter 3: 1:45)
   cozy: 60 # Cozy Campfire (Chapter 3: 1:00)
   amp: 180 # Amplification (Chapter 3: 3:00); it shares Rich Rush's cooldown
   richrush: 600 # Rich Rush (Chapter 3: 10:00)
   bounty: 180 # Bounty Hunter, from the moment a hunt begins (Chapter 3: 3:00)
-  drift: 45 # Astra's Dimensional Drift (flat: Cracked/Scratched don't lengthen it)
+  drift: 40 # Astra's Dimensional Drift (Chapter 3: 40 s, flat: Cracked/Scratched don't lengthen it)
+  drift-early: 35 # ended early with a sneak (Chapter 3: 35 s)
 
 # The Signal / Relay finale — adjustable defaults.
 turmoil:
@@ -1316,7 +1353,7 @@ shadow-stalker:
 # Powers that don't work for a player in a running Pantheon event (needs the Pantheon plugin). "all" applies in every
 # event, then one list per event type. Each entry is a group or a single power:
 #   teleport: rewind, rift, thunderstep, temporal-divinity, revenant-plunge, revenant-rising, revenant-undertow
-#   astral: projection, unbounded (also: nobody can Unbounded INTO a player who's in an event)
+#   astral: projection, unbounded, soul-release (also: nobody can Unbounded INTO a player who's in an event)
 #   repurpose: the Gold Gem repurpose (an event death is never a repurpose)
 #   movement: dash, double-jump, drift, golden-drill, bloodlinking, auratus-chains, flagpole, overdrive-speed,
 #             thunderstep, blur, speedy-storm, speed-passive (Speed's passive Speed), flow-speed (Flux's passive Speed)

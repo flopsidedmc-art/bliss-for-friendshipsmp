@@ -62,10 +62,11 @@ class FixesRoundTwoTest {
 
     // ------------------------------------------------------------------ 6. Drift
 
-    @Test void driftCoolsDown45Seconds() throws Exception {
-        assertEquals(45, config().getInt("cooldowns.drift"));
-        assertTrue(read("GemListener.java").contains("cdStart(p, \"drift\", Math.max(0, plugin.getConfig().getInt(\"cooldowns.drift\", 45)) * 1000L);"),
+    @Test void driftCoolsDownFromTheConfig() throws Exception {
+        assertEquals(40, config().getInt("cooldowns.drift"), "Chapter 3: 40 s (it was 45)");
+        assertTrue(read("AstraPower.java").contains("gl().cooldownStartFlat(p, \"drift\", Math.max(0, plugin.getConfig().getInt(\"cooldowns.drift\", 40)) * 1000L);"),
                 "read from the config (it was a fixed 15 s, which the config menu's setting never changed)");
         assertTrue(read("SoulboundGemsPlugin.java").contains("if (c.getInt(\"cooldowns.drift\", 45) == 15) { c.set(\"cooldowns.drift\", 45);"), "15 moves to 45 once");
+        assertTrue(read("SoulboundGemsPlugin.java").contains("if (c.getInt(\"cooldowns.drift\", 40) == 45) { c.set(\"cooldowns.drift\", 40);"), "then 45 to 40 (Astra parity)");
     }
 }

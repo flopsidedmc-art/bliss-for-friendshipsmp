@@ -1,3 +1,165 @@
+# Gem parity, Phase 2: Astra as in Chapter 3
+
+## What changed
+Astra now plays as Chapter 3's `astra.sk`, following your decisions A1 to A5 and S1 to S5. It lives in its own class, `AstraPower`; the spectator powers stay in `AstralSpectate`.
+
+**Phasing** (passive): your Astra gem can be anywhere in your inventory.
+- **5% of hits at Tier 1, 10% at Tier 2** are cancelled (was 10% / 15%, held gem first).
+- You're hidden from everyone for half a second (10 ticks), and nothing can hurt you meanwhile.
+- Tier 1 also turns you invisible.
+- The purple ring stays.
+
+**Soul Healing and Soul Capture** (A1, new): Astra in your off hand at energy 3+.
+- A kill leaves a purple soul for 30 s.
+- **Soul Healing:** walk into your own kill's soul.
+  - A mob's soul heals 4 HP and 4 saturation.
+  - A player's soul heals 8 HP and 10 saturation.
+  - It was a flat 4 HP on any kill.
+- **Soul Capture:** anyone with Astra in the off hand who walks into a mob's soul takes it in (4 HP, 3 saturation).
+  - The last 2 are kept, saved on you.
+  - **Sneak + right-click a block within 5** (energy 2+) lets the newest out as a **plain vanilla mob**.
+  - Refused inside Pantheon events (the `astral` group); the soul stays stored.
+
+**Dimensional Drift** (ability, off hand, both tiers):
+- Chapter 3's invisible, invincible ghost horse (speed 0.243, jump 1.2) for 5 s.
+- Each horse jump throws you off, up 1.5 and forward 2.5. You get a new horse when you land.
+- You're invisible during the ride. Purple dust trails you.
+- No fall damage for 11 s.
+- **Sneak ends it early** (cooldown 35 s).
+- Cooldown **40 s** (was 45; a Speed IV / Jump IV horse for 7 s).
+- Sneak + right-click is now Soul Capture's release, so Drift doesn't fire while you're sneaking.
+
+**Phantom Daggers** (Tier 2, left-click, A2):
+- The first click summons **five daggers in a fan in front of you** (Chapter 3's spots), with a "Daggers" boss bar.
+- Each click after throws the next, in the order far right, near right, middle, near left, far left, 7 ticks apart.
+- A hit:
+  - **2.5 HP true damage** (armour ignored) and a small knockback;
+  - **+10 s on their gem's disable, stacking**;
+  - "X was pierced by Y" if it kills.
+- **Your own side is never hit.**
+- After the fifth: **1:30**.
+- Not all thrown within **50 s**: they go and the cooldown is **4:35**.
+- Was: five behind you, 2.5 × 3 through armour, an 8 s disable that didn't stack, Glowing, 8 s linger.
+
+**Unbounded** (Tier 2, A3) is now a **hit on a player** (was a right-click), on the **daggers' cooldown**, and not while the daggers are out.
+- The hit is cancelled. You ride inside them (spectator) for **up to 15 s** (was 4 s).
+- The ride ends when you sneak, when they get hurt, or when the time runs out. You come out **on them**.
+- When you come out, **everyone not on your side within 1 block has their gem disabled 25 s**. You get "You haunted and disabled X's GEM for 25s" for each.
+  - Before: your own gem was disabled.
+- Cooldown **4:30** from when you come out.
+- Hitting a mob shows "You can only unbound on players".
+- Never into a player who's in a Pantheon event.
+
+**Astral Projection** (Tier 2, **right-click**, A4; was sneak + right-click):
+- **No time limit** by default. The new setting `astra.projection.max-seconds` caps it; 0 is the default, meaning no limit.
+- Your body stays where you stood, with a **world border of your own, 100 wide**, round it.
+- Blindness when your head is inside stone, grass, dirt or cobblestone.
+- A purple puff shows where you are every 2 s.
+- **Right-click an entity:** "Tagged X", and it glows for 20 s.
+- **Spectate a player = Spook:**
+  - Darkness 10 s and the warden's "closer" sound for them;
+  - their gem is disabled 10 s;
+  - you're back in your body (2:30).
+  - Your own side can't be spooked.
+- **Left-click** (or sneak) takes you back (2:00).
+- **A hit on your body pulls you back** (2:30). It no longer passes the damage to you.
+- 3:45 cooldown while you're out.
+- Was: 10 s, 48 blocks, tags of up to 3 players (6 s lock), 60 s.
+
+**Astral Void** (Tier 2, **right-click an entity**, A5; was right-click anywhere):
+- Shares Projection's cooldown, **2:30**.
+- It leaves a **zone of 7 at that spot for 2 minutes**: every player not on your side inside it keeps their gem disabled, refreshed every 2 s.
+- A purple dome marks the zone.
+- Was: a 20 s disable once, radius 10 round you, 120 s.
+
+**Other changes:**
+- **Chat:** Chapter 3's lines in `astra.messages`, its "ockSpooked" typo fixed. Also the Tier 2 line on a Tier 1 click.
+- **HUD:** daggers / Unbounded, Drift, Projection / Void, each with its own shared timer.
+- **Config:**
+  - the `astra:` section is rebuilt;
+  - new cooldowns: `daggers-unused` 275, `unbounded` 270, `projection-return` 120, `projection-spook` 150, `projection-hit` 150, `drift-early` 35;
+  - changed cooldowns: `projection` 60 → 225, `void` 120 → 150, `drift` 45 → 40;
+  - new sounds: tag, soul-capture, soul-release, haunt;
+  - balance migration 25.
+- **Lore:** Chapter 3's power lines with their triggers (lore version 22).
+
+## Files
+- `AstraPower.java` (new): Phasing, the souls, Drift, Daggers, Unbounded's hit and haunting, Projection's and Void's cooldowns, the Void zone.
+- `AstraMath.java`: rewritten. Chapter 3's routing, phasing chance, front fan and throw order, the daggers' bar, the stacking disable, the projection cooldown by how it ended, the haunting rule, the soul store.
+- `AstralSpectate.java`:
+  - no time limit (optional cap), the personal border, Blindness, the purple puff;
+  - tagging, Spook, the return on a left-click (or sneak);
+  - the body hit pulls you back;
+  - Unbounded 15 s, ends when its host is hurt, comes out on them;
+  - hands the cooldowns to AstraPower.
+- `SpectatorSessions.java`: the RETURN, SPOOK and HOST_HIT ways out; Unbounded comes out on the target.
+- `GemListener.java`:
+  - Astra routing;
+  - the cooldown lengths;
+  - a flat cooldown helper and the stacking gem disable;
+  - the HUD;
+  - removed: the old daggers, Drift, Unbounded, Void and Phasing code, and the old Soul Healing.
+- `EventBlock.java`: `soul-release` joins the `astral` group.
+- `SoulboundGemsPlugin.java`: registers AstraPower (the daggers' own task moved into it); migration 25.
+- `GemManager.java`, `GemType.java`, `config.yml`: lore, text, settings, messages, sounds.
+- Tests:
+  - `AstraTest` rewritten (13 tests);
+  - `AstraDaggerTest`, `FixesRoundOneTest`, `FixesRoundTwoTest`, `AuditDecisionsTest`, `AuditFixesTest` and `BalanceConfigTest` updated.
+
+## Tested
+- `mvn -B -o clean package`: 421 tests, 0 failures.
+- AstraTest checks:
+  - the routing and the phasing chances;
+  - the front fan and its throw order;
+  - the daggers' 50 s bar and the stacking disable;
+  - each way out of Projection and the cooldown it leaves;
+  - which ways out of Unbounded haunt;
+  - the 2-soul store, newest first;
+  - the border leash;
+  - every way out of spectator restoring the game mode once;
+  - the wiring (refusals before cooldowns, shared cooldowns, trust, B16);
+  - config, cooldowns, migration and lore.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- **May not work, needs a check in game:**
+  - **Right-click on an entity while projected (the tag):** I couldn't confirm that Paper passes a spectator's entity right-click to plugins.
+  - **The left-click return:** a spectator may not send left-clicks at all. Sneaking also brings you back, as a fallback.
+- **Not checked in game:**
+  - **Phasing:** the hide and show of a phasing player, including the tab list blinking.
+  - **Drift:** the ghost horse's re-mount and jump.
+  - **Daggers:** the front fan's look and the throws.
+  - **Unbounded:** ending when its host is hurt.
+  - **Projection:** the personal border.
+  - **Astral Void:** the dome.
+  - **Souls:** pick-up at 1 block.
+  - **Haunting:** the 1-block radius.
+
+## In-game test plan
+1. **Phasing:** carry a Tier 2 Astra gem anywhere and take about 30 hits. Around 3 should be dodged; you vanish for half a second each time.
+2. **Souls:** put Astra in your off hand at energy 3+ and kill a zombie.
+   - A purple soul stays for 30 s. Walk into it: you heal, and the zombie is stored.
+   - Kill two cows and walk into both. Sneak + right-click a block: a cow comes out, then the other, then nothing.
+3. **Drift:** hold right-click with Astra in the off hand.
+   - You ride an invisible horse for 5 s. Jump: you fly up and forward, and a new horse comes when you land.
+   - Sneak to stop. The cooldown is 35 s; if you let it run out, 40 s.
+4. **Daggers:**
+   - **Summon:** left-click the air. Five daggers appear in front of you with a boss bar.
+   - **Throw:** click five more times at a friend not on your side. Each hit takes 2.5 HP through armour, and their disable grows by 10 s each time. Cooldown 1:30.
+   - **Unused:** summon again and wait 50 s. They go; cooldown 4:35.
+5. **Unbounded:** hit an untrusted friend with the gem.
+   - **Ride:** you're inside them. Have someone hit them: you pop out on them, and their gem is disabled 25 s.
+   - **Cooldown:** 4:30. Hitting a mob says "You can only unbound on players".
+6. **Projection:** right-click the air.
+   - **Border:** your body stays and a border appears 50 blocks out.
+   - **Tag:** right-click a mob; it glows.
+   - **Spook:** left-click-spectate a friend. They get Darkness and a disabled gem; you're back with 2:30.
+   - **Return:** project again and left-click (or sneak) to return: 2:00.
+   - **Body hit:** project again and have someone hit your body: you're pulled back, unhurt.
+7. **Void:** right-click a mob.
+   - **Zone:** a purple dome stays there 2 minutes. Friends not on your side who walk in have their gems disabled while inside.
+   - **Shared cooldown:** Projection now shows Void's 2:30.
+
 # Gem parity, Phase 2: Puff as in Chapter 3
 
 ## What changed

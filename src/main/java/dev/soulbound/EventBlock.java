@@ -23,7 +23,7 @@ final class EventBlock {
     /** The groups and the powers in each. A power can be in two groups (Thunderstep: teleport and movement). */
     static final Map<String, List<String>> GROUPS = Map.of(
             "teleport", List.of("rewind", "rift", "thunderstep", "temporal-divinity", "revenant-plunge", "revenant-rising", "revenant-undertow"),
-            "astral", List.of("projection", "unbounded"),
+            "astral", List.of("projection", "unbounded", "soul-release"),
             "repurpose", List.of("repurpose"),
             "movement", List.of("dash", "double-jump", "drift", "golden-drill", "bloodlinking", "auratus-chains", "flagpole",
                     "overdrive-speed", "thunderstep", "blur", "speedy-storm", "speed-passive", "flow-speed", "edge-dash", "edge-drill"));

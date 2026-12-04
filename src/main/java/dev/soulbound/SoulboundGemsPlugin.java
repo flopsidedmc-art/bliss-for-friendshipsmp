@@ -79,6 +79,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     WealthPower wealth() { return wealth; }
     private PuffPower puff;
     PuffPower puff() { return puff; }
+    private AstraPower astra;
+    AstraPower astra() { return astra; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -225,6 +227,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         wealth.start();
         puff = new PuffPower(this); // Puff as in Chapter 3: Breezy Bash, Dash, Double Jump, the bow enchants
         Bukkit.getPluginManager().registerEvents(puff, this);
+        astra = new AstraPower(this); // Astra as in Chapter 3: Daggers, Unbounded, Projection's Spook, Void, Drift, the souls
+        Bukkit.getPluginManager().registerEvents(astra, this);
+        astra.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -349,7 +354,6 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         }, 20L, period);
 
         Bukkit.getScheduler().runTaskTimer(this, () -> relay.tick(), 1L, 1L);
-        Bukkit.getScheduler().runTaskTimer(this, () -> listener.tickAstraDaggers(), 1L, 1L); // the waiting daggers follow you every 2 ticks
         Bukkit.getScheduler().runTaskTimer(this, () -> revenant.tick(), 1L, 1L);
         Bukkit.getScheduler().runTaskTimer(this, () -> auratus.tick(), 1L, 1L);
 
@@ -361,6 +365,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (astral != null) astral.shutdown(); // first: anyone projected or Unbounded is back in their body and game mode
+        if (astra != null) astra.shutdown(); // no daggers, ghost horses or hidden (phasing) players left behind
         if (games != null) games.shutdown(); // every player's things, game mode and gem back, the rising lava gone
         if (halo != null) halo.shutdown();
         if (edge != null) edge.shutdown(); // no drill, crumbs or mana bar left behind // a claim in progress is given; the reliquary displays go (rebuilt on enable)
@@ -397,7 +402,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 24) return;
+        if (version >= 25) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -544,7 +549,16 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.bash", 75) == 60) { c.set("cooldowns.bash", 75); changed.add("Breezy Bash cooldown 60 -> 75"); }
             if (c.getInt("cooldowns.dash", 45) == 40) { c.set("cooldowns.dash", 45); changed.add("Dash cooldown 40 -> 45"); }
         }
-        c.set("balance-version", 24);
+        if (version < 25) { // Astra as Chapter 3 had it: the old tag, leash and linger settings go
+            if (c.contains("astra.dagger-speed", true) || c.contains("astra.projection.max-tags", true) || c.contains("astra.daggers.linger-seconds", true)) {
+                copyDefault(c, "astra");
+                changed.add("astra: Chapter 3 settings (Spook, Unbounded 15 s, Void zone, the souls)");
+            }
+            if (c.getInt("cooldowns.projection", 225) == 60) { c.set("cooldowns.projection", 225); changed.add("Astral Projection cooldown 60 -> 225"); }
+            if (c.getInt("cooldowns.void", 150) == 120) { c.set("cooldowns.void", 150); changed.add("Astral Void cooldown 120 -> 150"); }
+            if (c.getInt("cooldowns.drift", 40) == 45) { c.set("cooldowns.drift", 40); changed.add("Dimensional Drift cooldown 45 -> 40"); }
+        }
+        c.set("balance-version", 25);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

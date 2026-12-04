@@ -69,8 +69,8 @@ class AuditFixesTest {
     }
 
     @Test void nothingLeftBehind() throws Exception {
-        assertTrue(read("GemListener.java").contains("horse.setPersistent(false);"), "the Drift horse");
-        assertTrue(read("GemListener.java").contains("public void onDriftHorseDeath("), "and its saddle doesn't drop");
+        assertTrue(read("AstraPower.java").contains("h.setPersistent(false);"), "the Drift horse");
+        assertTrue(read("AstraPower.java").contains("public void onDriftHorseDeath("), "and its saddle doesn't drop");
         assertTrue(read("MythicListener.java").contains("stand.setPersistent(false);"), "the Bloodsaw stands");
         assertTrue(read("SoulboundGemsPlugin.java").contains("if (mythics != null) mythics.shutdown();"));
     }
