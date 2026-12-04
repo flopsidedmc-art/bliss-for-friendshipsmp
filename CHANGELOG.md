@@ -1,3 +1,101 @@
+# The Pedestal's rituals, as rar's Bliss script had them
+
+Chapter 3 has no pedestal, so this follows rar's script ("Bliss Script Base.sk"). Your decisions:
+- **Build:** your 11 x 11 open/closed build stays exactly as it was.
+- **Repair:** rar's ritual.
+- **Restoration:** rar's ritual, but you keep your own gem.
+- **Defence:** rar's durability.
+
+## What changed
+**Repair ritual** (replaces the instant +1 from a right-clicked Repair Kit):
+1. Drop a **Repair Kit** within 5 blocks of the open Pedestal. A second later it's taken and the ritual starts: "X has started a repair ritual!" to everyone.
+2. Drop **5 Bottles of Energy** by the heart (within about 2 blocks).
+   - **The 3 s wait:** after each deposit the Pedestal waits 3 s ("N/5 energy deposited!", "Please wait for pedestal cooldown..."). A bottle dropped during the wait counts when it ends.
+   - **Lightning:** each deposit strikes 3 bolts 7 to 15 blocks around it.
+   - **Thunderstorm:** the first deposit starts one.
+3. The fifth deposit fulfils it. Then **5 pulses, 10 s apart.** Each one rings green sparkles out from the heart and gives **+1 energy** to everyone standing within 4 blocks whose gem is between Ruined and Scratched. Broken gems need the restoration, and nothing goes past Pristine.
+- With no Pedestal on the server, a right-clicked Repair Kit still gives +1 as before. With one, it tells you to drop it there.
+
+**Restoration ritual** (new: a Broken gem had no way back):
+1. With your gem **Broken**, drop a **Revive Item** within 5 blocks of the open Pedestal. If your gem isn't Broken, it says so and nothing starts.
+2. Deposit 5 Bottles of Energy as above. The fifth: a longer storm, more lightning, and "Please stand on the pedestal center!"
+3. **Stand on the heart.** You're held in place, glowing, and float up 4 blocks over 10 s with lightning around you.
+4. **The eight gems** rise out of the ground 6 blocks around you and circle you for 19 s. Your own gem's energy climbs one step at a time, Broken to Pristine.
+5. **The finish:**
+   - a burst in your gem's colour;
+   - everything nearby is thrown back;
+   - rar's sounds (sonic boom, dragon growl, bell, beacon, explosion, wither);
+   - for everyone: "X has successfully completed their Restoration ritual!" and "X has made the advancement [Reawakening]".
+- **You keep your gem** (your choice). Rar's script swapped it for a random one.
+- **Safe landing:** you get 5 s of Slow Falling at the end. Rar's script just dropped you.
+- **Where to get it:** `/bliss giveitem <player> revive` gives the Revive Item.
+
+**Durability** (replaces "5 breaks of the beacon end a rite"):
+- **The numbers:** 5 when the Pedestal opens, 3 once a ritual starts (rar's numbers).
+- **Breaking the beacon heart** takes 1 and starts a 10 s wait. Attempts meanwhile only say "Pedestal break cooldown!". Everyone within 8 blocks sees "Pedestal break attempt, durability is N".
+- **At 1,** the next attempt ends the ritual ("Pedestal broken, repair process terminated.") and closes the Pedestal. `/bliss pedestal activate` opens it again with 5.
+- The beacon still never drops or disappears. Creative players aren't counted (as in rar).
+
+**Also:**
+- Opening and closing say rar's "The Pedestal Is Now Open" and "The Pedestal Has Closed".
+- The Repair Kit, Revive Item and Bottle of Energy lore now says how to use them at the Pedestal.
+
+**Where it differs from rar on purpose:**
+- **Lightning:** it's for show by default, with no fire or damage near the Pedestal. `pedestal.ritual.real-lightning: true` makes it real.
+- **Weather:** the thunderstorm can be turned off with `pedestal.ritual.weather: false`.
+- **No beacon to place:** your build's heart is already a beacon when open, so rar's "place a beacon" step isn't needed.
+- **Rar's separate break bans** (pistons, TNT and rails within 10 blocks) aren't added. Your build's own blocks already can't be moved, blown up or burned.
+- **Nothing is saved mid-ritual.** A restart, the Pedestal closing, or the restoring player leaving ends it cleanly: the gem displays are removed, gravity and flight come back, and you fall softly.
+
+## Files
+- `PedestalRitual.java` (new):
+  - both rituals, the deposits and their cooldown;
+  - the pulses, the ascension and the circling gems;
+  - durability.
+- `RitualMath.java` (new): the deposit rules, who a pulse lifts, durability hits, the restoration's timeline.
+- `Pedestal.java`: hands the heart's breaks to the ritual; opens, closes and stops it; rar's open/close lines. The instant repair and the 5-break counter are removed.
+- `PedestalLayout.java`: the old 5-break counter removed.
+- `GemListener.java`: a right-clicked Repair Kit points to the ritual while a Pedestal stands.
+- `GemManager.java`: item lore. `BlissCommand.java`: `giveitem ... revive`.
+- `config.yml`: `pedestal.ritual.weather` and `real-lightning`, and the explanation.
+- Tests:
+  - `PedestalTest`: the counter test replaced with 5 ritual tests;
+  - `FixesRoundOneTest`: the give list.
+
+## Tested
+- `mvn -B -o clean package`: 423 tests, 0 failures.
+- The new tests check:
+  - the deposit rules: the 3 s cooldown, the fifth fulfils it, never a sixth;
+  - who a pulse lifts: never Broken, never past Pristine;
+  - the durability steps: the 10 s wait, and the break at 1 that ignores it;
+  - the restoration timeline: the 4 lightning strikes, the 5 energy steps, the gems 45 degrees apart;
+  - the wiring: unsaved displays, gravity back and Slow Falling, Broken only, your own gem.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- **Not checked in game:**
+  - **The float:** that a player floating with gravity off isn't pulled back by the server. I turn their flight on for the float to avoid the anti-fly kick, and give it back after.
+  - **The gems:** how the eight circling gems look.
+  - **Pickup:** whether a Bottle of Energy can be picked up again in the second before the Pedestal takes it. It's only taken if it's still lying there.
+  - **Weather:** the thunderstorm's length.
+
+## In-game test plan
+1. `/bliss pedestal activate`. It opens with "The Pedestal Is Now Open".
+2. **Repair:**
+   - Take a Scratched gem and give yourself a Repair Kit and 5 Bottles of Energy (`/bliss giveitem <you> repairkit`, `... energybottle`).
+   - Drop the kit next to the Pedestal. The broadcast appears.
+   - Drop a bottle on the heart: "1/5", lightning, a storm. Drop another straight away: it waits 3 s, then counts.
+   - After the fifth, stand on the build: 5 green pulses 10 s apart, and your gem goes up 1 each pulse (until Pristine). A friend with a Broken gem gets nothing.
+3. **Restoration:**
+   - With a Broken gem, drop a Revive Item (`/bliss giveitem <you> revive`) by it, then 5 bottles.
+   - Stand on the beacon. You're held, glow and float up. The 8 gems rise and circle you, and your gem climbs to Pristine.
+   - The finish: the burst, the knock-back, the sounds and the chat lines. You float down softly. It's the same gem type.
+   - Try it with a non-Broken gem: "Only a Broken gem can be restored."
+4. **Durability:**
+   - Start a ritual, then break the beacon: "durability is 2".
+   - Break again at once: "break cooldown!". After 10 s: "durability is 1". Once more: the ritual ends and the Pedestal closes.
+5. **Interruptions:** log out mid-restoration, or `/bliss pedestal deactivate`. The gems vanish, and nobody is left floating.
+
 # Gem parity, Phase 2: Life as in Chapter 3
 
 ## What changed

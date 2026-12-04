@@ -726,13 +726,15 @@ public class GemManager {
     public ItemStack createRepairKit() {
         return kinded(Material.NAUTILUS_SHELL, "repairkit", 200,
                 ChatColor.GREEN + "Repair Item",
-                ChatColor.GRAY + "Used to restore a damaged gem.");
+                ChatColor.GRAY + "Drop it by the open Pedestal to start",
+                ChatColor.GRAY + "a repair ritual (+1 energy for all).");
     }
 
     public ItemStack createReviveItem() {
         return kinded(Material.NAUTILUS_SHELL, "reviveitem_closed", 210,
                 ChatColor.AQUA + "Revive Item",
-                ChatColor.GRAY + "Bliss special item.");
+                ChatColor.GRAY + "Drop it by the open Pedestal to restore",
+                ChatColor.GRAY + "a Broken gem (a restoration ritual).");
     }
 
     public ItemStack createRevivalItem() {
@@ -769,7 +771,8 @@ public class GemManager {
     public ItemStack createEnergyBottle() {
         return kinded(Material.NAUTILUS_SHELL, "energybottle", 300,
                 ChatColor.YELLOW + "Bottle of Energy",
-                ChatColor.GRAY + "Right-click to absorb +1 energy.");
+                ChatColor.GRAY + "Right-click to absorb +1 energy,",
+                ChatColor.GRAY + "or drop it by the Pedestal in a ritual.");
     }
 
     public ItemStack createRemote() {

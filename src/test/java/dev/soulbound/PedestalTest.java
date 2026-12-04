@@ -102,20 +102,52 @@ class PedestalTest {
         assertEquals(0, PedestalLayout.floor().get(0)[0], "the floor list starts at the heart");
     }
 
-    @Test void theHeartCounter() {
-        int breaks = 0;
-        for (int i = 1; i <= 4; i++) {
-            PedestalLayout.Break b = PedestalLayout.heartBreak(breaks, true);
-            assertEquals(i, b.breaks());
-            assertFalse(b.fifth());
-            breaks = b.breaks();
-        }
-        PedestalLayout.Break fifth = PedestalLayout.heartBreak(breaks, true);
-        assertTrue(fifth.fifth() && fifth.closes(), "5 breaks end an active rite");
-        assertEquals(0, fifth.breaks(), "and the count starts again");
-        PedestalLayout.Break weathered = PedestalLayout.heartBreak(4, false);
-        assertTrue(weathered.fifth());
-        assertFalse(weathered.closes(), "no rite: it weathers it");
+    @Test void rarsDurability() {
+        assertEquals(RitualMath.Hit.COUNTED, RitualMath.hit(5, 0), "an attempt takes 1 off");
+        assertEquals(RitualMath.Hit.WAIT, RitualMath.hit(4, 7), "then 10 s before the next counts");
+        assertEquals(RitualMath.Hit.COUNTED, RitualMath.hit(2, 0));
+        assertEquals(RitualMath.Hit.BROKEN, RitualMath.hit(1, 0), "at 1 the next one breaks it");
+        assertEquals(RitualMath.Hit.BROKEN, RitualMath.hit(1, 9), "wait or not (rar)");
+    }
+
+    @Test void theDeposits() {
+        assertEquals(RitualMath.Deposit.REFUSED, RitualMath.deposit(false, 0, 0), "no ritual, no deposit");
+        assertEquals(RitualMath.Deposit.NEXT, RitualMath.deposit(true, 0, 0));
+        assertEquals(RitualMath.Deposit.REFUSED, RitualMath.deposit(true, 1, 2), "not during the 3 s cooldown");
+        assertEquals(RitualMath.Deposit.NEXT, RitualMath.deposit(true, 3, 0));
+        assertEquals(RitualMath.Deposit.FULFILLED, RitualMath.deposit(true, 4, 0), "the fifth fulfils it");
+        assertEquals(RitualMath.Deposit.REFUSED, RitualMath.deposit(true, 5, 0), "never a sixth");
+    }
+
+    @Test void whoARepairLifts() {
+        assertFalse(RitualMath.repairs(0), "a Broken gem needs the restoration");
+        for (int e = 1; e <= 4; e++) assertTrue(RitualMath.repairs(e), "energy " + e);
+        assertFalse(RitualMath.repairs(5), "never past Pristine");
+        assertFalse(RitualMath.repairs(7));
+    }
+
+    @Test void theRestorationTimeline() {
+        assertEquals(20 + 200 + 60 + 380, RitualMath.end(), "rar: a second, 10 s up, 3 s of gems rising, 19 s circling");
+        assertFalse(RitualMath.liftLightning(20), "not at the start");
+        assertTrue(RitualMath.liftLightning(60) && RitualMath.liftLightning(100) && RitualMath.liftLightning(180));
+        assertFalse(RitualMath.liftLightning(220), "four strikes, then the gems");
+        assertEquals(0, RitualMath.energySteps(229));
+        assertEquals(1, RitualMath.energySteps(230));
+        assertEquals(5, RitualMath.energySteps(379), "Broken to Pristine: 5 steps");
+        assertEquals(45, RitualMath.gemAngle(1, 0), 1e-9, "the gems 45 degrees apart");
+        assertEquals(100, RitualMath.gemAngle(0, 100), 1e-9, "turning a degree a tick");
+    }
+
+    @Test void theRitualIsWiredIn() throws Exception {
+        String r = read("PedestalRitual.java");
+        assertTrue(r.contains("durability = 3; // rar: 3 once a ritual starts") && r.contains("void opened() { end(null); durability = 5;"));
+        assertTrue(r.contains("x.setPersistent(false);"), "the gem displays never outlive a crash");
+        assertTrue(r.contains("p.setGravity(true);") && r.contains("SLOW_FALLING"), "nobody is left floating or falls hard");
+        assertTrue(r.contains("if (gem == null || gems().getEnergy(gem) > 0)"), "only a Broken gem is restored");
+        assertFalse(r.contains("getRandomGem") || r.contains("tradePool"), "your own gem, never a random one");
+        String p = read("Pedestal.java");
+        assertTrue(p.contains("ritual.breakAttempt(e);") && p.contains("ritual.shutdown();") && p.contains("ritual.opened();") && p.contains("ritual.closed();"));
+        assertTrue(read("GemListener.java").contains("plugin.pedestal().repairHint(p);"), "a right-clicked kit points to the ritual");
     }
 
     @Test void nothingElseBreaksNothingDrops() throws Exception {
@@ -133,7 +165,6 @@ class PedestalTest {
         assertTrue(p.contains("beacon.setPrimaryEffect(null);") && p.contains("beacon.setSecondaryEffect(null);"), "no beacon effects for anyone");
         assertTrue(p.contains("tool.endsWith(\"_AXE\")"), "no stripping the cherry wood");
         assertFalse(p.contains("inside(b, 12)"), "only the build's own blocks are protected now");
-        assertTrue(p.contains("The Pedestal weathers the assault (5/5)."), "the old 0/5 message");
         assertTrue(read("LandWorks.java").contains("plugin.pedestal().center()"), "Crisp and Vortex keep away (land.site-radius 8)");
     }
 

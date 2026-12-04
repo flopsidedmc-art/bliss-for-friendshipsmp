@@ -1255,9 +1255,9 @@ public class GemListener implements Listener {
             }
             case "repairkit" -> {
                 ItemStack gem = offOrMainGem(p);
-                // A standing Pedestal claims all repairs as rites.
+                // A standing Pedestal claims all repairs as its ritual (PedestalRitual: drop the kit there).
                 if (plugin.pedestal().exists()) {
-                    plugin.pedestal().tryRepair(p, gem, inHand);
+                    plugin.pedestal().repairHint(p);
                     return;
                 }
                 if (gem == null) {

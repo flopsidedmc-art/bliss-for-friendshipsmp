@@ -32,9 +32,9 @@ class FixesRoundOneTest {
     }
 
     @Test void onlyFinishedCommands() throws Exception {
-        assertEquals(List.of("upgrader", "trader", "repairkit", "energybottle", "eobsidian"), BlissCommand.ITEMS, "only items that do something");
+        assertEquals(List.of("upgrader", "trader", "repairkit", "energybottle", "revive", "eobsidian"), BlissCommand.ITEMS, "only items that do something (the revive: the restoration ritual)");
         String b = read("BlissCommand.java");
-        for (String gone : List.of("createSpiritDagger()", "createRemote()", "createTotemToken()", "createFragment()", "createReviveItem()", "createRevivalItem()"))
+        for (String gone : List.of("createSpiritDagger()", "createRemote()", "createTotemToken()", "createFragment()", "createRevivalItem()"))
             assertFalse(b.contains(gone), gone);
         assertEquals(List.of("info", "withdraw", "track", "trust"), BlissCommand.PLAYER_SUBS, "what players without op see");
         assertTrue(b.contains("if (!admin && !PLAYER_SUBS.contains(sub)) return List.of();"), "admin commands are hidden from them");

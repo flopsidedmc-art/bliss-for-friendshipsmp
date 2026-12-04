@@ -44,8 +44,9 @@ import org.bukkit.scheduler.BukkitTask;
  * The repair Pedestal, Bliss style (PedestalLayout): an 11 x 11 round floor, level with the ground, whose ten parts all
  * swap between an open look (beacon heart, gold, cherry and quartz) and a closed one (bedrock heart, blackstone and
  * deepslate), in a wave from the heart out when it opens and from the rim in when it closes. Hidden under the heart:
- * a 3 x 3 of netherite (the open beacon's beam) and ancient debris. Repair rites happen here while open. The beacon is
- * the heart: 5 breaks end an active rite; it drops nothing and comes back. Every other block of the build is
+ * a 3 x 3 of netherite (the open beacon's beam) and ancient debris. The beacon is
+ * the heart: breaking it wears the Pedestal's durability down (PedestalRitual); it drops nothing and stays. The repair
+ * and restoration rituals are rar's (PedestalRitual). Every other block of the build is
  * unbreakable and nothing ever drops from it. What was there before is recorded (pedestal.yml), so moving it puts the
  * ground back.
  */
@@ -58,7 +59,7 @@ public class Pedestal implements Listener {
 
     private Location center; // the heart, on the floor's level
     private boolean open;
-    private int breaks;
+    private final PedestalRitual ritual;
     private boolean bliss; // built in this style (an old save is rebuilt once)
     /** What was there before, by "dx,dy,dz" from the heart: put back when the Pedestal moves. */
     private final Map<String, String> originals = new LinkedHashMap<>();
@@ -71,6 +72,7 @@ public class Pedestal implements Listener {
         this.gems = plugin.gems();
         this.dataFile = new File(plugin.getDataFolder(), "pedestal.yml");
         this.data = YamlConfiguration.loadConfiguration(dataFile);
+        this.ritual = new PedestalRitual(plugin, this);
         load();
     }
 
@@ -84,7 +86,6 @@ public class Pedestal implements Listener {
                 data.set("center.z", center.getBlockZ());
             }
             data.set("open", open);
-            data.set("breaks", breaks);
             data.set("style", bliss ? "bliss" : null);
             for (Map.Entry<String, String> e : originals.entrySet()) data.set("originals." + e.getKey().replace(',', '_'), e.getValue());
             data.save(dataFile);
@@ -102,7 +103,6 @@ public class Pedestal implements Listener {
                 }
             }
             open = data.getBoolean("open", false);
-            breaks = data.getInt("breaks", 0);
             bliss = "bliss".equals(data.getString("style"));
             ConfigurationSection o = data.getConfigurationSection("originals");
             if (o != null) for (String k : o.getKeys(false)) originals.put(k.replace('_', ','), o.getString(k));
@@ -113,6 +113,8 @@ public class Pedestal implements Listener {
 
     /** On enable: an old-style Pedestal is rebuilt in this style once; otherwise the build is set to its saved state. */
     void start() {
+        Bukkit.getPluginManager().registerEvents(ritual, plugin);
+        ritual.start();
         if (center == null) return;
         if (!bliss) migrate();
         else placeAll(open);
@@ -120,6 +122,7 @@ public class Pedestal implements Listener {
 
     /** On disable: a wave in progress finishes at once, in the state it was going to. */
     void shutdown() {
+        ritual.shutdown(); // nobody left floating, no gem displays left
         if (wave != null) {
             wave.cancel();
             wave = null;
@@ -272,7 +275,8 @@ public class Pedestal implements Listener {
         if (sameSpot && bliss) {
             if (open && wave == null) { p.sendMessage(ChatColor.GRAY + "The Pedestal is already open."); return; }
             transform(true);
-            Bukkit.broadcastMessage(ChatColor.GOLD + "The Pedestal opens. Rites may begin.");
+            ritual.opened();
+            Bukkit.broadcastMessage(FluxMath.colour("&6 The Pedestal Is Now &b&lOpen"));
             return;
         }
         if (center != null) removeBuild(); // somewhere else: the old build goes, the ground comes back
@@ -280,11 +284,11 @@ public class Pedestal implements Listener {
         originals.clear();
         recordOriginals();
         bliss = true;
-        breaks = 0;
         placeAll(false); // built closed, then it blooms open
         open = false;
         transform(true);
-        Bukkit.broadcastMessage(ChatColor.GOLD + "The Pedestal rises. Rites may begin.");
+        ritual.opened();
+        Bukkit.broadcastMessage(FluxMath.colour("&6 The Pedestal Is Now &b&lOpen"));
     }
 
     public void deactivate(Player p) {
@@ -293,8 +297,14 @@ public class Pedestal implements Listener {
             return;
         }
         if (!open && wave == null) { p.sendMessage(ChatColor.GRAY + "The Pedestal is already closed."); return; }
+        ritual.closed();
         transform(false);
-        Bukkit.broadcastMessage(ChatColor.GRAY + "The Pedestal goes quiet.");
+        Bukkit.broadcastMessage(FluxMath.colour("&6 The Pedestal Has Closed"));
+    }
+
+    /** Its durability ran out (PedestalRitual): it closes. */
+    void closeBroken() {
+        if (open || wave != null) transform(false);
     }
 
     /**
@@ -349,52 +359,13 @@ public class Pedestal implements Listener {
         }
     }
 
-    // ------------------------------------------------------------------ repair rites (unchanged)
+    // ------------------------------------------------------------------ the rituals (PedestalRitual)
 
-    /** Repair rite: gem + kit at the open Pedestal. Returns true when handled. */
-    public boolean tryRepair(Player p, ItemStack gem, ItemStack inHand) {
-        if (gem == null) {
-            p.sendMessage(ChatColor.RED + "Hold a gem or keep one in offhand to repair.");
-            return true;
-        }
-        int en = gems.getEnergy(gem);
-        if (en <= 0) {
-            p.sendMessage(ChatColor.RED + "Broken gems need a Restoration (not a Repair Kit).");
-            return true;
-        }
-        if (en >= 5) {
-            p.sendMessage(ChatColor.GRAY + "Already Pristine or higher. No repair needed.");
-            return true;
-        }
-        if (!isOpen() || !nearGem(p, 10)) {
-            p.sendMessage(ChatColor.RED + "Repairs happen at the open Pedestal.");
-            return true;
-        }
-        gems.setEnergy(gem, en + 1);
-        if (p.getInventory().getItemInOffHand().equals(inHand)) {
-            ItemStack off = p.getInventory().getItemInOffHand();
-            if (off.getAmount() > 1) off.setAmount(off.getAmount() - 1);
-            else p.getInventory().setItemInOffHand(new ItemStack(Material.AIR));
-        } else {
-            if (inHand.getAmount() > 1) inHand.setAmount(inHand.getAmount() - 1);
-            else p.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
-        }
-        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
-        p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 30, 0.5, 0.5, 0.5, 0.5);
-        p.sendMessage(ChatColor.GREEN + "The rite restores +1 energy ("
-                + EnergyStage.name(gems.getEnergy(gem)) + ")");
-        ritualActivity();
-        return true;
-    }
-
-    private long lastRite;
-
-    private void ritualActivity() {
-        lastRite = System.currentTimeMillis();
-    }
-
-    private boolean riteActive() {
-        return System.currentTimeMillis() - lastRite < 60_000L;
+    /** A Repair Kit used (right-click) while a Pedestal stands: repairs are its ritual now. */
+    public void repairHint(Player p) {
+        p.sendMessage(FluxMath.colour(isOpen()
+                ? "&dDrop the Repair Kit by the open Pedestal to start a repair ritual, then drop 5 Bottles of Energy by its heart."
+                : "&cRepairs happen at the open Pedestal."));
     }
 
     // ------------------------------------------------------------------ the heart and the guards
@@ -454,29 +425,12 @@ public class Pedestal implements Listener {
         if (isPart(e.getBlockClicked()) || isPart(e.getBlock())) e.setCancelled(true);
     }
 
-    /** Breaking the beacon: orange counter, it comes back, 5/5 ends an active rite. Nothing drops. */
+    /** Breaking the beacon: it stays and drops nothing; the attempt wears the durability down (PedestalRitual). */
     @EventHandler
     public void onHeartBreak(BlockBreakEvent e) {
         if (!isHeart(e.getBlock())) return;
         e.setCancelled(true);
-        PedestalLayout.Break r = PedestalLayout.heartBreak(breaks, riteActive());
-        int shown = r.fifth() ? 5 : r.breaks();
-        breaks = r.breaks();
-        save();
-        Location at = e.getBlock().getLocation().add(0.5, 1.5, 0.5);
-        for (Entity en : e.getBlock().getWorld().getNearbyEntities(at, 32, 16, 32)) {
-            if (en instanceof Player p) {
-                p.sendActionBar(net.kyori.adventure.text.Component.text("§6Pedestal break attempt " + shown + "/5"));
-            }
-        }
-        e.getBlock().getWorld().playSound(at, Sound.BLOCK_ANVIL_LAND, 1, 0.7f);
-        if (!r.fifth()) return;
-        if (r.closes()) {
-            transform(false);
-            Bukkit.broadcastMessage(ChatColor.DARK_RED + "The rite is broken. The Pedestal goes quiet.");
-        } else {
-            Bukkit.broadcastMessage(ChatColor.GOLD + "The Pedestal weathers the assault (5/5).");
-        }
+        ritual.breakAttempt(e);
     }
 
     /**

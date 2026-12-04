@@ -1397,8 +1397,16 @@ land:
 # The repair Pedestal (/bliss pedestal activate|deactivate): an 11 x 11 round floor whose parts swap between an open and
 # a closed block (in a wave over transform-seconds). Parts: H heart, I touching it, O two out on the axes, F diagonals,
 # L the (2,1) spots, R rim (slabs), C accents, Q outer, S / P the checkered ring. Block names; basalt lies along its arm
-# and slabs are bottom slabs automatically. The beacon heart is the only block that breaks (5 breaks end a rite).
+# and slabs are bottom slabs automatically.
+# Rituals (rar's): drop a Repair Kit (or, with a Broken gem, a Revive Item) within 5 blocks of the open Pedestal, then
+# drop 5 Bottles of Energy by its heart, 3 s apart. A repair: 5 pulses, 10 s apart, +1 energy to everyone within 4
+# blocks. A restoration: stand on the heart; you float up as the eight gems circle you and your gem comes back to
+# Pristine. Durability 5 (3 during a ritual): breaking the beacon heart takes 1, then 10 s before the next counts; at 1
+# the next attempt ends the ritual and closes it.
 pedestal:
+  ritual:
+    weather: true # a thunderstorm while it runs (20 s from the first deposit, 200 s for a restoration's fifth)
+    real-lightning: false # true: the strikes round it are real (fire, damage); false: just the look and sound
   transform-seconds: 1.5
   particle-radius: 1.6 # the 8 end rods circling the heart while it's open
   blocks:

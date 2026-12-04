@@ -87,13 +87,4 @@ final class PedestalLayout {
     }
 
     static String baseBlock(int dy) { return dy == -1 ? "NETHERITE_BLOCK" : "ANCIENT_DEBRIS"; }
-
-    /** One heart break: the new count, and what it did. 5 ends an active rite (or is weathered); the count starts again. */
-    record Break(int breaks, boolean fifth, boolean closes) {}
-
-    static Break heartBreak(int breaks, boolean riteActive) {
-        int n = breaks + 1;
-        if (n < 5) return new Break(n, false, false);
-        return new Break(0, true, riteActive);
-    }
 }

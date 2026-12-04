@@ -162,7 +162,8 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                     case "repairkit", "repair_kit", "repair" -> gems.createRepairKit();
                     case "eobsidian", "obsidian", "enchantedobsidian" -> gems.createEnchantedObsidian();
                     case "energybottle", "bottle", "energy" -> gems.createEnergyBottle();
-                    default -> null; // only items that do something (the revive, dagger, fragment, token and remote items don't yet)
+                    case "revive", "reviveitem", "restoration" -> gems.createReviveItem(); // the Pedestal's restoration ritual
+                    default -> null; // only items that do something (the dagger, fragment, token and remote items don't yet)
                 };
                 if (it == null) {
                     s.sendMessage(ChatColor.RED + "Unknown item. Items: " + String.join(", ", ITEMS));
@@ -368,7 +369,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
     static final List<String> PLAYER_SUBS = List.of("info", "withdraw", "track", "trust");
 
     /** What /bliss giveitem hands out: only items that do something. */
-    static final List<String> ITEMS = List.of("upgrader", "trader", "repairkit", "energybottle", "eobsidian");
+    static final List<String> ITEMS = List.of("upgrader", "trader", "repairkit", "energybottle", "revive", "eobsidian");
 
     /** /bliss with nothing after it: every subcommand you can use, with its full arguments (the admin ones only for admins). */
     private final java.util.Map<java.util.UUID, org.bukkit.Location[]> landPositions = new java.util.HashMap<>();
