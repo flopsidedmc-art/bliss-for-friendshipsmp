@@ -80,4 +80,12 @@ class HoldTest {
                 "Kinetic Burst [Hold right-click (off hand)]", "Dimensional Drift [Hold right-click (off hand)]", "Vitality Vortex [Hold right-click (off hand)]",
                 "Bounty Hunter [Hold right-click (off hand)]", "Double Jump [double-tap space, or hold right-click (off hand)]"}) assertTrue(t.contains(s), s);
     }
+
+    @org.junit.jupiter.api.Test void anEntityClickNeverBlocksHoldsForGood() throws Exception {
+        String h = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/dev/soulbound/AbilityHold.java"));
+        org.junit.jupiter.api.Assertions.assertFalse(h.contains("tick++"), "no counter that stops when nobody holds");
+        org.junit.jupiter.api.Assertions.assertTrue(h.contains("entityClicks.put(e.getPlayer().getUniqueId(), Bukkit.getCurrentTick());"));
+        org.junit.jupiter.api.Assertions.assertTrue(h.contains("void click(Player p, ItemStack off, Block clicked) {\n        tick = Bukkit.getCurrentTick();\n        entityClicks.values().removeIf(t -> tick - t > 2);"),
+                "an old entity click is forgotten before a new hold is judged");
+    }
 }

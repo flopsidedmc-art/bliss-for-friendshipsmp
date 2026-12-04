@@ -1,3 +1,29 @@
+# Fix: off-hand abilities could stop firing for good
+
+## What changed
+- **The bug:**
+  - The off-hand hold kept its own tick counter, which only ran while someone was holding.
+  - Right-clicking any entity (a mob, a villager, a horse, an armour stand) recorded "an entity click, just now" against that counter.
+  - With nobody holding, the counter never moved on. So that click stayed "just now" for ever, and every hold that player tried afterwards was ignored as part of the entity click.
+  - Every off-hand ability was affected: Crisp, Thunder Step, Pockets, Vitality Vortex, Dimensional Drift, Bounty Hunter, Kinetic Burst and Double Jump's hold. It lasted until the player relogged or someone else started a hold.
+- **The fix:** the hold now reads the server's own tick, and old entity clicks are forgotten before each new hold is judged.
+- **Feedback:** an off-hand ability that's refused because the gem is disabled, Broken or Shattered now plays the "not ready" sound instead of doing nothing silently.
+
+## Files
+- `AbilityHold.java`: the server tick, and entity clicks cleared on each click.
+- `GemListener.java`: the not-ready sound on refusal.
+- `HoldTest.java`: a regression test.
+
+## Tested
+- `mvn -B -o clean package`: all tests pass, 0 failures.
+
+## Not tested
+- Nothing was run in game.
+
+## In-game test plan
+1. **The bug:** right-click a cow, then hold right-click with Life in the off hand (not sneaking). The Vortex fires after about 0.75 s.
+2. **The sound:** at energy 2 (Shattered), the same hold plays the not-ready sound.
+
 # The Pedestal's rituals, as rar's Bliss script had them
 
 Chapter 3 has no pedestal, so this follows rar's script ("Bliss Script Base.sk"). Your decisions:

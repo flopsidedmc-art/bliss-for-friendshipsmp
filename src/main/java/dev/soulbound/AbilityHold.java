@@ -65,6 +65,10 @@ final class AbilityHold implements Listener {
     private final Map<UUID, Hold> holds = new HashMap<>();
     private final Map<UUID, Integer> entityClicks = new HashMap<>(); // a click on an entity: the right-click that follows is that, not a hold
     private BukkitTask task;
+    /**
+     * The server's tick, read fresh each time (never a counter of our own: one that only ran while someone held left an
+     * entity click "1 tick ago" for ever, so every later hold by that player was ignored until they relogged).
+     */
     private int tick;
 
     AbilityHold(SoulboundGemsPlugin plugin, Fire fire) {
@@ -89,6 +93,8 @@ final class AbilityHold implements Listener {
 
     /** A right-click with a gem in the off hand: starts or keeps a hold (or is ignored, HoldMath.ignored). */
     void click(Player p, ItemStack off, Block clicked) {
+        tick = Bukkit.getCurrentTick();
+        entityClicks.values().removeIf(t -> tick - t > 2);
         ItemStack main = p.getInventory().getItemInMainHand();
         Integer ent = entityClicks.get(p.getUniqueId());
         boolean ignored = HoldMath.ignored(usable(main),
@@ -111,7 +117,7 @@ final class AbilityHold implements Listener {
     }
 
     private void tick() {
-        tick++;
+        tick = Bukkit.getCurrentTick();
         entityClicks.values().removeIf(t -> tick - t > 2);
         for (var en : new HashMap<>(holds).entrySet()) {
             Player p = Bukkit.getPlayer(en.getKey());
@@ -157,7 +163,7 @@ final class AbilityHold implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntityClick(PlayerInteractEntityEvent e) {
-        entityClicks.put(e.getPlayer().getUniqueId(), tick);
+        entityClicks.put(e.getPlayer().getUniqueId(), Bukkit.getCurrentTick());
         if (holds.containsKey(e.getPlayer().getUniqueId())) cancel(e.getPlayer());
     }
 

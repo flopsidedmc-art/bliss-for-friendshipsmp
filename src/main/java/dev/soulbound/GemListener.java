@@ -907,9 +907,8 @@ public class GemListener implements Listener {
         int tier = gems.getTier(offGem);
         int energy = gems.getEnergy(offGem);
         if (type == null) return;
-        if (isGemDisabled(p)) { /* Silenced */ return; }
-        if (!EnergyStage.allowsPowers(energy)) {
-            // Silenced — no chat spam
+        if (isGemDisabled(p) || !EnergyStage.allowsPowers(energy)) { // disabled, Broken or Shattered: say so with the sound
+            GemSounds.playTo(plugin, "general.not-ready", p);
             return;
         }
         if (type == GemType.FIRE) { if (plugin.fire() != null) plugin.fire().crisp(p, energy); return; } // its cooldown and message there
