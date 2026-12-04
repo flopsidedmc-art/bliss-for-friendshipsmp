@@ -93,18 +93,6 @@ class FixesRoundTwoTest {
         assertEquals(0, ThunderstepMath.reach(0.5, 64, 0.5, 0, 0, 3, wall), 1e-9, "looking straight up or down: no flat direction");
     }
 
-    @Test void thunderstepSwapsAndDashes() throws Exception {
-        String g = read("GemListener.java");
-        int a = g.indexOf("private void useThunderstep(Player p, int energy) {");
-        String t = g.substring(a, g.indexOf("static Location thunderstepTarget(", a));
-        assertTrue(t.contains("aimPlayerWithin(p, 10.0)"), "swap with the player you aim at within 10 blocks");
-        assertTrue(t.contains("o.teleport(mine)") && t.contains("p.teleport(theirs)"));
-        assertTrue(t.contains("!plugin.inPantheonEvent(o)"), "never someone in an event");
-        assertTrue(t.contains("PotionEffectType.SPEED, 100, 3"), "otherwise a dash with Speed IV for 5 s");
-        assertTrue(g.contains("Vector dir = from.getDirection().setY(0);"), "level, whatever your pitch (the cause: looking down hit the ground)");
-        assertTrue(g.contains("if (b.isPassable() || b.getType() == Material.SNOW) return Double.NaN;"), "grass, flowers and snow layers pass");
-    }
-
     // ------------------------------------------------------------------ 6. Drift
 
     @Test void driftCoolsDown45Seconds() throws Exception {

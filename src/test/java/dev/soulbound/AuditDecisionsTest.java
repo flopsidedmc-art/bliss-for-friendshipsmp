@@ -37,8 +37,10 @@ class AuditDecisionsTest {
         assertEquals(List.of("teleport", "astral", "repurpose"), c.getStringList("event-blocked-powers.all"));
         assertEquals(List.of("movement"), c.getStringList("event-blocked-powers.motion"));
         String g = read("GemListener.java");
-        for (String power : List.of("\"dash\"", "\"thunderstep\"", "\"double-jump\"", "\"drift\"", "\"projection\"", "\"unbounded\"", "\"overdrive-speed\""))
+        for (String power : List.of("\"dash\"", "\"double-jump\"", "\"drift\"", "\"projection\"", "\"unbounded\"", "\"overdrive-speed\""))
             assertTrue(g.contains("plugin.eventRefuses(p, " + power + ")"), power);
+        for (String power : List.of("\"thunderstep\"", "\"blur\"", "\"speedy-storm\""))
+            assertTrue(read("SpeedPower.java").contains("plugin.eventRefuses(p, " + power + ")"), power);
         // the check comes before the cooldown starts: no cooldown spent
         assertTrue(g.indexOf("if (plugin.eventRefuses(p, \"dash\")) return;") < g.indexOf("cdStart(p, \"dash\", cooldownMs(\"dash\", energy));"));
         assertTrue(g.contains("if (plugin.inPantheonEvent(host))"), "never Unbounded INTO a player in an event");

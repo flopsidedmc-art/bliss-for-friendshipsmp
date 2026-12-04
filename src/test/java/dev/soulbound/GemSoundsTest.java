@@ -17,15 +17,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The sound overhaul's rules, checked against the shipped config.yml. */
 class GemSoundsTest {
     /** Sounds the spec deliberately gives to more than one gem family. Everything else belongs to one family. */
-    private static final Map<String, Set<String>> ALLOWED_SHARED = Map.of(
-            "ITEM_MACE_SMASH_GROUND_HEAVY", Set.of("strength", "heretic", "auratus"),
-            "ITEM_TRIDENT_RETURN", Set.of("speed", "auratus"),
-            "ENTITY_WARDEN_SONIC_BOOM", Set.of("flux", "auratus"),
-            "ENTITY_ENDERMAN_TELEPORT", Set.of("astra", "relay"),
-            "BLOCK_BEACON_DEACTIVATE", Set.of("general", "relay"),
-            "BLOCK_AMETHYST_BLOCK_CHIME", Set.of("relay", "life", "astra"), // Life's blessing and Astra's daggers-summon, as asked
-            "ENTITY_GENERIC_EXPLODE", Set.of("fire", "flux"), // the 200 W beam's boom, as asked
-            "ENTITY_PLAYER_ATTACK_SWEEP", Set.of("heretic", "prismatic-edge")); // the Edge's hit: the same sweep pitched high, as asked
+    private static final Map<String, Set<String>> ALLOWED_SHARED = Map.ofEntries(
+            Map.entry("ITEM_MACE_SMASH_GROUND_HEAVY", Set.of("strength", "heretic", "auratus")),
+            Map.entry("ITEM_TRIDENT_RETURN", Set.of("speed", "auratus")),
+            Map.entry("ENTITY_WARDEN_SONIC_BOOM", Set.of("flux", "auratus")),
+            Map.entry("ENTITY_ENDERMAN_TELEPORT", Set.of("astra", "relay")),
+            Map.entry("BLOCK_BEACON_DEACTIVATE", Set.of("general", "relay")),
+            Map.entry("BLOCK_AMETHYST_BLOCK_CHIME", Set.of("relay", "life", "astra")), // Life's blessing and Astra's daggers-summon, as asked
+            Map.entry("ENTITY_GENERIC_EXPLODE", Set.of("fire", "flux")), // the 200 W beam's boom, as asked
+            Map.entry("ENTITY_PLAYER_ATTACK_SWEEP", Set.of("heretic", "prismatic-edge")), // the Edge's hit: the same sweep pitched high, as asked
+            Map.entry("ITEM_TRIDENT_THUNDER", Set.of("flux", "speed")), // Chapter 3's Blur strike
+            Map.entry("BLOCK_AMETHYST_CLUSTER_BREAK", Set.of("astra", "speed")), // Chapter 3's Blur strike
+            Map.entry("ENTITY_WARDEN_ATTACK_IMPACT", Set.of("gold", "speed"))); // Chapter 3's Thunder Step
     private static final List<String> BANNED = List.of("ENTITY_ELDER_GUARDIAN_CURSE", "ENTITY_WITHER_SPAWN",
             "ENTITY_LIGHTNING_BOLT_THUNDER", "BLOCK_PORTAL_TRAVEL", "ENTITY_EXPERIENCE_ORB_PICKUP");
 

@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 16; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3
+    private static final int LORE_VERSION = 17; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -354,20 +354,20 @@ public class GemManager {
             lore.add("§eSPEED §eGEM");
             lore.add("§bEnergy:");
             lore.add("§3" + stage + " Gem");
-            lore.add("§f§lWATCH THE WORLD AROUND YOU TURN INTO A BLUR");
+            lore.add("§f§lBECOME A BLUR");
             lore.add("§e● §ePASSIVES");
             lore.add("§7— Speed");
-            lore.add("§7— Dolphins grace");
+            if (energy > 3) lore.add("§7— Dolphins grace"); // Chapter 3 drops it at Cracked and below
             lore.add("§7— Enchants Efficiency");
-            lore.add("§7— Enchants Soul Speed");
+            if (energy > 2) lore.add("§7— Enchants Soul Speed");
             lore.add("§e● §bABILITY");
-            lore.add("§7— §eThunderstep");
+            lore.add("§7— §eThunder Step");
             lore.add("§e● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §e➶ BLUR");
+                lore.add("§7— §f🎯 §eBLUR §8[Left-click, then hit]");
                 lore.add("");
-                lore.add("§7— §b➶ SPEEDY STORM §c🔥");
-                lore.add("§7— §b➶ SPEEDY STORM §c🔥");
+                lore.add("§7— §f🌩 §bSPEEDY STORM §4🧑 §8[Right-click]");
+                lore.add("§7— §f🌩 §bSPEEDY STORM §4🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }

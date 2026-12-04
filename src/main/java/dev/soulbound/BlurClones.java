@@ -14,7 +14,6 @@ import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
-import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,10 +24,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Speed's Blur clones (the rules and the damage stay in GemListener). Each melee hit brings one lightning clone beside
- * or behind the target, facing it: a copy of the caster's armour and an unenchanted diamond sword. A cosmetic bolt
- * strikes it as it appears, it swings once (that's when its hit lands), and it vanishes in yellow sparks when the
- * bolt's flash is over. What it is (abilities.blur.clone-type):
+ * Speed's Blur clones (the strikes, their spots and damage are SpeedPower's). Each strike brings one clone round the
+ * target, facing it: a copy of the caster's armour and an unenchanted diamond sword. It swings once and vanishes in
+ * yellow sparks. What it is (abilities.blur.clone-type):
  *   citizens (default): a Citizens player NPC with the caster's skin (CitizensClone), while Citizens is enabled;
  *     without it, the armour stand (one warning at startup, BlurClones.startupCheck).
  *   fallback: an armour stand with arms and the caster's head; its "swing" is the arm raised and brought down.
@@ -49,8 +47,6 @@ final class BlurClones {
 
     BlurClones(SoulboundGemsPlugin plugin) { this.plugin = plugin; }
 
-    private double dist() { return plugin.getConfig().getDouble("abilities.blur.clone-distance", 1.2); }
-
     boolean isClone(Entity e) { return e != null && cloneIds.contains(e.getUniqueId()); }
 
     /** The caster whose clone this is, or null. */
@@ -69,23 +65,19 @@ final class BlurClones {
     }
 
     /**
-     * One clone for one hit: beside or behind the target (the free spot: left, right, then behind), a cosmetic bolt
-     * on it, a swing after {@code swingTicks} (then {@code onSwing} lands its hit), gone after {@code lifeTicks}.
+     * Chapter 3's Blur: one clone at {@code at} (already turned to face the target), its arm swung at once, gone after
+     * {@code lifeTicks}. No bolt: the hit itself is SpeedPower's.
      */
-    void strike(Player owner, LivingEntity target, int lifeTicks, int swingTicks, Runnable onSwing) {
+    void strikeAt(Player owner, LivingEntity target, Location at, int lifeTicks) {
         UUID id = owner.getUniqueId();
-        int slot = count(id);
-        LivingEntity c = spawn(owner, spot(slot, owner, target));
+        LivingEntity c = spawn(owner, at);
         if (c == null) return; // logged; the hit itself is untouched
         live.computeIfAbsent(id, k -> new ArrayList<>()).add(c);
         cloneIds.add(c.getUniqueId());
-        Location at = c.getLocation();
-        at.getWorld().strikeLightningEffect(at); // looks only: no fire, no damage, nobody else hurt
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!c.isValid()) return;
             try { swing(c); } catch (Throwable t) { logFail("swing", "Blur clone swing failed: " + t); }
-            onSwing.run();
-        }, Math.max(1, swingTicks));
+        }, 1L);
         Bukkit.getScheduler().runTaskLater(plugin, () -> vanish(id, c), Math.max(2, lifeTicks));
     }
 
@@ -260,22 +252,4 @@ final class BlurClones {
     }
 
     private static ItemStack copy(ItemStack it) { return it == null ? null : it.clone(); }
-
-    /** The target's front: toward the caster (they're fighting), or the way the target faces. */
-    private static Vector front(Entity owner, LivingEntity victim) {
-        Vector f = owner.getLocation().toVector().subtract(victim.getLocation().toVector()).setY(0);
-        if (f.lengthSquared() < 1e-4) f = victim.getLocation().getDirection().setY(0);
-        if (f.lengthSquared() < 1e-4) f = new Vector(0, 0, 1);
-        return f.normalize();
-    }
-
-    private Location spot(int i, Entity owner, LivingEntity victim) {
-        Vector f = front(owner, victim);
-        double[] o = BlurMath.slot(i, f.getX(), f.getZ(), dist());
-        Location v = victim.getLocation();
-        Location at = v.clone().add(o[0], 0, o[1]);
-        at.setYaw(BlurMath.yaw(at.getX(), at.getZ(), v.getX(), v.getZ()));
-        at.setPitch(0);
-        return at;
-    }
 }

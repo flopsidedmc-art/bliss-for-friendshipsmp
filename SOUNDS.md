@@ -8,6 +8,9 @@ Every sound a gem plays, from `config.yml` (`sounds.<gem>.<ability>`). Each abil
 - no sound is shared between gems except these, which the spec lists:
   - `ITEM_MACE_SMASH_GROUND_HEAVY` (Strength, Heretic, Auratus)
   - `ITEM_TRIDENT_RETURN` (Speed, Auratus)
+  - `ITEM_TRIDENT_THUNDER` (Flux, Speed: Chapter 3's Blur strike)
+  - `BLOCK_AMETHYST_CLUSTER_BREAK` (Astra, Speed: Chapter 3's Blur strike)
+  - `ENTITY_WARDEN_ATTACK_IMPACT` (Gold, Speed: Chapter 3's Thunder Step)
   - `ENTITY_WARDEN_SONIC_BOOM` (Flux, Auratus)
   - `ENTITY_ENDERMAN_TELEPORT` (Astra, Relay)
   - `BLOCK_BEACON_DEACTIVATE` (gem disable, Relay)
@@ -35,12 +38,12 @@ Every sound a gem plays, from `config.yml` (`sounds.<gem>.<ability>`). Each abil
 | Fire | cozy-campfire (+ layer) | `ITEM_FIRECHARGE_USE` | 0.8 | 0.8 | everyone near |
 | Fire | crisp | `ITEM_FIRECHARGE_USE` | 0.9 | 1.4 | everyone near |
 | Fire | crisp (+ layer) | `BLOCK_FIRE_EXTINGUISH` | 0.8 | 1.0 | everyone near |
-| Speed | blur | `ITEM_TRIDENT_RIPTIDE_1` | 1.0 | 1.6 | everyone near |
+| Speed | blur | `ITEM_TRIDENT_THUNDER` | 0.5 | 1.5 | everyone near |
+| Speed | blur (+ layer) | `BLOCK_AMETHYST_CLUSTER_BREAK` | 1.5 | 1.2 | everyone near |
 | Speed | speedy-storm | `ENTITY_LIGHTNING_BOLT_IMPACT` | 0.9 | 1.4 | everyone near |
 | Speed | speedy-storm (+ layer) | `BLOCK_BEACON_POWER_SELECT` | 0.5 | 1.8 | everyone near |
-| Speed | storm-bolt | `ENTITY_LIGHTNING_BOLT_IMPACT` | 0.5 | 1.8 | everyone near |
-| Speed | thunderstep | `ENTITY_LIGHTNING_BOLT_IMPACT` | 0.5 | 2.0 | everyone near |
-| Speed | thunderstep (+ layer) | `ITEM_TRIDENT_RETURN` | 0.9 | 1.8 | everyone near |
+| Speed | thunderstep | `ENTITY_BREEZE_DEATH` | 1.0 | 1.2 | everyone near |
+| Speed | thunderstep (+ layer) | `ENTITY_WARDEN_ATTACK_IMPACT` | 1.0 | 1.4 | everyone near |
 | Speed | speed-boost | `BLOCK_COPPER_BULB_TURN_ON` | 0.8 | 1.6 | everyone near |
 | Puff | double-jump | `ENTITY_WIND_CHARGE_WIND_BURST` | 1.0 | 1.3 | everyone near |
 | Puff | breezy-bash | `ENTITY_BREEZE_WIND_BURST` | 1.0 | 0.8 | everyone near |

@@ -50,7 +50,7 @@ final class GemNames {
     static final Map<GemType, LinkedHashMap<String, String>> DEFAULTS = new EnumMap<>(GemType.class);
     /** Other ways the plugin wrote a name: they're swapped for the new name too. */
     private static final Map<String, String> ALIASES = Map.of("Unfortunate", "WEALTH.unfortune", "Aegis", "AURATUS.aegis",
-            "Time Dilation", "RELAY.dilate");
+            "Time Dilation", "RELAY.dilate", "Thunderstep", "SPEED.thunderstep");
 
     private static void def(GemType t, String... idName) {
         LinkedHashMap<String, String> m = new LinkedHashMap<>();
@@ -62,7 +62,7 @@ final class GemNames {
         def(GemType.STRENGTH, "nullify", "Nullify", "chad", "Chad Strength", "bounty", "Bounty Hunter", "frailer", "Frailer", "bloodthorns", "Bloodthorns");
         def(GemType.FIRE, "fireball", "Fireball", "crisp", "Crisp", "cozy", "Cozy Campfire", "meteor", "Meteor Shower",
                 "autosmelt", "Autosmelt", "flamestrike", "Flamestrike", "fireshot", "Fireshot");
-        def(GemType.SPEED, "blur", "Blur", "storm", "Speedy Storm", "thunderstep", "Thunderstep");
+        def(GemType.SPEED, "blur", "Blur", "storm", "Speedy Storm", "thunderstep", "Thunder Step");
         def(GemType.WEALTH, "itemlock", "Item Lock", "richrush", "Rich Rush", "pockets", "Pockets", "amp", "Amplification",
                 "unfortune", "Unfortune", "doubledebris", "Double Debris");
         def(GemType.FLUX, "beam", "Energy Beam", "ground", "Ground", "overdrive", "Kinetic Overdrive", "burst", "Kinetic Burst",

@@ -105,7 +105,7 @@ public class GemListener implements Listener {
     private final Map<UUID, Long> itemLockUntil = new HashMap<>();
     private final Map<UUID, Long> richRushUntil = new HashMap<>();
     private final Map<UUID, Integer> oreCount = new HashMap<>();
-    // Speed systems (user-supplied kit). Thunderstep is offhand-right-click only.
+    // Speed: SpeedPower (Chapter 3). Thunder Step is the off hand's held right-click.
     private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
     private BlurClones blurClones;
     private AbilityHold abilityHold;
@@ -210,7 +210,10 @@ public class GemListener implements Listener {
     /** Per-ability base cooldowns (seconds), x1.5 while Cracked/Scratched. */
     private long cooldownMs(String which, int energy) {
         int base = switch (which) {
-            case "crisp", "thunderstep" -> 15;
+            case "crisp" -> 15;
+            case "thunderstep" -> 33; // Chapter 3's Thunder Step
+            case "blur" -> 90; // Chapter 3's Blur: 1:30
+            case "storm" -> 150; // Chapter 3's Speedy Storm, both versions: 2:30
             case "pockets" -> 10;
             case "beam" -> 30; // Flux's Energy Beam, shared with Ground (Chapter 3)
             case "burst" -> 35; // Kinetic Burst (Chapter 3: 35 s)
@@ -219,7 +222,7 @@ public class GemListener implements Listener {
             case "dash" -> 40;
             case "daggers" -> 90;
             case "projection" -> 60; // its tags lock gems
-            case "chad", "nullify", "itemlock", "storm", "heartdrainer", "circle", "void", "overdrive" -> 120;
+            case "chad", "nullify", "itemlock", "heartdrainer", "circle", "void", "overdrive" -> 120;
             case "fireball" -> 120;
             case "cozy" -> 180;
             case "amp" -> 240;
@@ -292,6 +295,11 @@ public class GemListener implements Listener {
     private void fluxFire(Player p, int energy) {
         if (plugin.flux() != null) plugin.flux().fire(p, energy);
     }
+
+    /** Any standard gem's cooldown, for the gem classes (SpeedPower ...): cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
+    long cooldownLeft(Player p, String key) { return cdRemain(p, key); }
+
+    void cooldownStart(Player p, String key, int energy) { cdStart(p, key, cooldownMs(key, energy)); }
 
     /** Flux's cooldowns (beam, burst, overdrive) live with the others: cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
     long fluxCooldownLeft(Player p, String key) { return cdRemain(p, key); }
@@ -461,7 +469,7 @@ public class GemListener implements Listener {
 
             // Passives (blocked at Broken/Ruined)
             if (EnergyStage.allowsPassives(energy)) {
-                applyPassive(p, type, tier);
+                applyPassive(p, gem, type, tier, energy);
             }
 
             // Mythics alone glow (togglable). Standard gems never do.
@@ -500,9 +508,8 @@ public class GemListener implements Listener {
         }
     }
 
-    private void applyPassive(Player p, GemType type, int tier) {
+    private void applyPassive(Player p, ItemStack gem, GemType type, int tier, int energy) {
         int ampStr = plugin.getConfig().getInt("passives.strength-level", 1) - 1;
-        int ampSpd = plugin.getConfig().getInt("passives.speed-level", 1) - 1;
         switch (type) {
             case STRENGTH:
                 p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 80, Math.max(0, ampStr), true, false, false));
@@ -533,32 +540,8 @@ public class GemListener implements Listener {
                     }
                 }
                 break;
-            case SPEED:
-                if (!plugin.eventBlocks(p, "speed-passive")) // a Pantheon event (Motion): no passive Speed, and it wears off in 4 s
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, Math.max(0, ampSpd), true, false, false));
-                // Dolphin's Grace only in water with no boots
-                boolean inWater = p.getLocation().getBlock().isLiquid();
-                boolean noBoots = p.getInventory().getBoots() == null || p.getInventory().getBoots().getType() == Material.AIR;
-                if (inWater && noBoots) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, 80, 0, true, false, false));
-                }
-                // User kit: Efficiency 2 (T1) / 5 (T2) on digging tools, Soul Speed on boots
-                int effWant = (tier >= 2) ? 5 : 2;
-                for (ItemStack tool : p.getInventory().getContents()) {
-                    if (tool == null || gems.isGem(tool)) continue;
-                    String mn = tool.getType().name();
-                    if (mn.endsWith("_PICKAXE") || mn.endsWith("_SHOVEL") || mn.endsWith("_AXE") || mn.endsWith("_HOE")) {
-                        if (tool.getEnchantmentLevel(Enchantment.EFFICIENCY) < effWant)
-                            tool.addUnsafeEnchantment(Enchantment.EFFICIENCY, effWant);
-                    }
-                }
-                for (ItemStack boot : p.getInventory().getArmorContents()) {
-                    if (boot == null || boot.getType() == Material.AIR) continue;
-                    if (boot.getType().name().endsWith("_BOOTS")) {
-                        if (boot.getEnchantmentLevel(Enchantment.SOUL_SPEED) < 3)
-                            boot.addUnsafeEnchantment(Enchantment.SOUL_SPEED, 3);
-                    }
-                }
+            case SPEED: // Chapter 3: Speed I/II, Dolphin's Grace, Efficiency and Soul Speed by energy, the swim trail (SpeedPower)
+                if (plugin.speed() != null) plugin.speed().passives(p, tier, energy, gem == p.getInventory().getItemInOffHand());
                 break;
             case WEALTH:
                 // User kit: Luck 1/HotV 1 (T1), Luck 2/HotV 2 (T2) while held
@@ -653,9 +636,9 @@ public class GemListener implements Listener {
                     hudEntry(ability, cdRemain(p, "crisp"), false),
                     hudEntry(icon(type, "right"), remain(cozyCooldown, id), isLiveCampfire(id, now))));
             case SPEED -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "blur"), blurClones != null && blurClones.count(id) > 0),
+                    hudEntry(icon(type, "left"), cdRemain(p, "blur"), plugin.speed() != null && (plugin.speed().blurArmed(p) || plugin.speed().blurring(id))),
                     hudEntry(ability, cdRemain(p, "thunderstep"), false),
-                    ChargePools.hud(plugin, p, "storm", icon(type, "right"))));
+                    hudEntry(icon(type, "right"), cdRemain(p, "storm"), plugin.speed() != null && plugin.speed().stormActive(p))));
             case WEALTH -> bar.addAll(HudStatus.gemBar(t2,
                     hudEntry(icon(type, "left"), cdRemain(p, "itemlock"), false),
                     hudEntry(ability, cdRemain(p, "pockets"), pockets.containsKey(id)
@@ -1064,17 +1047,16 @@ public class GemListener implements Listener {
             return;
         }
 
-        // Speed routing: Speedy Storm [Right-click] (T2 power). Blur is a melee hit with the gem (see onHit);
-        // Thunderstep is offhand-only.
+        // Speed routing (Chapter 3): Blur [Left-click arms it, your next hit within 5 s]; Speedy Storm [Right-click: at an
+        // entity the group storm, anywhere else the lightning storm]. Thunder Step (ability) is offhand-only.
         if (type == GemType.SPEED) {
+            if (plugin.speed() == null) return;
             if (tier < 2) {
-                // Silenced — no chat spam
+                if (right) plugin.chat().needTier2(p, "speed", "&#FEFD17");
                 return;
             }
-            if (!right) return;
-            // Speedy Storm holds several charges, each recharging on its own.
-            if (!ChargePools.tryUse(plugin, p, "storm")) { /* Silenced */ return; }
-            useSpeedyStorm(p, energy);
+            if (left) { plugin.speed().armBlur(p, energy); return; }
+            if (right) plugin.speed().storm(p, energy, targetedEntity(p, 5));
             return;
         }
 
@@ -1168,7 +1150,6 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.PUFF && plugin.eventRefuses(p, "dash")) return;
-        if (type == GemType.SPEED && plugin.eventRefuses(p, "speedy-storm")) return;
         cdStart(p, "power:" + type.name(), cooldownMs("power", energy));
         usePower(p, type, tier, energy);
     }
@@ -1206,12 +1187,7 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.SPEED) {
-            // Thunderstep has an ordinary cooldown; the charge pool belongs to Speedy Storm.
-            long rem = cdRemain(p, "thunderstep");
-            if (rem > 0) { /* Silenced */ return; }
-            if (plugin.eventRefuses(p, "thunderstep")) return;
-            cdStart(p, "thunderstep", cooldownMs("thunderstep", energy));
-            useThunderstep(p, energy);
+            if (plugin.speed() != null) plugin.speed().thunderStep(p, energy); // its cooldown and messages are in there
             return;
         }
         if (type == GemType.PUFF) {
@@ -2001,165 +1977,12 @@ public class GemListener implements Listener {
         return n.contains("_ORE") || n.equals("ANCIENT_DEBRIS");
     }
 
-    // ================= SPEED (user kit, Thunderstep offhand-only) =================
+    // ================= SPEED: Chapter 3 (SpeedPower) =================
 
-    /** Thunderstep [Prog 4+]: teleport a few blocks in the direction of motion. Hit reduces cooldown. */
-    /**
-     * Thunderstep: swap places with the player you aim at within 10 blocks; otherwise dash up to 3 blocks the way you
-     * face (level, whatever your pitch) with Speed IV for 5 s. The dash stops only before real solid blocks (through
-     * grass, flowers and snow layers; never into a wall); a player in an event is never swapped.
-     */
-    private void useThunderstep(Player p, int energy) {
-        Player o = aimPlayerWithin(p, 10.0);
-        if (o != null && !plugin.inPantheonEvent(o) && !plugin.isInSoulboundEvent(o) && o.getGameMode() != org.bukkit.GameMode.SPECTATOR) {
-            Location mine = p.getLocation().clone(), theirs = o.getLocation().clone();
-            theirs.setYaw(mine.getYaw()); theirs.setPitch(mine.getPitch()); // you keep looking where you looked
-            mine.setYaw(o.getLocation().getYaw()); mine.setPitch(o.getLocation().getPitch());
-            p.teleport(theirs);
-            o.teleport(mine);
-            p.setFallDistance(0);
-            o.setFallDistance(0);
-            o.getWorld().spawnParticle(Particle.PORTAL, o.getLocation(), 40, 0.5, 1, 0.5, 0.2);
-        } else {
-            p.teleport(thunderstepTarget(p.getLocation(), Math.max(0.5, plugin.getConfig().getDouble("abilities.thunderstep.dash-distance", 5.0))));
-            p.setFallDistance(0);
-            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 3, true, false, true)); // Speed IV, 5 s
-        }
-        GemSounds.play(plugin, "speed.thunderstep", p.getLocation());
-        p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation(), 40, 0.5, 1, 0.5, 0.2);
-        used(p, GemNames.tx("Thunderstep"));
-    }
-
-    /**
-     * The furthest spot (up to {@code max}) the level way you face where your body fits, stepping up over anything up
-     * to a block high on the way (ThunderstepMath.path): only a wall 2 or more blocks high stops it.
-     */
-    static Location thunderstepTarget(Location from, double max) {
-        Vector dir = from.getDirection().setY(0);
-        if (dir.lengthSquared() < 1e-6) return from.clone();
-        World w = from.getWorld();
-        double[] to = ThunderstepMath.path(from.getX(), from.getY(), from.getZ(), dir.getX(), dir.getZ(), max, (x, y, z) -> solidTop(w.getBlockAt(x, y, z)));
-        Location out = from.clone().add(dir.normalize().multiply(to[0]));
-        out.setY(to[1]);
-        return out;
-    }
-
-    /** A block's solid top (world Y), or NaN when you pass through it: no collision, or a thin snow layer. */
+    /** A block's solid top (world Y), or NaN when you pass through it: no collision, or a thin snow layer (Edge's dash). */
     static double solidTop(Block b) {
         if (b.isPassable() || b.getType() == Material.SNOW) return Double.NaN;
         return b.getBoundingBox().getMaxY();
-    }
-
-    private Player aimPlayerWithin(Player p, double maxDist) {
-        Vector dir = p.getEyeLocation().getDirection();
-        Player best = null;
-        double bestD = maxDist;
-        for (Entity e : p.getNearbyEntities(maxDist, maxDist, maxDist)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId())) continue;
-            Vector to = o.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
-            double d = to.length();
-            if (d > maxDist) continue;
-            if (to.normalize().dot(dir) > 0.95 && d < bestD) { bestD = d; best = o; }
-        }
-        return best;
-    }
-
-    /** Speedy Storm [Right Click]: one strike where you aim (stormCursorStrike); 3 charges. */
-    private void useSpeedyStorm(Player p, int energy) {
-        stormCursorStrike(p);
-        GemSounds.play(plugin, "speed.speedy-storm", p.getLocation());
-        p.sendMessage(ChatColor.AQUA + GemNames.tx("Speedy Storm unleashed. Charges left: ")
-                + ChargePools.available(plugin, p, "storm") + "/" + ChargePools.maxCharges(plugin, "storm") + ".");
-        used(p, GemNames.tx("Speedy Storm"));
-    }
-
-    /**
-     * Speedy Storm also strikes once where you aim (abilities.storm.cursor): everyone but you and your trusted players
-     * within its radius gets one more level of Slowness (I, II, then III; each cast's strike stacks) and can't use wind
-     * charges while it lasts.
-     */
-    private void stormCursorStrike(Player p) {
-        var c = plugin.getConfig();
-        String k = "abilities.storm.cursor.";
-        double range = Math.max(1, c.getDouble(k + "range", 30));
-        Block aimed = p.getTargetBlockExact((int) Math.ceil(range), org.bukkit.FluidCollisionMode.NEVER);
-        World w = p.getWorld();
-        Location at;
-        if (aimed != null) at = aimed.getLocation().add(0.5, 1, 0.5);
-        else {
-            at = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(range));
-            at.setY(w.getHighestBlockYAt(at) + 1);
-        }
-        particleBolt(at);
-        GemSounds.play(plugin, "speed.storm-bolt", at);
-        double r = Math.max(0.5, c.getDouble(k + "radius", 3));
-        int ticks = (int) Math.max(1, c.getDouble(k + "seconds", 6) * 20);
-        int max = Math.max(1, Math.min(3, c.getInt(k + "max-slowness", 3)));
-        for (Entity e : w.getNearbyEntities(at, r, r + 1, r)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
-            if (o.getLocation().distanceSquared(at) > (r + 1) * (r + 1)) continue;
-            PotionEffect had = o.getPotionEffect(PotionEffectType.SLOWNESS);
-            int amp = StormMath.stackedSlowness(had == null ? -1 : had.getAmplifier(), max);
-            o.removePotionEffect(PotionEffectType.SLOWNESS); // a lower level never replaces a longer one on its own
-            o.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, amp, true, false, true));
-            o.setCooldown(Material.WIND_CHARGE, Math.max(o.getCooldown(Material.WIND_CHARGE), ticks)); // no wind charges meanwhile
-            o.sendMessage(ChatColor.GRAY + "The storm strikes you: Slowness " + (amp + 1) + ", and no wind charges for " + (ticks / 20) + "s.");
-        }
-    }
-
-    /**
-     * Speedy Storm's bolt, drawn in particles: a vanilla lightning bolt (even a visual one) makes the client play
-     * world-wide thunder, which can't be turned down. A jagged white-blue line from a cloud puff down to a spark burst.
-     */
-    private void particleBolt(Location ground) {
-        World w = ground.getWorld();
-        if (w == null) return;
-        double height = 9 + Math.random() * 3;
-        Location top = ground.clone().add(0, height, 0);
-        w.spawnParticle(Particle.CLOUD, top, 14, 0.9, 0.25, 0.9, 0.01);
-        Particle.DustOptions core = new Particle.DustOptions(Color.fromRGB(235, 246, 255), 1.6f);
-        Particle.DustOptions glow = new Particle.DustOptions(Color.fromRGB(140, 205, 255), 1.1f);
-        Location a = top.clone();
-        int segments = 7;
-        for (int i = 1; i <= segments; i++) {
-            double f = i / (double) segments;
-            Location b = i == segments ? ground.clone().add(0, 0.1, 0)
-                    : ground.clone().add((Math.random() - 0.5) * 1.6 * (1 - f), height * (1 - f), (Math.random() - 0.5) * 1.6 * (1 - f));
-            Vector step = b.toVector().subtract(a.toVector());
-            int dots = Math.max(2, (int) (step.length() / 0.22));
-            for (int d = 0; d <= dots; d++) {
-                Location at = a.clone().add(step.clone().multiply(d / (double) dots));
-                w.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, core);
-                if (d % 2 == 0) w.spawnParticle(Particle.DUST, at, 1, 0.08, 0.08, 0.08, 0, glow);
-            }
-            a = b;
-        }
-        w.spawnParticle(Particle.ELECTRIC_SPARK, ground.clone().add(0, 0.3, 0), 30, 0.4, 0.2, 0.4, 0.6);
-        w.spawnParticle(Particle.END_ROD, ground.clone().add(0, 0.2, 0), 10, 0.3, 0.1, 0.3, 0.12);
-    }
-
-    /**
-     * Blur [melee hit, Tier 2 Speed gem in either hand]: one lightning clone beside or behind the target swings an
-     * unenchanted diamond sword (abilities.blur.clone-damage, armour counting, no crit, an ability hit credited to you,
-     * so the cap and Broken apply), then vanishes with the bolt. At most abilities.blur.max-clones at once, and one per
-     * abilities.blur.clone-cooldown-ticks.
-     */
-    private void useBlur(Player p, LivingEntity victim) {
-        var c = plugin.getConfig();
-        if (cdRemain(p, "blur") > 0 || blurClones().count(p.getUniqueId()) >= Math.max(1, c.getInt("abilities.blur.max-clones", 3))) return;
-        cdStart(p, "blur", Math.max(0, c.getInt("abilities.blur.clone-cooldown-ticks", 10)) * 50L);
-        int life = Math.max(2, c.getInt("abilities.blur.clone-ticks", 8));
-        int swing = Math.max(1, Math.min(life - 1, c.getInt("abilities.blur.clone-delay-ticks", 3)));
-        UUID ownerId = p.getUniqueId(), targetId = victim.getUniqueId();
-        blurClones().strike(p, victim, life, swing, () -> {
-            Player owner = Bukkit.getPlayer(ownerId);
-            if (owner == null || !(Bukkit.getEntity(targetId) instanceof LivingEntity t) || t.isDead() || !t.getWorld().equals(owner.getWorld())) return;
-            double dmg = Math.max(0, c.getDouble("abilities.blur.clone-damage", 7.0));
-            abilityHits++; // an ability hit: the ability-damage cap and Broken's x2 apply; armour counts as normal
-            gemAbilityHits++;
-            try { t.damage(dmg, owner); } finally { abilityHits--; gemAbilityHits--; }
-        });
-        GemSounds.play(plugin, "speed.blur", victim.getLocation());
     }
 
     /** Puff's hit combo: the one you're comboing hitting you back starts your combo over. */
@@ -2721,7 +2544,6 @@ public class GemListener implements Listener {
         switch (type) {
             case STRENGTH -> useChadStrength(p, energy);
             case FIRE -> handleFireballClick(p, energy);
-            case SPEED -> useSpeedyStorm(p, energy);
             case WEALTH -> useRichRush(p, energy);
             case FLUX -> fluxFire(p, energy);
             case ASTRA -> handleAstraDaggers(p, energy);
@@ -3062,19 +2884,7 @@ public class GemListener implements Listener {
             }
             return;
         }
-        if (gtype == GemType.SPEED) {
-            // Blur T2: a melee hit with the Tier 2 Speed gem in the main hand (abilities.blur.trigger: main-hand, or
-            // either-hand), never a clone's own hit. One lightning clone per hit (BlurClones).
-            boolean melee = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
-                    || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
-            boolean inMain = gems.isGem(p.getInventory().getItemInMainHand()); // heldGem takes the main hand first, so this is that gem
-            if (BlurMath.handOk(plugin.getConfig().getString("abilities.blur.trigger", "main-hand"), inMain)
-                    && BlurMath.triggers(melee, abilityHits > 0, gems.getTier(gem) >= 2, EnergyStage.allowsPowers(gems.getEnergy(gem)))
-                    && e.getEntity() instanceof LivingEntity le && !blurClones().isClone(le) && !plugin.eventBlocks(p, "blur")) {
-                useBlur(p, le);
-            }
-            return;
-        }
+        if (gtype == GemType.SPEED) return; // Blur is armed by a left-click and lands on your next hit (SpeedPower)
         if (gtype == GemType.PUFF) {
             // Hit combo (both tiers): puff.combo.hits melee hits in a row on one target levitate them briefly (juggle)
             boolean meleeHit = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
@@ -3183,6 +2993,12 @@ public class GemListener implements Listener {
         if (gems.getType(inHand) == GemType.WEALTH) {
             if (p.isSneaking() && gems.getTier(inHand) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p))
                 castAmplification(p, gems.getEnergy(inHand)); // sneak + right-click on someone counts too
+            return;
+        }
+        // Speed T2: the group Speedy Storm (Chapter 3: right-click an entity); onInteract may see the same click (SpeedPower guards it)
+        if (gems.getType(inHand) == GemType.SPEED) {
+            if (gems.getTier(inHand) < 2 || !EnergyStage.allowsPowers(gems.getEnergy(inHand)) || isGemDisabled(p) || plugin.speed() == null) return;
+            plugin.speed().storm(p, gems.getEnergy(inHand), e.getRightClicked());
             return;
         }
         // Flux T2: Kinetic Overdrive (Chapter 3: right-click an entity), on its own cooldown (FluxPower)

@@ -63,12 +63,6 @@ class RoundThreeTest {
         assertTrue(ThunderstepMath.path(0.5, 64, 0.5, 1, 0, 5, low)[0] < 1.5, "no room on top: stops");
     }
 
-    @Test void thunderstepConfigAndSwapKept() throws Exception {
-        assertEquals(5.0, YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")).getDouble("abilities.thunderstep.dash-distance"));
-        String g = read("GemListener.java");
-        assertTrue(g.contains("Player o = aimPlayerWithin(p, 10.0);") && g.contains("o.teleport(mine)"), "the swap is unchanged");
-    }
-
     // ------------------------------------------------------------------ Dash
 
     @Test void dashIsTwoHeartsThroughProtectionFour() throws Exception {

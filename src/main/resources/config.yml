@@ -17,7 +17,7 @@ energy:
 
 cooldowns-seconds:
   # Fallbacks only — real values are per-ability in GemListener#cooldownMs.
-  # Abilities: crisp 15, pockets 10, thunderstep 15, doublejump 5, vortex 60,
+  # Abilities: crisp 15, pockets 10, thunderstep 33, doublejump 5, vortex 60,
   #   burst 35, drift 45 (flat), bounty 35.
   # Powers: cozy 180, chad 120, nullify 120, fireball 120, itemlock 120,
   #   richrush 300, amp 240, storm 120, dash 40, bash 60, daggers 90,
@@ -31,7 +31,6 @@ passives:
   tick-seconds: 2
   puff-no-fall: true
   strength-level: 1
-  speed-level: 1
 
 particles:
   budget: 1.0 # scales the gems' heaviest effects (Chapter 3's beams, rings): 1.0 = up to 120 particles a tick per effect, 0.5 = fewer, 0.1 = minimal
@@ -87,11 +86,9 @@ sounds:
     crisp-evaporate: {event: BLOCK_FIRE_EXTINGUISH, volume: 1.0, pitch: 0.8, enabled: true}  # water in Crisp's area steaming away
     crisp-cool: {event: BLOCK_LAVA_EXTINGUISH, volume: 0.6, pitch: 1.0, enabled: true}  # the land cooling back
   speed: # Speed: high, electric
-    blur: {event: ITEM_TRIDENT_RIPTIDE_1, volume: 1.0, pitch: 1.6, enabled: true}
-    blur-shatter: {event: ENTITY_LIGHTNING_BOLT_IMPACT, volume: 0.4, pitch: 2.0, enabled: true}  # every clone breaking when Blur ends
-    speedy-storm: {event: ENTITY_LIGHTNING_BOLT_IMPACT, volume: 0.9, pitch: 1.4, enabled: true, layer: {event: BLOCK_BEACON_POWER_SELECT, volume: 0.5, pitch: 1.8}}  # no thunder
-    storm-bolt: {event: ENTITY_LIGHTNING_BOLT_IMPACT, volume: 0.5, pitch: 1.8, enabled: true}  # each particle bolt
-    thunderstep: {event: ENTITY_LIGHTNING_BOLT_IMPACT, volume: 0.5, pitch: 2.0, enabled: true, layer: {event: ITEM_TRIDENT_RETURN, volume: 0.9, pitch: 1.8}}
+    blur: {event: ITEM_TRIDENT_THUNDER, volume: 0.5, pitch: 1.5, enabled: true, layer: {event: BLOCK_AMETHYST_CLUSTER_BREAK, volume: 1.5, pitch: 1.2}}  # each clone's strike (Chapter 3's)
+    speedy-storm: {event: ENTITY_LIGHTNING_BOLT_IMPACT, volume: 0.9, pitch: 1.4, enabled: true, layer: {event: BLOCK_BEACON_POWER_SELECT, volume: 0.5, pitch: 1.8}}  # the cast (the bolts bring vanilla thunder)
+    thunderstep: {event: ENTITY_BREEZE_DEATH, volume: 1.0, pitch: 1.2, enabled: true, layer: {event: ENTITY_WARDEN_ATTACK_IMPACT, volume: 1.0, pitch: 1.4}}  # Chapter 3's
     speed-boost: {event: BLOCK_COPPER_BULB_TURN_ON, volume: 0.8, pitch: 1.6, enabled: true}  # the tier 2 click
   puff: # Puff: wind, air
     double-jump: {event: ENTITY_WIND_CHARGE_WIND_BURST, volume: 1.0, pitch: 1.3, enabled: true}
@@ -660,17 +657,6 @@ abilities:
   hold-ticks-per-gem: {} # e.g. {fire: 20, puff: 8}
   hold-release-ticks: 6 # the client repeats a held click about every 4 ticks: no click for longer than this is a let-go
   hold-cancel-on-hit: false # true: taking a hit cancels a hold in progress
-  thunderstep:
-    dash-distance: 5.0 # blocks, the level way you face; it steps up over anything up to a block high, stops at a 2-high wall
-  storm: # Speed gem, Speedy Storm
-    charges: 3
-    cursor: # each cast strikes once where you aim (a block within range, or that far ahead on the ground); that's all it does
-      range: 30
-      radius: 3 # everyone this close but you and your trusted players
-      seconds: 6 # their Slowness and the wind charge lock last this long (each strike starts it again)
-      max-slowness: 3 # each strike adds a level: I, II, then III at most
-    # Each charge takes cooldowns.storm seconds to come back (also editable in /config).
-    # Add "charge-recharge-seconds: <n>" here to override that.
   dash: # Puff gem, Dash: a fast dash where you look; it stops when the distance is used up (no flying off)
     contact-damage: 3.7 # before ability-damage.multiplier (x3 = 11.1 HP, armour-piercing): 2 hearts through Protection IV, 5.5 with no Protection; at most once per target every 10 ticks
     distance: 16 # blocks, in any direction
@@ -683,22 +669,12 @@ abilities:
     damage: 2.0 # before ability-damage.multiplier
     hit-cooldown-seconds: 8 # the [hit] version (launch and slam) at most this often
     affect-trusted: false # true: your trusted players are pushed and hurt too
-  blur: # Speed gem, Blur [Hit]: the Tier 2 Speed gem in your main hand
-    trigger: main-hand # or either-hand (a sword in the main hand with the gem in the off hand counts too)
+  blur: # Speed gem, Blur (the strikes themselves are under speed.blur)
     # What the clone is: citizens (a Citizens player NPC with your skin; without Citizens installed and enabled, the
     # armour stand, with one warning at startup), fallback (an armour stand with arms and your head), or mannequin (a
     # Mannequin with your skin: suspected of getting players kicked through ViaVersion on newer clients). A clone that
-    # fails to spawn falls back to the armour stand for that hit.
+    # fails to spawn falls back to the armour stand for that strike.
     clone-type: citizens
-    # Each melee hit summons one lightning clone beside or behind the target (left, right, then behind): your skin, a
-    # copy of your armour, an unenchanted diamond sword. A cosmetic bolt strikes it, it swings, its hit lands, and it
-    # vanishes in yellow sparks. Clones can't be hit, pushed, targeted or collided with, and drop nothing.
-    clone-damage: 7.0 # HP, an unenchanted diamond sword: armour counts, no crit, an ability hit (the cap and Broken x2 apply)
-    clone-cooldown-ticks: 10 # at most one clone this often
-    clone-ticks: 8 # how long a clone stays (about the bolt's flash)
-    clone-delay-ticks: 3 # it swings (and its hit lands) this long after it appears
-    max-clones: 3 # at most this many at once
-    clone-distance: 1.2 # blocks from the target
 
 # Astra Daggers (T2): 5 hover round you; each left-click fires one (the pack's dagger model, flying tip first).
 # The cooldown (cooldowns.daggers, 90 s) starts after the fifth; then all 5 come back.
@@ -763,7 +739,7 @@ lore:
 # Tune live via /config instead of editing this file.
 cooldowns:
   crisp: 15
-  thunderstep: 15
+  thunderstep: 33 # Thunder Step (Chapter 3)
   pockets: 10
   burst: 35 # Kinetic Burst (Chapter 3)
   doublejump: 5
@@ -775,7 +751,8 @@ cooldowns:
   chad: 120
   nullify: 120
   itemlock: 120
-  storm: 120
+  storm: 150 # Speedy Storm, both versions (Chapter 3)
+  blur: 90 # Blur (Chapter 3: 1:30)
   heartdrainer: 120
   circle: 120
   beam: 30 # Flux's Energy Beam and Ground share it (Chapter 3)
@@ -1073,6 +1050,42 @@ flux:
 # Puff's hit combo (both tiers): land this many melee hits in a row on the same target, each within window-seconds of
 # the last, and they float for levitation-ticks so you can juggle them. Then that target can't be combo-levitated again
 # for cooldown-seconds. Being hit by them starts your combo over.
+
+# Speed, as Chapter 3 had it. Cooldowns: cooldowns.thunderstep, cooldowns.blur, cooldowns.storm.
+# Passives (gem in a hand): Speed (II at Tier 2) from energy 2; Dolphin's Grace from energy 4 (any boots); Efficiency
+# on every tool in your inventory (Tier 2: V/IV/III/II at energy 5+/4/3/2, Tier 1: II, I at energy 2) and Soul Speed
+# on every pair of boots (Tier 2: III/II/I at energy 5+/4/3, Tier 1: I from energy 3). Off hand: a swim trail.
+speed:
+  thunder-step: # off hand, held: swap places with whatever you look at, or a push forward if nothing's there
+    target-range: 20 # blocks
+    push: 1.5 # the push with nothing to swap with
+  blur: # Tier 2, left-click: your next hit (within armed-seconds) brings four clone strikes round the target
+    armed-seconds: 5
+    damage: [2.0, 2.0, 3.0, 2.0] # HP per strike, final (no ability-damage multiplier); armour counts
+    strike-gap-ticks: 5
+    clone-ticks: 5 # how long each clone stays
+    death-message: "%s couldn't keep up with %s"
+  storm: # Tier 2, right-click: Speedy Storm; right-click a player or mob: the group version
+    seconds: 20 # one real lightning bolt a second round you (no fires; never hurts you or your trusted players)
+    spread: 5 # blocks round you
+    self-radius: 12 # a bolt within this of you gives you Speed VI
+    self-speed-seconds: 12
+    stun-seconds: 3 # anyone else a bolt hits
+    group-radius: 4 # the group version: you and your trusted players this close
+    group-seconds: 30
+    attack-speed: 6 # attack speed while it lasts (4 is normal)
+  messages: # Chapter 3's lines; "&#RRGGBB" works; {time}, {player}, {radius}
+    thunderstep: "&#FEFD17🔮 &#B8FFFBYou activated &#FF686FThunder Step"
+    thunderstep-cooldown: "&#FEFD17🔮 &#FF686FThunder Step is on cooldown for {time}"
+    blur-armed: "&#FEFD17Your next hit will inflict Blur!"
+    blur-unarmed: "&#FEFD17Blur Unreadied, You took too long"
+    blur-used: "&#FEFD17🔮 &#B8FFFBYou have used &#FEFD17Blur &#B8FFFBon &#FEFD17{player}"
+    blur-affected: "&#FEFD17🔮 &#B8FFFBYou have been affected by &#FEFD17Blur &#B8FFFBby &#FEFD17{player}"
+    blur-cooldown: "&#FEFD17🔮 &#FFADADYour &#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}"
+    storm: "&#FEFD17🔮 &#B8FFFBYou summoned a &f🌩&#FEFD17speed storm"
+    storm-group: "&#FEFD17🔮 &#B8FFFBYou have used group &f🌩&#FEFD17speed storm &#B8FFFBskill &7(radius {radius})"
+    storm-cooldown: "&#FEFD17🔮 &#FFADADYour &f🌩&#FEFD17Speedy Storm &#FFADADskill is on cooldown for &#FEFD17{time}"
+
 puff:
   clear-old-flight: true # once per player: turn off flight an older Puff left on (not for op, soulbound.flight.keep, essentials.fly)
   combo:

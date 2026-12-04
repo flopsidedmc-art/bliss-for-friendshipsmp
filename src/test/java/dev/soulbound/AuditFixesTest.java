@@ -62,13 +62,6 @@ class AuditFixesTest {
         assertTrue(g.contains("public void onGemSmith(") && g.contains("public void onGemAnvilMaterial("), "no trims, no anvil repairs with a gem");
     }
 
-    @Test void thunderstepNeverEndsInAWall() throws Exception {
-        String g = read("GemListener.java");
-        assertTrue(g.contains("p.teleport(thunderstepTarget(p.getLocation(), Math.max(0.5, plugin.getConfig().getDouble(\"abilities.thunderstep.dash-distance\", 5.0))));"));
-        String t = section(g, "static Location thunderstepTarget(", "private Player aimPlayerWithin(");
-        assertTrue(t.contains("ThunderstepMath.path("), "stops before a real wall, never through it (ThunderstepPathTest)");
-    }
-
     @Test void pocketsAreSaved() throws Exception {
         String g = read("GemListener.java");
         assertTrue(g.contains("dataFile(\"pockets.yml\")"));

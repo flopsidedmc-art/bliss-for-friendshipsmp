@@ -1,3 +1,129 @@
+# Gem parity, Phase 2: Speed as in Chapter 3
+
+## What changed
+Speed now plays as Chapter 3's `speed.sk` and `bliss.sk`, following your decisions SP1 to SP4 and S1 to S5.
+
+**Passives** (gem in either hand; Chapter 3's energy thresholds, S2):
+- Speed I, or Speed II at Tier 2, from energy 2.
+- Dolphin's Grace from energy 4, with any boots (SP2).
+- Efficiency on **every** tool in your inventory, not just the one in your hand:
+  - Tier 2: V / IV / III / II at energy 5+ / 4 / 3 / 2;
+  - Tier 1: II, or I at energy 2.
+- Soul Speed on every pair of boots:
+  - Tier 2: III / II / I at energy 5+ / 4 / 3;
+  - Tier 1: I from energy 3.
+- Off hand: a yellow swim trail behind you, unless your boots have Depth Strider.
+- `passives.speed-level` is removed. The level now comes from the tier.
+
+**Thunder Step** (off hand, held right-click; renamed from "Thunderstep", and the old name still translates):
+- Swaps places with whatever living thing you look at, up to 20 blocks away. You keep your facing.
+- With nothing to swap with, it pushes you forward at 1.5.
+- It never swaps with a player in an event, a spectator or a Blur clone.
+- Cooldown 33 s. There is no "a hit cuts 8 s" (SP3).
+- New Chapter 3 sound (breeze death and warden impact), a cloud ring and a spark line.
+
+**Blur** (Tier 2, left-click; SP1):
+- Left-click arms Blur: "Your next hit will inflict Blur!".
+- Your next melee hit within 5 s brings four clone strikes, 5 ticks apart, at Chapter 3's four spots round the target:
+  - left;
+  - right and up;
+  - front-right;
+  - behind and up.
+- The strikes deal 2, 2, 3 and 2 HP. That is final damage, and armour counts. Each strike knocks the target back.
+- The clones are your existing Citizens clones, with the armour-stand fallback. Sparks link one clone to the next.
+- Hitting a trusted player shows the ally line and keeps Blur armed.
+- If you wait too long: "Blur Unreadied, You took too long" (B19 fixed).
+- Cooldown 1:30, starting on the hit.
+- Death message: "<victim> couldn't keep up with <killer>".
+
+**Speedy Storm** (Tier 2; SP4, both versions share a 2:30 cooldown):
+- Right-click starts 20 s of real lightning, one bolt a second, within 5 blocks of where you stood:
+  - a bolt that hits you does no damage and gives you Speed VI for 12 s;
+  - trusted players and clones are never hurt;
+  - anyone else takes vanilla lightning damage and is stunned for 3 s.
+- The storm's bolts start **no fires**, on blocks or on anyone.
+- Right-clicking a player or mob starts the group version: attack speed 6 for 30 s for you and your trusted players within 4 blocks.
+
+**Chat (S5, new shared GemChat)**
+- Chapter 3's lines for activation, "affected by", the ally refusal, the Tier 2 refusal and the cooldown. The cooldown line appears only when you try a power on cooldown, at most once a second.
+- Every line is in `speed.messages` and can be edited.
+- Strength, Fire and the other gems will use the same GemChat.
+
+**Removed:**
+- the old clone-per-hit Blur;
+- the cursor strike with 3 charges and stacking Slowness;
+- the 5-block dash;
+- `ChargePools`, `StormMath` and their tests.
+
+**Config:**
+- New `speed:` section with every number and message.
+- `cooldowns.thunderstep` 15 → 33, `cooldowns.storm` 120 → 150, and new `cooldowns.blur: 90`.
+- `abilities.blur` keeps only `clone-type`. `abilities.storm` and `abilities.thunderstep` are removed.
+- Balance migration 20 moves old configs once and keeps your clone-type.
+
+**Elsewhere:**
+- The lore has Chapter 3's tagline, "BECOME A BLUR". It shows how to trigger each power, and Dolphin's Grace and Soul Speed drop off at low energy as in Chapter 3 (lore version 17).
+- `/config` Speed page: Blur, Speedy Storm and Thunder Step cooldowns.
+
+**Known:**
+- The storm uses real bolts, so clients still hear vanilla thunder. That can't be avoided with real lightning.
+- As in Chapter 3, a bolt can still turn a creeper charged or a pig into a zombified piglin.
+
+## Files
+- `SpeedPower.java` (new): every Speed passive and power.
+- `SpeedMath.java` (new): the passive levels, Blur's spots and damage.
+- `GemChat.java` (new): Chapter 3 chat lines, the cooldown line, death messages.
+- `GemListener.java`: the routing (left arms Blur, right is the storm, right on an entity is the group storm, off hand is Thunder Step), cooldowns, the HUD, `cooldownLeft`/`cooldownStart` for gem classes, and the old Speed code removed.
+- `BlurClones.java`: `strikeAt`, with the old per-hit `strike` removed.
+- `BlurMath.java`: only `cloneType` and `yaw` remain.
+- `SoulboundGemsPlugin.java`: registers GemChat and SpeedPower; migration 20.
+- `GemManager.java`, `GemType.java`, `GemNames.java`, `ConfigGUI.java`: lore, text, the name, the /config page.
+- `config.yml`, `SOUNDS.md`: the Speed section, cooldowns and sounds.
+- Removed: `ChargePools.java`, `StormMath.java`.
+- Tests:
+  - new `SpeedTest`;
+  - removed `BlurTest` and `StormTest`;
+  - old tests that pinned removed code updated: AuditFixes, FixesRoundTwo, RoundThree, BalanceConfig, AuditDecisions, Hold, GemSounds.
+
+## Tested
+- `mvn -B -o clean package`: 423 tests, 0 failures.
+- SpeedTest checks:
+  - Efficiency and Soul Speed levels at every tier and energy;
+  - Blur's four spots and their facing, and its damage;
+  - the routing, cooldowns, config, messages, lore and migration.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- Not checked in game:
+  - the clones' placement and swing;
+  - the storm's bolts, stun, Speed VI and the fire blocking;
+  - attack speed;
+  - the swim trail;
+  - the death message.
+
+## In-game test plan
+1. Hold a Tier 2 Speed gem at energy 5.
+   - Expect Speed II.
+   - Every pickaxe in your inventory should get Efficiency V and every pair of boots Soul Speed III.
+   - Drop to energy 3: Dolphin's Grace stops.
+2. Thunder Step: put the gem in your off hand and hold right-click while looking at a cow 15 blocks away.
+   - Expect a swap and the chat line.
+   - Try again at once: the cooldown line appears, once a second at most.
+   - Looking at the sky gives a push forward instead.
+3. Blur: left-click to arm it, then hit a zombie.
+   - Expect four clones around it, 2/2/3/2 damage and knockback.
+   - Arm it and wait 5 s: "Blur Unreadied".
+   - Hitting a trusted player shows the ally line and keeps Blur armed.
+4. Speedy Storm: right-click the air in a grassy field.
+   - Expect rings, then 20 bolts.
+   - No fires anywhere.
+   - Being struck gives Speed VI and no damage.
+   - A friend who isn't trusted is stunned. A trusted friend takes nothing.
+5. Group storm: right-click a trusted friend.
+   - You both swing fast for 30 s.
+   - It shares the 2:30 cooldown with the lightning storm.
+6. A friend with Blur kills you: the death message reads "<you> couldn't keep up with <them>".
+
 # Mythic action bars as the original skript drew them
 
 ## What changed

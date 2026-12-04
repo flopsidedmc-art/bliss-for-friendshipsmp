@@ -76,7 +76,7 @@ class HoldTest {
         assertFalse(c.getBoolean("abilities.hold-cancel-on-hit"));
         assertTrue(c.isConfigurationSection("abilities.hold-ticks-per-gem"));
         String t = read("GemType.java");
-        for (String s : new String[] {"Crisp [Hold right-click (off hand)]", "Thunderstep [Hold right-click (off hand)]", "Pockets [Hold right-click (off hand)]",
+        for (String s : new String[] {"Crisp [Hold right-click (off hand)]", "Thunder Step [Hold right-click (off hand)]", "Pockets [Hold right-click (off hand)]",
                 "Kinetic Burst [Hold right-click (off hand)]", "Dimensional Drift [Hold right-click (off hand)]", "Vitality Vortex [Hold right-click (off hand)]",
                 "Bounty Hunter [Hold right-click (off hand)]", "Double Jump [double-tap space, or hold right-click (off hand)]"}) assertTrue(t.contains(s), s);
     }

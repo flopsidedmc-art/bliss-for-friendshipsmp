@@ -67,6 +67,10 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     Amplification amplification() { return amplification; }
     private FluxPower flux;
     FluxPower flux() { return flux; }
+    private GemChat chat;
+    GemChat chat() { return chat; }
+    private SpeedPower speed;
+    SpeedPower speed() { return speed; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -194,9 +198,14 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             getCommand("halo").setExecutor(haloCommand);
             getCommand("halo").setTabCompleter(haloCommand);
         }
+        chat = new GemChat(this); // Chapter 3's chat lines and per-power death messages for the standard gems
+        Bukkit.getPluginManager().registerEvents(chat, this);
         flux = new FluxPower(this); // Flux as in Chapter 3: the watt bank, charge, beam, Ground, Overdrive, its passives
         Bukkit.getPluginManager().registerEvents(flux, this);
         flux.start();
+        speed = new SpeedPower(this); // Speed as in Chapter 3: Thunder Step, the armed Blur, both Speedy Storms
+        Bukkit.getPluginManager().registerEvents(speed, this);
+        speed.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -354,6 +363,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (combatRules != null) combatRules.shutdown(); // everyone hidden from the tab list is back on it
         if (bounty != null) bounty.shutdown(); // open offerings go back to their players, every hunt ends
         if (amplification != null) amplification.shutdown(); // no item stays enchanted higher
+        if (speed != null) speed.shutdown(); // the group storm's attack speed off
         if (flux != null) flux.shutdown(); // watts and charge saved (flux.yml), every stun and speed boost off
         if (gold != null) gold.shutdown(); // every repurpose finishes, every ritual stops, gold.yml saved
     }
@@ -365,7 +375,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 19) return;
+        if (version >= 20) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -465,7 +475,16 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.burst", 35) == 10) { c.set("cooldowns.burst", 35); changed.add("Kinetic Burst cooldown 10 -> 35"); }
             if (c.getInt("cooldowns.beam", 30) == 8) { c.set("cooldowns.beam", 30); changed.add("Energy Beam cooldown 8 -> 30"); }
         }
-        c.set("balance-version", 19);
+        if (version < 20) { // Speed as Chapter 3 had it
+            if (c.getInt("cooldowns.thunderstep", 33) == 15) { c.set("cooldowns.thunderstep", 33); changed.add("Thunder Step cooldown 15 -> 33"); }
+            if (c.getInt("cooldowns.storm", 150) == 120) { c.set("cooldowns.storm", 150); changed.add("Speedy Storm cooldown 120 -> 150"); }
+            if ("ITEM_TRIDENT_RIPTIDE_1".equals(c.getString("sounds.speed.blur.event"))) { copyDefault(c, "sounds.speed"); changed.add("Speed sounds"); }
+            String clone = c.getString("abilities.blur.clone-type", "citizens");
+            for (String k : new String[] {"abilities.thunderstep", "abilities.storm", "abilities.blur", "passives.speed-level"}) c.set(k, null);
+            c.set("abilities.blur.clone-type", clone);
+            changed.add("Speed: Chapter 3 settings (speed: in config.yml)");
+        }
+        c.set("balance-version", 20);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 
