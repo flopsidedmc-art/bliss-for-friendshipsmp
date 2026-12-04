@@ -29,40 +29,7 @@ class FixesRoundTwoTest {
         assertFalse(LifeMath.regenDue(true, 0, 60), "not while it still runs");
     }
 
-    // ------------------------------------------------------------------ 3. the Cozy Campfire
-
-    @Test void campfireRegenHealsTheWholeTime() throws Exception {
-        assertEquals(0, LifeMath.heals(60, 2, 1, 1200, false), "the bug: Regeneration II re-added every 2 ticks never healed");
-        int n = LifeMath.heals(GemListener.CAMPFIRE_REGEN_TICKS, 20, 1, 1200, false);
-        assertTrue(n >= 55, "about one heal a second for the minute it burns, got " + n);
-        String g = read("GemListener.java");
-        assertTrue(g.contains("boolean pulse = now - camp.lastPulse >= 1000;"), "refreshed once a second");
-        assertTrue(g.contains("if (pulse) o.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, CAMPFIRE_REGEN_TICKS, 1, true, false, false));"),
-                "Regeneration II for the owner and trusted players");
-        assertTrue(g.contains("o.setFireTicks(Math.max(o.getFireTicks(), 60));"), "enemies keep burning");
-    }
-
-    // ------------------------------------------------------------------ 2. autosmelt
-
-    @Test void autosmeltTable() throws Exception {
-        Map<String, String> d = SmeltMath.defaults();
-        assertEquals("iron_ingot", SmeltMath.result(d, "RAW_IRON"), "iron ore and deepslate iron ore both drop raw iron");
-        assertEquals("gold_ingot", SmeltMath.result(d, "RAW_GOLD"));
-        assertEquals("copper_ingot", SmeltMath.result(d, "RAW_COPPER"));
-        assertEquals("netherite_scrap", SmeltMath.result(d, "ANCIENT_DEBRIS"));
-        assertEquals("glass", SmeltMath.result(d, "SAND"));
-        assertEquals("glass", SmeltMath.result(d, "RED_SAND"));
-        assertEquals("stone", SmeltMath.result(d, "COBBLESTONE"));
-        assertEquals("deepslate", SmeltMath.result(d, "COBBLED_DEEPSLATE"));
-        assertNull(SmeltMath.result(d, "OAK_LOG"), "logs stay logs");
-        assertNull(SmeltMath.result(d, "IRON_ORE"), "Silk Touch: the ore block is left as it is");
-        var sec = config().getConfigurationSection("fire.autosmelt.items");
-        assertEquals(d.keySet(), sec.getKeys(false), "the config ships the same table");
-        for (String k : d.keySet()) assertEquals(d.get(k), sec.getString(k), k);
-        String g = read("GemListener.java");
-        assertTrue(g.contains("public void onAutoSmelt(org.bukkit.event.block.BlockDropItemEvent e) {"), "the drops as they really fall");
-        assertTrue(g.contains("item.setItemStack(new ItemStack(m, s.getAmount()));"), "the count is kept: Fortune still counts");
-    }
+    // 2 (autosmelt) and 3 (the Cozy Campfire) are Chapter 3's now: FireTest.
 
     // ------------------------------------------------------------------ 5. Thunderstep
 

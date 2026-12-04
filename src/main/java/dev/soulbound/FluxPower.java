@@ -576,7 +576,7 @@ final class FluxPower implements Listener {
      * True damage (Chapter 3's realDamage): health goes straight down, armour ignored. A lethal one kills, with the
      * credit to you, unless they hold a totem: then it pops as a normal hit would (B4: Chapter 3's check never ran).
      */
-    private void trueHit(LivingEntity v, double hp, Player source) {
+    void trueHit(LivingEntity v, double hp, Player source) {
         if (hp <= 0 || v.isDead()) return;
         double h = v.getHealth();
         if (h - hp > 0) {

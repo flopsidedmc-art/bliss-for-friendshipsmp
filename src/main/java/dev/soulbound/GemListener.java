@@ -24,7 +24,6 @@ import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.LargeFireball;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.damage.DamageSource;
@@ -76,24 +75,6 @@ public class GemListener implements Listener {
     // Strength systems (user-supplied kit)
     private final Map<UUID, Long> nullifiedUntil = new HashMap<>();
     private final Map<UUID, Set<UUID>> trusted = new HashMap<>();
-    // Fire systems (user-supplied kit)
-    private final Map<UUID, Long> fireballChargeStart = new HashMap<>();
-    private final Map<UUID, Double> fireballCharge = new HashMap<>(); // 0..1, grown every 2 ticks while charging (FireballCharge)
-    private final Map<UUID, Long> meteorUntil = new HashMap<>();
-    private final Map<UUID, Long> meteorLastShot = new HashMap<>();
-    private final Map<UUID, Long> cozyCooldown = new HashMap<>();
-    private final Map<UUID, FireCamp> campfires = new HashMap<>();
-    private final Map<UUID, UUID> fireballOwner = new HashMap<>();
-    /** Explosion power carried by each launched Fireball, set from its charge level. */
-    private final Map<UUID, Float> fireballPower = new HashMap<>();
-    private final Map<UUID, net.kyori.adventure.bossbar.BossBar> fireballBars = new HashMap<>();
-    /** True only while a Fireball's own explosion is being resolved; its damage is dealt by fireballBlastDamage instead. */
-    private boolean fireballBlasting;
-
-    /** Which player launched a tracked fireball, or null. */
-    UUID fireballOwnerOf(UUID projectileId) {
-        return fireballOwner.get(projectileId);
-    }
     // Wealth systems (user-supplied kit). Abilities are offhand-right-click only.
     private final Map<UUID, org.bukkit.inventory.Inventory> pockets = new HashMap<>();
     private final Map<UUID, Long> unfortunateUntil = new HashMap<>();
@@ -130,14 +111,6 @@ public class GemListener implements Listener {
     // Life systems (user-supplied kit). Vortex is offhand-right-click only.
     private final Map<UUID, Double> heartOrig = new HashMap<>();
     private final Map<UUID, Long> heartUntil = new HashMap<>();
-
-    private static class FireCamp {
-        Location loc;
-        long until;
-        int radius;
-        long lastPulse; // the last second its regeneration went out
-        FireCamp(Location loc, long until, int radius) { this.loc = loc; this.until = until; this.radius = radius; }
-    }
 
     public GemListener(SoulboundGemsPlugin plugin) {
         this.plugin = plugin;
@@ -205,7 +178,7 @@ public class GemListener implements Listener {
     /** Per-ability base cooldowns (seconds), x1.5 while Cracked/Scratched. */
     private long cooldownMs(String which, int energy) {
         int base = switch (which) {
-            case "crisp" -> 15;
+            case "crisp" -> 30; // Chapter 3: 30 s after its 18 s end
             case "thunderstep" -> 33; // Chapter 3's Thunder Step
             case "blur" -> 90; // Chapter 3's Blur: 1:30
             case "storm" -> 150; // Chapter 3's Speedy Storm, both versions: 2:30
@@ -221,8 +194,9 @@ public class GemListener implements Listener {
             case "chad" -> 150; // Chapter 3's Chad Strength, both versions: 2:30
             case "bounty" -> 180; // Chapter 3's Bounty Hunter: 3:00 (ST2)
             case "nullify", "itemlock", "heartdrainer", "circle", "void", "overdrive" -> 120;
-            case "fireball" -> 120;
-            case "cozy" -> 180;
+            case "fireball" -> 150; // Chapter 3: 2:30 (Meteor Shower shares it)
+            case "meteor" -> 105; // Chapter 3: 1:45
+            case "cozy" -> 60; // Chapter 3: 1:00
             case "amp" -> 240;
             case "richrush" -> 300;
             case "ability" -> plugin.getConfig().getInt("cooldowns-seconds.tier2-ability", 35);
@@ -301,6 +275,9 @@ public class GemListener implements Listener {
 
     /** A shared cooldown: {@code slot} is the one both powers use, {@code durationKey} the power just used (Frailer / Nullify). */
     void cooldownStart(Player p, String slot, String durationKey, int energy) { cdStart(p, slot, cooldownMs(durationKey, energy)); }
+
+    /** A cooldown that runs from when a timed power ends: {@code extraMs} (its duration) is added untouched (Crisp). */
+    void cooldownStart(Player p, String key, int energy, long extraMs) { cdStart(p, key, extraMs + cooldownMs(key, energy)); }
 
     /** Flux's cooldowns (beam, burst, overdrive) live with the others: cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
     long fluxCooldownLeft(Player p, String key) { return cdRemain(p, key); }
@@ -450,7 +427,6 @@ public class GemListener implements Listener {
 
     public void tick() {
         long now = System.currentTimeMillis();
-        fireTick(now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             ItemStack gem = findGem(p);
             puffFlightTick(p, gem); // everyone, every pass: Puff's allowFlight goes off the moment it isn't needed
@@ -514,18 +490,7 @@ public class GemListener implements Listener {
                 if (plugin.strength() != null) plugin.strength().passives(p, tier, energy); // Chapter 3: StrengthPower
                 break;
             case FIRE:
-                p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 80, 0, true, false, false));
-                // User kit: T1 Flame 1 on bows; T2 Fire Aspect 2 (swords) + Flame 1 (bows)
-                for (ItemStack w : new ItemStack[]{p.getInventory().getItemInMainHand(), p.getInventory().getItemInOffHand()}) {
-                    if (w == null || gems.isGem(w)) continue;
-                    String mn = w.getType().name();
-                    if (mn.equals("BOW") || mn.equals("CROSSBOW")) {
-                        if (w.getEnchantmentLevel(Enchantment.FLAME) < 1) w.addUnsafeEnchantment(Enchantment.FLAME, 1);
-                    }
-                    if (tier >= 2 && mn.endsWith("_SWORD")) {
-                        if (w.getEnchantmentLevel(Enchantment.FIRE_ASPECT) < 2) w.addUnsafeEnchantment(Enchantment.FIRE_ASPECT, 2);
-                    }
-                }
+                if (plugin.fire() != null) plugin.fire().passives(p, energy); // Chapter 3: Fire Resistance only (F6)
                 break;
             case SPEED: // Chapter 3: Speed I/II, Dolphin's Grace, Efficiency and Soul Speed by energy, the swim trail (SpeedPower)
                 if (plugin.speed() != null) plugin.speed().passives(p, tier, energy, gem == p.getInventory().getItemInOffHand());
@@ -619,9 +584,9 @@ public class GemListener implements Listener {
                     hudEntry(ability, cdRemain(p, "bounty"), false),
                     hudEntry(icon(type, "right"), cdRemain(p, "chad"), plugin.strength() != null && plugin.strength().chadActive(p))));
             case FIRE -> bar.addAll(HudStatus.gemBar(t2,
-                    hudEntry(icon(type, "left"), cdRemain(p, "fireball"), fireballChargeStart.containsKey(id)),
+                    hudEntry(icon(type, "left"), cdRemain(p, "fireball"), plugin.fire() != null && plugin.fire().charging(p)),
                     hudEntry(ability, cdRemain(p, "crisp"), false),
-                    hudEntry(icon(type, "right"), remain(cozyCooldown, id), isLiveCampfire(id, now))));
+                    hudEntry(icon(type, "right"), cdRemain(p, "cozy"), plugin.fire() != null && plugin.fire().hasCamp(p))));
             case SPEED -> bar.addAll(HudStatus.gemBar(t2,
                     hudEntry(icon(type, "left"), cdRemain(p, "blur"), plugin.speed() != null && (plugin.speed().blurArmed(p) || plugin.speed().blurring(id))),
                     hudEntry(ability, cdRemain(p, "thunderstep"), false),
@@ -690,11 +655,6 @@ public class GemListener implements Listener {
 
     private String tier2Glyph() {
         return "\uA43A"; // pack icon: blissgems:gems/icons/tier2.png
-    }
-
-    private boolean isLiveCampfire(UUID ownerId, long now) {
-        FireCamp camp = campfires.get(ownerId);
-        return camp != null && camp.until > now;
     }
 
     /** Uses the real glyph code points from the user-provided Bliss Pack, unless overridden in config. */
@@ -900,24 +860,12 @@ public class GemListener implements Listener {
         }
         if (left && type != GemType.FIRE && type != GemType.WEALTH && type != GemType.PUFF && type != GemType.ASTRA && type != GemType.LIFE && type != GemType.FLUX) return;
 
-        // Fire routing: Fireball [Left-click x2] + Cozy Campfire [Right-click block] (T2 powers)
+        // Fire (Chapter 3, FirePower): Fireball [Left-click x2] + Cozy Campfire [Right-click a block], Tier 2
         if (type == GemType.FIRE) {
-            if (left) {
-                if (tier < 2) return;
-                handleFireballClick(p, energy);
-                return;
-            }
-            if (a == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null) {
-                if (tier < 2) {
-                    // Silenced — no chat spam
-                    return;
-                }
-                long rem = remain(cozyCooldown, p.getUniqueId());
-                if (rem > 0) { /* Silenced */ return; }
-                cozyCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("cozy", energy)));
-                useCozyCampfire(p, e.getClickedBlock(), energy);
-                return;
-            }
+            if (plugin.fire() == null) return;
+            if (tier < 2) { if (left || a == Action.RIGHT_CLICK_BLOCK) plugin.chat().needTier2(p, "fire", "&#FE8120"); return; }
+            if (left) { plugin.fire().fireballClick(p, energy); return; }
+            if (a == Action.RIGHT_CLICK_BLOCK) plugin.fire().cozy(p, e.getClickedBlock(), energy);
             return;
         }
 
@@ -1061,13 +1009,7 @@ public class GemListener implements Listener {
             // Silenced — no chat spam
             return;
         }
-        if (type == GemType.FIRE) {
-            long rem = cdRemain(p, "crisp");
-            if (rem > 0) { /* Silenced */ return; }
-            cdStart(p, "crisp", cooldownMs("crisp", energy));
-            useCrisp(p, tier, energy);
-            return;
-        }
+        if (type == GemType.FIRE) { if (plugin.fire() != null) plugin.fire().crisp(p, energy); return; } // its cooldown and message there
         if (type == GemType.STRENGTH) {
             long rem = cdRemain(p, "bounty");
             if (rem > 0) { /* Silenced */ return; }
@@ -1111,371 +1053,6 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.FLUX && plugin.flux() != null) plugin.flux().burst(p, energy); // its cooldown and message there
-    }
-
-    // ================= FIRE (user kit) =================
-
-    /** Fireball [Left Click]: first click starts charge, second click unleashes. No self damage. */
-    private void handleFireballClick(Player p, int energy) {
-        UUID id = p.getUniqueId();
-        Long started = fireballChargeStart.get(id);
-        if (started == null) {
-            if (cdRemain(p, "fireball") > 0) return; // still cooling down: cannot start a new charge
-            fireballChargeStart.put(id, System.currentTimeMillis());
-            p.sendMessage(ChatColor.GOLD + GemNames.tx("Fireball charging... left-click again to unleash."));
-            GemSounds.play(plugin, "fire.fireball-charge", p.getLocation());
-            startFireballCharge(p);
-            return;
-        }
-        fireballChargeStart.remove(id);
-        hideFireballBar(p);
-        double level = fireballCharge.getOrDefault(id, 0.0);
-        fireballCharge.remove(id);
-        if (level < 0.15) {
-            p.sendMessage(ChatColor.GRAY + GemNames.tx("Fireball fizzled (too quick). Hold the charge a little longer."));
-            return;
-        }
-        var fb = p.launchProjectile(org.bukkit.entity.SmallFireball.class);
-        fb.setYield((float) (1.0 + level * 2.0));
-        fb.setIsIncendiary(true);
-        fireballOwner.put(fb.getUniqueId(), id);
-        if (plugin.getConfig().getBoolean("fire.fireball.explode", true)) {
-            double min = Math.max(0.0, plugin.getConfig().getDouble("fire.fireball.explosion-power-min", 1.0));
-            double max = Math.max(min, Math.min(8.0, plugin.getConfig().getDouble("fire.fireball.explosion-power-max", 3.0)));
-            fireballPower.put(fb.getUniqueId(), (float) (min + (max - min) * level));
-        }
-        if (plugin.getConfig().getBoolean("fire.fireball.model.enabled", true)) fireballModel(fb, level);
-        GemSounds.play(plugin, "fire.fireball-launch", p.getLocation());
-        used(p, GemNames.tx("Fireball"));
-        cdStart(p, "fireball", cooldownMs("fireball", energy));
-    }
-
-    /**
-     * The fireball's look (fire.fireball.model): a fire charge sized by the charge it was fired with, the same size
-     * for its whole flight. The vanilla small fireball is hidden under it so there aren't two, and a little smoke
-     * follows it (the vanilla trail is drawn by the client only for a fireball it can see). Visual only: the fireball
-     * itself, its damage, speed, range, explosion and cooldown are untouched.
-     */
-    private void fireballModel(org.bukkit.entity.SmallFireball fb, double level) {
-        double min = plugin.getConfig().getDouble("fire.fireball.model.scale-min", 0.75);
-        double max = Math.max(min, plugin.getConfig().getDouble("fire.fireball.model.scale-max", 1.5));
-        float scale = (float) FireballLook.scale(level, min, max);
-        fb.setVisibleByDefault(false);
-        ItemDisplay model = fb.getWorld().spawn(fb.getLocation(), ItemDisplay.class, d -> {
-            d.setItemStack(new ItemStack(Material.FIRE_CHARGE));
-            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GROUND);
-            d.setBillboard(Display.Billboard.CENTER);
-            d.setBrightness(new Display.Brightness(15, 15));
-            d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
-            d.setTeleportDuration(1);
-            d.setPersistent(false);
-        });
-        new org.bukkit.scheduler.BukkitRunnable() {
-            private int age;
-            @Override public void run() {
-                if (!fb.isValid() || !model.isValid() || ++age > 20 * 60) { // hit, gone, or a minute out
-                    if (model.isValid()) model.remove();
-                    cancel();
-                    return;
-                }
-                model.teleport(fb.getLocation());
-                fb.getWorld().spawnParticle(Particle.SMOKE, fb.getLocation(), 1, 0.05, 0.05, 0.05, 0.0);
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
-    }
-
-    /**
-     * Charging: every 2 ticks the charge grows (FireballCharge): a full charge in fire.fireball.charge-seconds, twice
-     * as fast while you stand on or in a fire block. Stepping off slows it again from where it is. While boosted, the
-     * boss bar (if on) says " x2" in a brighter orange and a few flames rise from your feet.
-     */
-    private void startFireballCharge(Player p) {
-        UUID id = p.getUniqueId();
-        Long token = fireballChargeStart.get(id);
-        hideFireballBar(p);
-        fireballCharge.put(id, 0.0);
-        net.kyori.adventure.bossbar.BossBar bar = null;
-        if (plugin.getConfig().getBoolean("fire.fireball.charge-bossbar", true)) {
-            bar = net.kyori.adventure.bossbar.BossBar.bossBar(Component.empty(), 0f,
-                    net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.PROGRESS);
-            fireballBars.put(id, bar);
-            p.showBossBar(bar);
-        }
-        final net.kyori.adventure.bossbar.BossBar shown = bar;
-        new org.bukkit.scheduler.BukkitRunnable() {
-            private int runs;
-            @Override public void run() {
-                if (token == null || !token.equals(fireballChargeStart.get(id)) || !p.isOnline()) { // released, or a new charge
-                    if (shown != null) { p.hideBossBar(shown); fireballBars.remove(id, shown); }
-                    cancel();
-                    return;
-                }
-                boolean fire = isOnFireThemedBlock(p);
-                double level = FireballCharge.step(fireballCharge.getOrDefault(id, 0.0), 0.1, fire,
-                        plugin.getConfig().getDouble("fire.fireball.charge-seconds", 20.0),
-                        plugin.getConfig().getDouble("fire.fireball.charge-seconds-on-fire", 10.0));
-                fireballCharge.put(id, level);
-                if (++runs % 15 == 0) GemSounds.play(plugin, "fire.fireball-charge", p.getLocation()); // the burn keeps going while charging
-                if (fire && level < 1.0) p.getWorld().spawnParticle(Particle.FLAME, p.getLocation().add(0, 0.1, 0), 3, 0.25, 0.05, 0.25, 0.02);
-                if (shown != null) fireballBarShow(shown, level, fire);
-            }
-        }.runTaskTimer(plugin, 2L, 2L);
-    }
-
-    private static final net.kyori.adventure.text.format.TextColor BOOSTED = net.kyori.adventure.text.format.TextColor.color(0xFFA62B);
-
-    private void fireballBarShow(net.kyori.adventure.bossbar.BossBar bar, double level, boolean boosted) {
-        int percent = (int) Math.round(level * 100);
-        String x2 = boosted ? " x2" : "";
-        bar.progress((float) Math.max(0.0, Math.min(1.0, level)));
-        if (level < 0.15) {
-            bar.color(net.kyori.adventure.bossbar.BossBar.Color.WHITE);
-            bar.name(Component.text(GemNames.tx("Fireball charging ") + percent + "% (too weak to fire)" + x2,
-                    boosted ? BOOSTED : net.kyori.adventure.text.format.NamedTextColor.GRAY));
-        } else if (level >= 1.0) {
-            bar.color(net.kyori.adventure.bossbar.BossBar.Color.RED);
-            bar.name(Component.text(GemNames.tx("Fireball FULLY CHARGED - left-click to unleash"),
-                    net.kyori.adventure.text.format.NamedTextColor.RED));
-        } else {
-            bar.color(net.kyori.adventure.bossbar.BossBar.Color.YELLOW); // boss bars have no orange: the text is
-            bar.name(Component.text(GemNames.tx("Fireball charging ") + percent + "%" + x2,
-                    boosted ? BOOSTED : net.kyori.adventure.text.format.NamedTextColor.GOLD));
-        }
-    }
-
-    private void hideFireballBar(Player p) {
-        var bar = fireballBars.remove(p.getUniqueId());
-        if (bar != null) p.hideBossBar(bar);
-    }
-
-    /** A charged Fireball explodes where it lands; power was fixed at launch from the charge level. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onFireballImpact(org.bukkit.event.entity.ProjectileHitEvent e) {
-        UUID projectileId = e.getEntity().getUniqueId();
-        Float power = fireballPower.remove(projectileId);
-        UUID owner = fireballOwner.get(projectileId);
-        // Forget the projectile once this tick's direct-hit damage has been handled.
-        if (owner != null) Bukkit.getScheduler().runTask(plugin, () -> fireballOwner.remove(projectileId));
-        if (power == null || power <= 0f) return;
-        boolean setFire = plugin.getConfig().getBoolean("fire.fireball.set-fire", true);
-        boolean breakBlocks = plugin.getConfig().getBoolean("fire.fireball.break-blocks", true);
-        Location center = e.getEntity().getLocation();
-        // Damage first, while cover is still standing, then the explosion for blocks, fire, knockback and effects.
-        fireballBlastDamage(e.getEntity(), center, power, owner);
-        fireballBlasting = true;
-        try {
-            center.getWorld().createExplosion(center, power, setFire, breakBlocks, e.getEntity());
-        } finally {
-            fireballBlasting = false;
-        }
-    }
-
-    /**
-     * Blast damage for a Fireball, using the vanilla explosion curve but dealt by the plugin, because
-     * vanilla explosion damage to players scales with difficulty (halved on Easy, zero on Peaceful).
-     * The owner is never hurt, matching the Fireball's no-self-damage rule.
-     */
-    private void fireballBlastDamage(Entity fireball, Location center, float power, UUID owner) {
-        double multiplier = plugin.getConfig().getDouble("fire.fireball.damage-multiplier", 1.0);
-        if (multiplier <= 0) return;
-        double reach = power * 2.0;
-        Player caster = owner == null ? null : Bukkit.getPlayer(owner);
-        var source = org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.MOB_PROJECTILE)
-                .withDirectEntity(fireball).withDamageLocation(center);
-        if (caster != null) source.withCausingEntity(caster);
-        var built = source.build();
-        for (Entity near : center.getWorld().getNearbyEntities(center, reach, reach, reach)) {
-            if (!(near instanceof LivingEntity victim) || near instanceof org.bukkit.entity.ArmorStand || near.isDead()) continue;
-            if (owner != null && owner.equals(near.getUniqueId())) continue;
-            double distance = victim.getLocation().add(0, victim.getHeight() / 2, 0).distance(center);
-            if (distance >= reach) continue;
-            double impact = (1.0 - distance / reach) * fireballExposure(center, victim);
-            if (impact <= 0) continue;
-            double blast = ((impact * impact + impact) / 2.0 * 7.0 * reach + 1.0) * multiplier;
-            asAbility(false, () -> victim.damage(blast, built)); // the Fireball: ability damage for Broken victims
-        }
-    }
-
-    /** Share of the victim (feet, middle, head) with a clear line to the blast: 0, 1/3, 2/3 or 1. */
-    private double fireballExposure(Location center, LivingEntity victim) {
-        if (center.getBlock().getType().isSolid()) return 1.0; // blast point is inside a block: cannot judge cover
-        double height = victim.getHeight();
-        int clear = 0;
-        for (double y : new double[]{0.1, height / 2, Math.max(0.1, height - 0.1)}) {
-            Vector to = victim.getLocation().add(0, y, 0).toVector().subtract(center.toVector());
-            double length = to.length();
-            if (length < 1.0e-3 || center.getWorld().rayTraceBlocks(center, to.multiply(1 / length), length,
-                    org.bukkit.FluidCollisionMode.NEVER, true) == null) clear++;
-        }
-        return clear / 3.0;
-    }
-
-    /** The explosion itself only moves things; living entities take fireballBlastDamage instead (never twice). */
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onFireballBlast(EntityDamageEvent e) {
-        if (!fireballBlasting || !(e.getEntity() instanceof LivingEntity)) return;
-        if (e.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
-                || e.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) e.setCancelled(true);
-    }
-
-    @EventHandler
-    public void onFireballChargeQuit(PlayerQuitEvent e) {
-        fireballChargeStart.remove(e.getPlayer().getUniqueId());
-        fireballCharge.remove(e.getPlayer().getUniqueId());
-        hideFireballBar(e.getPlayer());
-    }
-
-    @EventHandler
-    public void onFireballChargeDeath(PlayerDeathEvent e) {
-        fireballChargeStart.remove(e.getEntity().getUniqueId());
-        fireballCharge.remove(e.getEntity().getUniqueId());
-        hideFireballBar(e.getEntity());
-    }
-
-    /** fire.fireball.fire-blocks: what you stand on or in to charge twice as fast (Crisp's blocks count). */
-    private boolean isOnFireThemedBlock(Material m) {
-        return FireballCharge.fireBlock(m.name(), plugin.getConfig().getStringList("fire.fireball.fire-blocks"));
-    }
-
-    private boolean isOnFireThemedBlock(Player p) {
-        Block under = p.getLocation().getBlock().getRelative(0, -1, 0);
-        Block at = p.getLocation().getBlock();
-        return isOnFireThemedBlock(under.getType()) || isOnFireThemedBlock(at.getType());
-    }
-
-    /**
-     * Crisp [offhand right-click]: the land catches fire for a while (CrispLand: Nether patches, fire, rare lava pits,
-     * water steamed away, all cooling back exactly as it was), untrusted players and mobs are hurt and set alight, and
-     * drops are smelted (both as before, in the old 6 / 8 block radius).
-     */
-    private void useCrisp(Player p, int tier, int energy) {
-        int radius = (tier >= 2) ? 8 : 6;
-        Location c = p.getLocation();
-        World w = p.getWorld();
-        if (plugin.crisp() != null) plugin.crisp().cast(p);
-        // damage untrusted in area
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !isTrusted(p, o)) {
-                abilityDamage(o, 4.0, p);
-                o.setFireTicks(100);
-            }
-            if (e instanceof LivingEntity le && !(e instanceof Player)) {
-                abilityDamage(le, 4.0, p);
-                le.setFireTicks(100);
-            }
-        }
-        // smelt drops in area (preserve stack size — avoids the stack-merge bug)
-        for (Entity e : p.getNearbyEntities(radius, 4, radius)) {
-            if (e instanceof org.bukkit.entity.Item item) {
-                ItemStack s = item.getItemStack();
-                Material smelted = smeltResult(s.getType());
-                if (smelted != null) {
-                    item.setItemStack(new ItemStack(smelted, s.getAmount()));
-                }
-            }
-        }
-        GemSounds.play(plugin, "fire.crisp", c);
-        w.spawnParticle(Particle.FLAME, c, 80, radius / 2.0, 2, radius / 2.0, 0.1);
-        used(p, GemNames.tx("Crisp"));
-    }
-
-    private Material smeltResult(Material m) {
-        return switch (m) {
-            case RAW_IRON -> Material.IRON_INGOT;
-            case RAW_GOLD -> Material.GOLD_INGOT;
-            case RAW_COPPER -> Material.COPPER_INGOT;
-            case ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP;
-            case BEEF -> Material.COOKED_BEEF;
-            case PORKCHOP -> Material.COOKED_PORKCHOP;
-            case CHICKEN -> Material.COOKED_CHICKEN;
-            case COD -> Material.COOKED_COD;
-            case SALMON -> Material.COOKED_SALMON;
-            case RABBIT -> Material.COOKED_RABBIT;
-            case MUTTON -> Material.COOKED_MUTTON;
-            case POTATO -> Material.BAKED_POTATO;
-            case KELP -> Material.DRIED_KELP;
-            case COBBLESTONE -> Material.STONE;
-            case SAND -> Material.GLASS;
-            case CLAY_BALL -> Material.BRICK;
-            default -> null;
-        };
-    }
-
-    /** Cozy Campfire [Right-click block]: campfire with particle ring; burns others, regen self. */
-    private void useCozyCampfire(Player p, Block clicked, int energy) {
-        Block place = clicked.getRelative(0, 1, 0);
-        if (!place.getType().isAir() && place.getType() != Material.FIRE) {
-            place = clicked;
-        }
-        if (!place.getType().isAir() && place.getType() != Material.FIRE) {
-            p.sendMessage(ChatColor.GRAY + "No room for a campfire here.");
-            return;
-        }
-        place.setType(Material.CAMPFIRE, false);
-        if (place.getBlockData() instanceof org.bukkit.block.data.type.Campfire camp) {
-            camp.setLit(true);
-            place.setBlockData(camp, false);
-        }
-        int radius = 6;
-        campfires.put(p.getUniqueId(), new FireCamp(place.getLocation(), System.currentTimeMillis() + 60_000L, radius)); // fireTick heals while it burns
-        GemSounds.play(plugin, "fire.cozy-campfire", p.getLocation());
-        used(p, GemNames.tx("Cozy Campfire"));
-    }
-
-    /** Cozy Campfire's Regeneration II: added every second for this long, so it heals about once a second (CampfireRegenTest). */
-    static final int CAMPFIRE_REGEN_TICKS = 40;
-
-    /** Per-tick fire visuals: meteors, campfires, (chad dots + tracking line handled in tick). */
-    private void fireTick(long now) {
-        // Meteor Shower: fireballs rain on the marked victim for 30s
-        for (var entry : new java.util.HashMap<>(meteorUntil).entrySet()) {
-            UUID victimId = entry.getKey();
-            if (entry.getValue() < now) { meteorUntil.remove(victimId); meteorLastShot.remove(victimId); continue; }
-            Player v = Bukkit.getPlayer(victimId);
-            if (v == null || !v.isOnline()) continue;
-            Long last = meteorLastShot.get(victimId);
-            if (last != null && now - last < 2000) continue;
-            meteorLastShot.put(victimId, now);
-            Location above = v.getLocation().clone().add((Math.random() - 0.5) * 8, 6 + Math.random() * 3, (Math.random() - 0.5) * 8);
-            var fb = v.getWorld().spawn(above, org.bukkit.entity.SmallFireball.class);
-            fb.getPersistentDataContainer().set(ABILITY_PROJECTILE, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1); // Meteor Shower
-            Vector dir = v.getLocation().toVector().subtract(above.toVector()).normalize().multiply(0.8);
-            fb.setVelocity(dir);
-            fb.setIsIncendiary(true);
-            fb.setYield(1.5f);
-        }
-        // Cozy campfires: particle ring + burn untrusted + regen owner/trusted
-        for (var entry : new java.util.HashMap<>(campfires).entrySet()) {
-            UUID ownerId = entry.getKey();
-            FireCamp camp = entry.getValue();
-            if (camp.until < now) {
-                campfires.remove(ownerId);
-                if (camp.loc.getBlock().getType() == Material.CAMPFIRE) camp.loc.getBlock().setType(Material.AIR, false);
-                continue;
-            }
-            Player owner = Bukkit.getPlayer(ownerId);
-            World w = camp.loc.getWorld();
-            if (w == null) continue;
-            // ring of particles shows radius
-            for (int i = 0; i < 24; i++) {
-                double ang = (Math.PI * 2 * i) / 24;
-                Location ring = camp.loc.clone().add(Math.cos(ang) * camp.radius, 0.5, Math.sin(ang) * camp.radius);
-                w.spawnParticle(Particle.FLAME, ring, 1, 0, 0, 0, 0);
-            }
-            // Regeneration II for the owner and their trusted players, once a second and only 2 s long: it heals on its
-            // own rhythm (re-adding it every tick reset its countdown, so it never healed) and ends soon after they leave.
-            boolean pulse = now - camp.lastPulse >= 1000;
-            if (pulse) camp.lastPulse = now;
-            for (Entity e : w.getNearbyEntities(camp.loc, camp.radius, 4, camp.radius)) {
-                if (e instanceof Player o) {
-                    if (owner != null && (o.getUniqueId().equals(ownerId) || isTrusted(owner, o))) {
-                        if (pulse) o.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, CAMPFIRE_REGEN_TICKS, 1, true, false, false));
-                    } else {
-                        o.setFireTicks(Math.max(o.getFireTicks(), 60));
-                    }
-                }
-            }
-        }
     }
 
     // ---------- Astra Daggers (T2): no daggers until you use them ----------
@@ -1886,39 +1463,6 @@ public class GemListener implements Listener {
     public void onBlurUnload(org.bukkit.event.world.EntitiesUnloadEvent e) {
         if (blurClones == null) return;
         for (Entity en : e.getEntities()) blurClones.forget(en);
-    }
-
-    /**
-     * Fire's autosmelt (both tiers, the Fire gem in either hand): what a block drops comes out smelted
-     * (fire.autosmelt.items: raw iron, gold and copper from every ore, deepslate ones too, become ingots; ancient
-     * debris becomes scrap; sand and red sand glass; cobblestone stone; cobbled deepslate deepslate). The drops are
-     * already counted (Fortune included), so 3 raw iron become 3 ingots. Silk Touch drops the ore block: left as it is.
-     */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onAutoSmelt(org.bukkit.event.block.BlockDropItemEvent e) {
-        Player p = e.getPlayer();
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.FIRE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        if (!plugin.getConfig().getBoolean("fire.autosmelt.enabled", true)) return;
-        Map<String, String> table = smeltTable();
-        boolean any = false;
-        for (org.bukkit.entity.Item item : e.getItems()) {
-            ItemStack s = item.getItemStack();
-            String to = SmeltMath.result(table, s.getType().name());
-            Material m = to == null ? null : Material.matchMaterial(to);
-            if (m == null || !m.isItem()) continue;
-            item.setItemStack(new ItemStack(m, s.getAmount()));
-            any = true;
-        }
-        if (any) e.getBlock().getWorld().spawnParticle(Particle.FLAME, e.getBlock().getLocation().add(0.5, 0.5, 0.5), 6, 0.2, 0.2, 0.2, 0.01);
-    }
-
-    private Map<String, String> smeltTable() {
-        var sec = plugin.getConfig().getConfigurationSection("fire.autosmelt.items");
-        if (sec == null) return SmeltMath.defaults();
-        Map<String, String> m = new HashMap<>();
-        for (String k : sec.getKeys(false)) m.put(k.toLowerCase(java.util.Locale.ROOT), String.valueOf(sec.getString(k)));
-        return m;
     }
 
     // ================= PUFF (user kit, Double Jump offhand-only) =================
@@ -2393,7 +1937,6 @@ public class GemListener implements Listener {
 
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
-            case FIRE -> handleFireballClick(p, energy);
             case WEALTH -> useRichRush(p, energy);
             case FLUX -> fluxFire(p, energy);
             case ASTRA -> handleAstraDaggers(p, energy);
@@ -2418,20 +1961,6 @@ public class GemListener implements Listener {
                 Player t = plugin.bounty() == null ? null : plugin.bounty().target(p);
                 if (t == null) p.sendMessage(ChatColor.GRAY + GemNames.tx("Bounty Hunter: Strength in your off hand + right-click opens the Bounty Board."));
                 else p.sendMessage(ChatColor.RED + GemNames.tx("Bounty Hunter: ") + plugin.shownName(t) + ChatColor.GRAY + " — follow the thread.");
-            }
-            case FIRE -> {
-                Block target = p.getTargetBlockExact(6);
-                if (target == null) {
-                    p.sendMessage(ChatColor.GRAY + GemNames.tx("Cozy Campfire: aim at a block within 6m (or right-click a block)."));
-                } else {
-                    long rem = remain(cozyCooldown, p.getUniqueId());
-                    if (rem > 0) {
-                        p.sendMessage(ChatColor.RED + GemNames.tx("Cozy Campfire on cooldown: ") + (rem / 1000) + "s");
-                    } else {
-                        cozyCooldown.put(p.getUniqueId(), System.currentTimeMillis() + capped(p, cooldownMs("cozy", energy)));
-                        useCozyCampfire(p, target, energy);
-                    }
-                }
             }
             case SPEED -> {
                 GemSounds.play(plugin, "speed.speed-boost", p.getLocation());
@@ -2631,23 +2160,6 @@ public class GemListener implements Listener {
 
     @EventHandler
     public void onHit(EntityDamageByEntityEvent e) {
-        // Fireball deals no damage to self (user kit)
-        if (e.getEntity() instanceof Player selfVictim) {
-            UUID owner = fireballOwner.get(e.getDamager().getUniqueId());
-            if (owner != null && owner.equals(selfVictim.getUniqueId())) {
-                e.setCancelled(true);
-                return;
-            }
-        }
-        // Flamestrike: enemies that hit a Fire holder may ignite (both tiers)
-        if (e.getEntity() instanceof Player fireVictim && e.getDamager() instanceof LivingEntity attacker) {
-            ItemStack vGem = heldGem(fireVictim);
-            if (vGem == null) vGem = findGem(fireVictim);
-            if (vGem != null && gems.getType(vGem) == GemType.FIRE
-                    && EnergyStage.allowsPassives(gems.getEnergy(vGem)) && Math.random() < 0.3) {
-                attacker.setFireTicks(60);
-            }
-        }
         // Phasing: Astra holders dodge hits (10% T1 / 15% T2)
         if (e.getEntity() instanceof Player phaseVictim && !isGemDisabled(phaseVictim)) {
             ItemStack vGem = heldGem(phaseVictim);
@@ -2686,16 +2198,6 @@ public class GemListener implements Listener {
         if (gem == null) return;
         if (isGemDisabled(p)) return;
         GemType gtype = gems.getType(gem);
-        if (gtype == GemType.FIRE) {
-            // Meteor Shower [Hit] T2: fireballs rain around the hit player for 30s
-            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem))
-                    && e.getEntity() instanceof Player hit) {
-                meteorUntil.put(hit.getUniqueId(), System.currentTimeMillis() + 30_000L);
-                meteorLastShot.put(hit.getUniqueId(), 0L);
-                usedOn(p, GemNames.tx("Meteor Shower"), hit.getName());
-            }
-            return;
-        }
         if (gtype == GemType.WEALTH) {
             int wTier = gems.getTier(gem);
             int wEnergy = gems.getEnergy(gem);

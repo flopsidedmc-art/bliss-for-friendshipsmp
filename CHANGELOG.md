@@ -1,3 +1,109 @@
+# Gem parity, Phase 2: Fire as in Chapter 3
+
+## What changed
+Fire now plays as Chapter 3's `fire.sk` and `bliss.sk`, following your decisions F1 to F6 and S1 to S5. It lives in its own class, `FirePower`.
+
+**Passives:**
+- Fire Resistance from energy 2 (gem in either hand).
+- **No more auto Flame or Fire Aspect** on your weapons (F6).
+- **Autosmelt** (F2): every 15 s, with the gem in either hand at energy 5, your **inventory's** raw iron, gold and copper, raw mutton, beef and porkchop, sand and ancient debris turn into what a furnace makes of them (up to 128 of each, each time). The old "drops come out smelted when you mine" is gone.
+- **Flamestrike** (F1, gem in your off hand, energy 3+): 15% of your melee hits set the victim alight for 8 s. Never your trusted players. The old reversed version (attackers of a Fire holder burned) is gone.
+- **Fireshot** (F1, gem in your off hand, energy 4+): 15% of your arrows fly burning.
+
+**Fireball** (Tier 2, F5):
+- Left-click: "Charging 🧨fireball". A "Fireball Power" boss bar fills and a fire charge floats behind your head.
+- The charge grows 2.77% a second (about 36 s to full), or 4.66% standing on obsidian, fire, lava, netherrack or magma (about 21.5 s).
+- If the gem leaves your hands, the charge is dropped with no cooldown.
+- Left-click again: a large fireball flies at Chapter 3's speed. Cooldown 2:30 (was 2:00).
+- Where it lands it explodes with power 3 to 8 by charge, breaking blocks and leaving fire.
+- The blast's own damage is replaced: every untrusted mob or player caught in it takes **true damage once**, 3 to 11 HP by charge (Chapter 3's 1.5 to 5.5 hearts, doubled to HP; armour doesn't help, a totem pops). You and your trusted players are never hurt.
+- Death message: "X ate a fireball from Y".
+
+**Meteor Shower** (Tier 2, a melee hit with the gem in your main hand, not while charging):
+- 60 meteors fall on them, one every half second, from 10 blocks up (±2 sideways).
+- Each is a small blast (1.85) that breaks no blocks and sets no fire. It never hurts you, your trusted players or a Blur clone.
+- It stops if they die. While it rains, nobody can break blocks within 13 blocks of them.
+- It **shares the Fireball's cooldown** and sets it to 1:45 (S3).
+- Both of you get Chapter 3's lines. A trusted player gets the ally line instead.
+- Death message: "X was caught in Y's meteor shower".
+
+**Cozy Campfire** (Tier 2, right-click a block, F3):
+- A **soul** campfire appears on top, if that spot is open air.
+- For 7.5 minutes, with a countdown above it, it heals you and your trusted players inside **4 HP a second**, and gives food while you aren't full.
+- Radius 5.5 at energy 5+, then 5 / 4 / 3 / 2. An orange ring shows the edge.
+- Up to 4 at once; a fifth replaces your oldest. Breaking one ends it, with no drops.
+- Cooldown 1:00 (was 3:00). The old version burned untrusted players inside; Chapter 3 doesn't.
+
+**Crisp** (gem in your off hand, held right-click, F4: Chapter 3's numbers, your land engine):
+- 18 s of burning ground within 5 blocks, with an orange and flame ring.
+- Mobs inside take 3 HP every 4 ticks.
+- Players inside (not trusted) are "crisped": they lose 1 food every 3 s, and if they die there of anything with no attacker (fire, lava, a fall), the death is yours ("X was set ablaze by Y").
+- Anything that drops inside comes out smelted (the autosmelt list plus cobblestone and cobbled deepslate) (B12).
+- The land engine is kept: patches, fire, lava pits, steam. It now cools back after 18 s (was 30) so it ends with Crisp.
+- The cooldown is 30 s, starting when Crisp ends (was 15 s from the start).
+
+**Chat:** Chapter 3's activation, affected, ally, Tier 2 and cooldown lines, in `fire.messages`. The Tier 2 line is now at most once a second (also for Strength), so a Tier 1 gem in your hand while mining doesn't spam it.
+
+**Config:**
+- The `fire:` section is rebuilt with Chapter 3's keys. The old fireball charge, model and explosion settings are gone.
+- `cooldowns.fireball` 120 → 150, new `cooldowns.meteor: 105`, `cooldowns.cozy` 180 → 60, `cooldowns.crisp` 15 → 30.
+- Balance migration 22: an old `fire:` section is replaced, keeping your Crisp land settings.
+- The `/config` Fire page gains the Meteor Shower cooldown.
+
+**Lore:** Chapter 3's power lines with how each is triggered (lore version 19).
+
+## Files
+- `FirePower.java` (new): passives, Autosmelt, Flamestrike, Fireshot, Fireball, Meteor Shower, Cozy Campfire, Crisp's timer, damage and drop smelting.
+- `FireMath.java` (new): the charge, power and true-damage bands, Cozy's radius, the smelt tables.
+- `GemListener.java`:
+  - routing: left is Fireball, right on a block is Cozy, off hand is Crisp;
+  - a cooldown helper that adds a power's duration (Crisp); new fallbacks (fireball 150, meteor 105, cozy 60, crisp 30); the HUD;
+  - the old Fire code removed: fireball charge and blast, meteors, campfires, Crisp, the drop autosmelt, the auto Flame / Fire Aspect, the reversed Flamestrike.
+- `GemChat.java`: a death tag that only counts when nothing else killed them (Crisp); the Tier 2 line throttled.
+- `FluxPower.java`: `trueHit` is shared with the Fireball.
+- `SoulboundGemsPlugin.java`: registers FirePower; migration 22.
+- `GemManager.java`, `GemType.java`, `ConfigGUI.java`, `config.yml`: lore, text, settings, messages.
+- Removed: `FireballCharge.java`, `FireballLook.java`, `SmeltMath.java`, `FireballLookTest.java`.
+- Tests: `FireTest` rewritten for Chapter 3 (the Crisp land tests kept); `FixesRoundTwoTest`, `FluxTest`, `AuditDecisionsTest` updated.
+
+## Tested
+- `mvn -B -o clean package`: 429 tests, 0 failures.
+- FireTest checks:
+  - the charge rates, the power and true-damage bands;
+  - Cozy's radius by energy;
+  - both smelt tables against the config;
+  - the cooldowns, messages and config keys;
+  - the routing, the wiring and the removal of the old Fire code;
+  - the energy thresholds, the shared cooldown, Crisp's cooldown from its end and the blast rules.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- Not checked in game:
+  - the fireball's flight at speed 4, its blast and the true damage;
+  - meteors falling and their blasts sparing you;
+  - the campfire's healing, ring and countdown;
+  - Crisp's mob damage, hunger, death credit and drop smelting;
+  - the inventory autosmelt;
+  - the boss bar and the fire charge behind your head.
+
+## In-game test plan
+1. Hold a Tier 2 Fire gem at energy 5. You have Fire Resistance. Your sword does **not** get Fire Aspect.
+2. Autosmelt: carry raw iron and raw beef with the gem in a hand. Within 15 s they become iron ingots and steak.
+3. Fireball: left-click. The chat line, the "Fireball Power" bar and the fire charge behind your head appear.
+   - Stand on netherrack: it fills faster.
+   - Swap the gem out of your hands: the charge is dropped, no cooldown.
+   - Charge again and left-click: the fireball flies, explodes and leaves fire. A friend caught in it (untrusted) loses 3 to 11 HP regardless of armour, once. You aren't hurt.
+4. Meteor Shower: after the cooldown, hit an untrusted friend with the gem in your main hand.
+   - Meteors fall on them for 30 s. Neither of you can break blocks near them. You aren't hurt by them.
+   - Hit a trusted player: only the ally line.
+5. Cozy Campfire: right-click the ground. A soul campfire with a countdown and an orange ring.
+   - Stand in it hurt: you heal 2 hearts a second. An untrusted friend doesn't.
+   - Place 5: the oldest goes. Break one: no drop.
+6. Crisp: gem in your off hand, hold right-click.
+   - The ground burns for 18 s, then cools back. Zombies inside take damage.
+   - A friend standing in it gets hungry; kill a cow there: cooked beef drops.
+   - The cooldown (30 s) starts when it ends.
+
 # Gem parity, Phase 2: Strength as in Chapter 3
 
 ## What changed

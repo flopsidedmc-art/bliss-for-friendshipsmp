@@ -22,7 +22,7 @@ import java.util.UUID;
 final class GemChat implements Listener {
     private final SoulboundGemsPlugin plugin;
     private final Map<UUID, Long> cdTold = new HashMap<>();
-    private record DeathTag(String killer, String format, long until) {}
+    private record DeathTag(String killer, String format, long until, boolean noAttackerOnly) {}
     private final Map<UUID, DeathTag> deathTags = new HashMap<>();
 
     GemChat(SoulboundGemsPlugin plugin) { this.plugin = plugin; }
@@ -51,7 +51,13 @@ final class GemChat implements Listener {
     void ally(Player p, String gem) { say(p, gem, "ally", "&#FFD773🔮 &#FFE4ABYou cannot cast negative skills on allies!"); }
 
     /** "🔺 You need tier 2 gem to cast this skill!" */
-    void needTier2(Player p, String gem, String colour) { say(p, gem, "tier-2", colour + "🔺 &#FD8988You need tier 2 gem to cast this skill!"); }
+    void needTier2(Player p, String gem, String colour) {
+        long now = System.currentTimeMillis(); // at most one a second: a Tier 1 gem in the hand while mining
+        Long last = cdTold.get(p.getUniqueId());
+        if (last != null && now - last < 1000) return;
+        cdTold.put(p.getUniqueId(), now);
+        say(p, gem, "tier-2", colour + "🔺 &#FD8988You need tier 2 gem to cast this skill!");
+    }
 
     /** A name as Chapter 3 shows it: "§k???" for anyone invisible. */
     String name(Entity e) {
@@ -61,9 +67,12 @@ final class GemChat implements Listener {
     }
 
     /** If {@code victim} dies within {@code ms}, the death message is {@code format} (victim, killer). */
-    void tagDeath(Entity victim, Player killer, String format, long ms) {
+    void tagDeath(Entity victim, Player killer, String format, long ms) { tagDeath(victim, killer, format, ms, false); }
+
+    /** As above; with {@code noAttackerOnly}, only a death nobody dealt (fire, lava, a fall): Chapter 3's "attacker is not set". */
+    void tagDeath(Entity victim, Player killer, String format, long ms, boolean noAttackerOnly) {
         if (!(victim instanceof Player) || format == null || format.isEmpty()) return;
-        deathTags.put(victim.getUniqueId(), new DeathTag(name(killer), format, System.currentTimeMillis() + ms));
+        deathTags.put(victim.getUniqueId(), new DeathTag(name(killer), format, System.currentTimeMillis() + ms, noAttackerOnly));
     }
 
     void forget(UUID id) { cdTold.remove(id); deathTags.remove(id); }
@@ -72,6 +81,7 @@ final class GemChat implements Listener {
     public void onDeathMessage(PlayerDeathEvent e) {
         DeathTag t = deathTags.remove(e.getEntity().getUniqueId());
         if (t == null || t.until < System.currentTimeMillis()) return;
+        if (t.noAttackerOnly && e.getDamageSource().getCausingEntity() != null) return;
         // the format is the key: CombatRules can still hide an invisible name in it
         e.deathMessage(Component.translatable(t.format, Component.text(e.getEntity().getName()), Component.text(t.killer)));
     }

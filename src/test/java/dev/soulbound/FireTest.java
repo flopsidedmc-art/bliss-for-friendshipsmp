@@ -16,46 +16,103 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The Fire revamp: the fireball's cooldown and charge, and Crisp's land (which blocks, the pits, underground, restore). */
+/** Fire as in Chapter 3 (F1-F6), and Crisp's land (which blocks, the pits, underground, restore). */
 class FireTest {
-    // ------------------------------------------------------------------ fireball
+    // ------------------------------------------------------------------ Chapter 3's Fire (F1-F6)
 
-    @Test void fireballCooldownIs120() throws Exception {
-        YamlConfiguration c = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
-        assertEquals(120, c.getInt("cooldowns.fireball"));
-        String gl = Files.readString(Path.of("src/main/java/dev/soulbound/GemListener.java"));
-        assertTrue(gl.contains("case \"fireball\" -> 120;"), "the fallback too");
-        String plugin = Files.readString(Path.of("src/main/java/dev/soulbound/SoulboundGemsPlugin.java"));
-        assertTrue(plugin.contains("c.getInt(\"cooldowns.fireball\", 180) == 180) { c.set(\"cooldowns.fireball\", 120);"),
-                "a server still on 180 moves to 120 once");
+    private static YamlConfiguration config() { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")); }
+
+    @Test void theChargeAndItsBands() {
+        assertEquals(2.77, FireMath.chargeStep(false), 1e-9, "about 36 s to full");
+        assertEquals(4.66, FireMath.chargeStep(true), 1e-9, "on a fire block: about 21.5 s");
+        assertEquals(3f, FireMath.power(0), "even an instant shot is power 3");
+        assertEquals(5f, FireMath.power(45));
+        assertEquals(7.5f, FireMath.power(79.9));
+        assertEquals(8f, FireMath.power(80));
+        assertEquals(8f, FireMath.power(100), "full: still band 9");
+        assertEquals(3.0, FireMath.trueDamage(0), 1e-9, "1.5 hearts");
+        assertEquals(8.0, FireMath.trueDamage(55), 1e-9, "4 hearts");
+        assertEquals(11.0, FireMath.trueDamage(100), 1e-9, "5.5 hearts, never x3");
+        assertEquals(3.0, FireMath.trueDamage(-5), 1e-9, "clamped");
     }
 
-    @Test void twentySecondsNormallyTenOnFire() {
-        double c = 0;
-        int steps = 0;
-        while (c < 1.0 && steps < 1000) { c = FireballCharge.step(c, 0.1, false, 20, 10); steps++; }
-        assertEquals(200, steps, "20 s in 0.1 s steps");
-        c = 0;
-        steps = 0;
-        while (c < 1.0 && steps < 1000) { c = FireballCharge.step(c, 0.1, true, 20, 10); steps++; }
-        assertEquals(100, steps, "on a fire block: 10 s");
-        double half = 0;
-        for (int i = 0; i < 50; i++) half = FireballCharge.step(half, 0.1, true, 20, 10); // 5 s on fire: half
-        assertEquals(0.5, half, 1e-9);
-        double after = FireballCharge.step(half, 0.1, false, 20, 10);
-        assertEquals(0.505, after, 1e-9, "step off: slower again, from where it was (never reset)");
-        assertEquals(1.0, FireballCharge.step(0.999, 5, true, 20, 10), 1e-9, "never over full");
+    @Test void cozyRadiusByEnergy() {
+        assertEquals(5.5, FireMath.cozyRadius(10));
+        assertEquals(5.5, FireMath.cozyRadius(5));
+        assertEquals(5, FireMath.cozyRadius(4));
+        assertEquals(4, FireMath.cozyRadius(3));
+        assertEquals(3, FireMath.cozyRadius(2));
+        assertEquals(2, FireMath.cozyRadius(1));
     }
 
-    @Test void theFireBlocks() {
-        List<String> list = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")).getStringList("fire.fireball.fire-blocks");
-        for (String m : new String[] {"NETHERRACK", "MAGMA_BLOCK", "BLACKSTONE", "POLISHED_BLACKSTONE_BRICKS", "GILDED_BLACKSTONE",
-                "BLACKSTONE_SLAB", "BASALT", "SOUL_SAND", "SOUL_SOIL", "CRIMSON_NYLIUM", "WARPED_NYLIUM", "CAMPFIRE", "SOUL_CAMPFIRE", "FIRE", "LAVA"})
-            assertTrue(FireballCharge.fireBlock(m, list), m);
-        for (String m : new String[] {"GRASS_BLOCK", "STONE", "OBSIDIAN", "DIRT"}) assertFalse(FireballCharge.fireBlock(m, list), m);
-        YamlConfiguration crisp = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
-        for (String m : crisp.getConfigurationSection("fire.crisp.blocks").getKeys(false))
-            assertTrue(FireballCharge.fireBlock(m, list), "Crisp's " + m + " sets up fast fireballs");
+    @Test void theSmeltTables() {
+        Map<String, String> inv = FireMath.inventoryDefaults();
+        assertEquals("iron_ingot", FireMath.result(inv, "RAW_IRON"));
+        assertEquals("cooked_beef", FireMath.result(inv, "BEEF"));
+        assertEquals("netherite_scrap", FireMath.result(inv, "ANCIENT_DEBRIS"));
+        assertNull(FireMath.result(inv, "COBBLESTONE"), "the inventory: Chapter 3's list only");
+        assertNull(FireMath.result(inv, "OAK_LOG"));
+        Map<String, String> crisp = FireMath.crispDefaults();
+        assertEquals("stone", FireMath.result(crisp, "COBBLESTONE"), "Crisp's drops: the list plus stone");
+        assertTrue(crisp.keySet().containsAll(inv.keySet()));
+        YamlConfiguration c = config();
+        assertEquals(inv.keySet(), c.getConfigurationSection("fire.autosmelt.items").getKeys(false), "the config ships the same tables");
+        assertEquals(crisp.keySet(), c.getConfigurationSection("fire.crisp.smelt").getKeys(false));
+    }
+
+    @Test void chapterThreeConfig() {
+        YamlConfiguration c = config();
+        assertEquals(150, c.getInt("cooldowns.fireball"));
+        assertEquals(105, c.getInt("cooldowns.meteor"));
+        assertEquals(60, c.getInt("cooldowns.cozy"));
+        assertEquals(30, c.getInt("cooldowns.crisp"));
+        assertEquals(18, c.getInt("fire.crisp.seconds"));
+        assertEquals(3, c.getInt("fire.crisp.mob-damage"));
+        assertEquals(60, c.getInt("fire.meteor.count"));
+        assertEquals(1.85, c.getDouble("fire.meteor.power"));
+        assertEquals(13, c.getInt("fire.meteor.no-break-radius"));
+        assertEquals(4, c.getInt("fire.cozy.heal"), "4 HP (2 hearts) a second");
+        assertEquals(4, c.getInt("fire.cozy.max"));
+        assertEquals(7.5, c.getDouble("fire.cozy.minutes"));
+        assertEquals(0.15, c.getDouble("fire.flamestrike.chance"));
+        assertEquals(0.15, c.getDouble("fire.fireshot.chance"));
+        assertEquals(List.of("OBSIDIAN", "FIRE", "LAVA", "NETHERRACK", "MAGMA_BLOCK"), c.getStringList("fire.fireball.fire-blocks"));
+        assertFalse(c.contains("fire.fireball.charge-seconds"), "the old charge model is gone");
+        for (String k : new String[] {"fireball", "fireball-charging", "fireball-cooldown", "meteor", "meteor-affected", "meteor-cooldown", "cozy", "cozy-cooldown", "crisp", "crisp-cooldown"})
+            assertTrue(c.isString("fire.messages." + k), k);
+        String gl = read("src/main/java/dev/soulbound/GemListener.java");
+        assertTrue(gl.contains("case \"fireball\" -> 150;") && gl.contains("case \"meteor\" -> 105;") && gl.contains("case \"cozy\" -> 60;") && gl.contains("case \"crisp\" -> 30;"), "the fallbacks too");
+    }
+
+    @Test void routingAndWiring() {
+        String gl = read("src/main/java/dev/soulbound/GemListener.java");
+        assertTrue(gl.contains("if (left) { plugin.fire().fireballClick(p, energy); return; }"));
+        assertTrue(gl.contains("if (a == Action.RIGHT_CLICK_BLOCK) plugin.fire().cozy(p, e.getClickedBlock(), energy);"));
+        assertTrue(gl.contains("if (type == GemType.FIRE) { if (plugin.fire() != null) plugin.fire().crisp(p, energy); return; }"));
+        assertTrue(gl.contains("plugin.fire().passives(p, energy)"));
+        for (String gone : new String[] {"handleFireballClick", "useCozyCampfire", "useCrisp(", "onAutoSmelt", "meteorUntil", "Enchantment.FIRE_ASPECT", "Enchantment.FLAME"})
+            assertFalse(gl.contains(gone), gone + " is gone (F6: no auto Flame or Fire Aspect)");
+        String pl = read("src/main/java/dev/soulbound/SoulboundGemsPlugin.java");
+        assertTrue(pl.contains("fire = new FirePower(this);") && pl.contains("fire.start();") && pl.contains("fire.shutdown();"));
+        assertTrue(pl.contains("if (version < 22) {"), "migration 22");
+    }
+
+    @Test void firePowerFollowsChapterThree() {
+        String f = read("src/main/java/dev/soulbound/FirePower.java");
+        assertTrue(f.contains("if (energy > 1) p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE"), "Fire Resistance from energy 2");
+        assertTrue(f.contains("plugin.gems().getEnergy(gem) <= 4) continue;"), "autosmelt at energy 5+");
+        assertTrue(f.contains("plugin.gems().getEnergy(gem) <= 2 || gl().isGemDisabled(p)) return;"), "Flamestrike at energy 3+");
+        assertTrue(f.contains("plugin.gems().getEnergy(gem) <= 3 || gl().isGemDisabled(p)) return;"), "Fireshot at energy 4+");
+        assertTrue(f.contains("gl().cooldownStart(p, \"fireball\", \"meteor\", energy);"), "Meteor Shower shares the Fireball's cooldown");
+        assertTrue(f.contains("gl().cooldownStart(p, \"crisp\", energy, (long) (seconds * 1000));"), "Crisp's cooldown runs from its end");
+        assertTrue(f.contains("plugin.flux().trueHit(v, hp, op)"), "the Fireball's true damage");
+        assertTrue(f.contains("if (ours || !(en instanceof LivingEntity v) || !blastHit.add(v.getUniqueId())) return;"), "once, never you or your side");
+        assertTrue(f.contains("if (meteorBlast != null) { if (ours) e.setCancelled(true); return; }"), "meteors spare you and your trusted players");
+        assertTrue(f.contains("chat().ally(p, GEM)"), "a hit on an ally only says so");
+        assertTrue(f.contains("e.setDropItems(false); // no free soul soil"));
+        assertTrue(f.contains("chat().tagDeath(o, caster,") && f.contains("5000, true);"), "crisped: their death is yours when nothing else killed them");
+        String chat = read("src/main/java/dev/soulbound/GemChat.java");
+        assertTrue(chat.contains("noAttackerOnly && e.getDamageSource().getCausingEntity() != null"));
     }
 
     // ------------------------------------------------------------------ Crisp: which blocks
@@ -212,7 +269,7 @@ class FireTest {
         assertEquals(2, c.getInt("fire.crisp.lava-pits-max"));
         assertEquals(0.5, c.getDouble("fire.crisp.lava-pit-chance"));
         assertTrue(c.getBoolean("fire.crisp.evaporate"));
-        assertEquals(30, c.getInt("fire.crisp.restore-after-seconds"));
+        assertEquals(18, c.getInt("fire.crisp.restore-after-seconds"), "the land cools as Crisp ends (Chapter 3: 18 s)");
         assertEquals(8, c.getConfigurationSection("fire.crisp.blocks").getKeys(false).size());
         assertEquals("BLOCK_FIRE_EXTINGUISH", c.getString("sounds.fire.crisp-evaporate.event"));
         assertEquals("BLOCK_LAVA_EXTINGUISH", c.getString("sounds.fire.crisp-cool.event"));

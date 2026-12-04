@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 18; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength
+    private static final int LORE_VERSION = 19; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;

@@ -73,6 +73,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     SpeedPower speed() { return speed; }
     private StrengthPower strength;
     StrengthPower strength() { return strength; }
+    private FirePower fire;
+    FirePower fire() { return fire; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -211,6 +213,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         strength = new StrengthPower(this); // Strength as in Chapter 3: Frailer, Nullify, both Chad Strengths
         Bukkit.getPluginManager().registerEvents(strength, this);
         strength.start();
+        fire = new FirePower(this); // Fire as in Chapter 3: Fireball, Meteor Shower, Cozy Campfire, Crisp, Autosmelt
+        Bukkit.getPluginManager().registerEvents(fire, this);
+        fire.start();
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -370,6 +375,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (amplification != null) amplification.shutdown(); // no item stays enchanted higher
         if (speed != null) speed.shutdown(); // the group storm's attack speed off
         if (strength != null) strength.shutdown(); // every Frailer and Nullify bar hidden
+        if (fire != null) fire.shutdown(); // campfires taken down, charges dropped
         if (flux != null) flux.shutdown(); // watts and charge saved (flux.yml), every stun and speed boost off
         if (gold != null) gold.shutdown(); // every repurpose finishes, every ritual stops, gold.yml saved
     }
@@ -381,7 +387,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 21) return;
+        if (version >= 22) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -495,7 +501,21 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.bounty", 180) == 35) { c.set("cooldowns.bounty", 180); changed.add("Bounty Hunter cooldown 35 -> 180"); }
             if (c.contains("passives.strength-level", true)) { c.set("passives.strength-level", null); changed.add("Strength: Strength I as in Chapter 3"); }
         }
-        c.set("balance-version", 21);
+        if (version < 22) { // Fire as Chapter 3 had it: the old fireball, autosmelt and campfire settings go; Crisp's land is kept
+            if (c.contains("fire.fireball.charge-seconds", true) || c.contains("fire.fireball.explosion-power-max", true)) {
+                java.util.Map<String, Object> land = new java.util.LinkedHashMap<>();
+                for (String k : new String[] {"land", "radius", "chance", "blocks", "fire-chance", "lava-pits-max", "lava-pit-chance", "evaporate", "restore-after-seconds"})
+                    if (c.contains("fire.crisp." + k, true)) land.put(k, c.get("fire.crisp." + k));
+                copyDefault(c, "fire");
+                for (var en : land.entrySet()) c.set("fire.crisp." + en.getKey(), en.getValue());
+                if (c.getInt("fire.crisp.restore-after-seconds", 18) == 30) c.set("fire.crisp.restore-after-seconds", 18);
+                changed.add("fire: Chapter 3 settings (Crisp's land kept)");
+            }
+            if (c.getInt("cooldowns.crisp", 30) == 15) { c.set("cooldowns.crisp", 30); changed.add("Crisp cooldown 15 -> 30 (after its 18 s)"); }
+            if (c.getInt("cooldowns.fireball", 150) == 120) { c.set("cooldowns.fireball", 150); changed.add("Fireball cooldown 120 -> 150"); }
+            if (c.getInt("cooldowns.cozy", 60) == 180) { c.set("cooldowns.cozy", 60); changed.add("Cozy Campfire cooldown 180 -> 60"); }
+        }
+        c.set("balance-version", 22);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

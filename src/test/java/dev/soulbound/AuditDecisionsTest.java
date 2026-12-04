@@ -166,9 +166,11 @@ class AuditDecisionsTest {
         // every ability path is marked: standard gems and mythics
         assertTrue(g.contains("gemAbilityHits++;") && g.contains("mythicAbilityHits++; // the Auratus"));
         assertTrue(g.contains("asAbility(true, () -> { // the Heretic's saws and slams"));
-        assertTrue(g.contains("asAbility(false, () -> victim.damage(blast, built)); // the Fireball"));
+        String fire = read("FirePower.java");
+        assertTrue(fire.contains("gl().asAbility(false, () -> plugin.flux().trueHit(v, hp, op));"), "the Fireball");
         assertTrue(g.contains("asAbility(false, () -> le.damage(2.0, p)); // Siphon"));
-        assertTrue(g.contains("fb.getPersistentDataContainer().set(ABILITY_PROJECTILE"), "Meteor Shower");
+        assertTrue(fire.contains("gl().asAbility(false, () -> w.createExplosion(at, (float) cfg(\"meteor.power\", 1.85), false, false, caster));"), "Meteor Shower");
+        assertTrue(fire.contains("gl().asAbility(false, () -> v.damage(damage, caster));"), "Crisp");
         assertTrue(read("AuratusGem.java").contains("asAbility(true, () -> v.damage(finisherRaw(), p))"));
         assertTrue(read("RevenantMace.java").contains("asAbility(true, () -> v.damage(dmg, p)); // Plunge's landing"));
         assertTrue(read("GoldGem.java").contains("drillingUntil.put(p.getUniqueId(), now + 1500);"), "the Golden Drill");

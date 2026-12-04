@@ -202,7 +202,7 @@ class FluxTest {
         assertTrue(body.contains("gl().fluxCooldownLeft(p, \"beam\")") && body.contains("gl().fluxCooldownStart(p, \"beam\","), "S3: the beam's cooldown");
         assertTrue(body.contains("e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || gl().abilityHitting()"), "a real hit, not the beam");
         assertTrue(body.indexOf("trustedPlayer(p, v)") < body.indexOf("fluxCooldownStart"), "an ally costs no cooldown");
-        int t = f.indexOf("private void trueHit(LivingEntity v, double hp, Player source) {");
+        int t = f.indexOf("void trueHit(LivingEntity v, double hp, Player source) {"); // package-visible: the Fireball uses it too
         String hit = f.substring(t, f.indexOf("\n    }\n", t));
         assertTrue(hit.contains("TOTEM_OF_UNDYING"), "B4: a totem pops");
         assertTrue(hit.contains("v.setKiller(source);"), "the credit");
