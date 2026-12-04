@@ -685,18 +685,6 @@ abilities:
   hold-ticks-per-gem: {} # e.g. {fire: 20, puff: 8}
   hold-release-ticks: 6 # the client repeats a held click about every 4 ticks: no click for longer than this is a let-go
   hold-cancel-on-hit: false # true: taking a hit cancels a hold in progress
-  dash: # Puff gem, Dash: a fast dash where you look; it stops when the distance is used up (no flying off)
-    contact-damage: 3.7 # before ability-damage.multiplier (x3 = 11.1 HP, armour-piercing): 2 hearts through Protection IV, 5.5 with no Protection; at most once per target every 10 ticks
-    distance: 16 # blocks, in any direction
-    max-rise: 16 # never more than this far up, so looking straight up isn't a trip to space
-    ticks: 8 # how long it takes
-  breezy-bash: # Puff gem, Breezy Bash [left-click]: a wind blast that shoves everyone away from you (the [hit] version is the launch and slam)
-    radius: 6
-    push: 1.8 # sideways, at point blank (40% of it at the edge)
-    up: 0.35 # a little lift, so they're shoved back, not sent into the sky
-    damage: 2.0 # before ability-damage.multiplier
-    hit-cooldown-seconds: 8 # the [hit] version (launch and slam) at most this often
-    affect-trusted: false # true: your trusted players are pushed and hurt too
   blur: # Speed gem, Blur (the strikes themselves are under speed.blur)
     # What the clone is: citizens (a Citizens player NPC with your skin; without Citizens installed and enabled, the
     # armour stand, with one warning at startup), fallback (an armour stand with arms and your head), or mannequin (a
@@ -770,10 +758,10 @@ cooldowns:
   thunderstep: 33 # Thunder Step (Chapter 3)
   pockets: 0 # Pockets (Chapter 3: none)
   burst: 35 # Kinetic Burst (Chapter 3)
-  doublejump: 5
+  doublejump: 5 # Double Jump, from when you land (Chapter 3)
   vortex: 60
-  bash: 60
-  dash: 40
+  bash: 75 # Breezy Bash, both versions (Chapter 3: 1:15)
+  dash: 45 # Dash (Chapter 3)
   daggers: 90
   projection: 60 # Astral Projection (its tags lock gems)
   chad: 150 # Chad Strength, both versions (Chapter 3: 2:30)
@@ -1170,13 +1158,31 @@ strength:
     chad-group: "&#F10303🔮 &#B8FFFBYou have used group &f⚔&#F10303Chad Strength &7(radius {radius})"
     chad-cooldown: "&#F10303🔮 &cYour &f⚔&#F10303Chad Strength &cskill is on cooldown for &#F10303{time}"
 
-puff:
+puff: # Puff, as in Chapter 3. Cooldowns: cooldowns.bash (both Breezy Bashes share it), cooldowns.dash, cooldowns.doublejump
   clear-old-flight: true # once per player: turn off flight an older Puff left on (not for op, soulbound.flight.keep, essentials.fly)
-  combo:
-    hits: 5
-    window-seconds: 1.5
-    levitation-ticks: 20
-    cooldown-seconds: 6
+  double-jump: # the ability: double-tap jump in the air (or hold right-click with the gem in your off hand); the cooldown starts when you land
+    up: 1.8 # where you look, with this much up
+  breezy-bash: # Tier 2. A hit: thrown up, then slammed down (the fall is the damage). Left-click: the group version
+    up: 6
+    down: 9
+    slam-after-seconds: 0.95
+    radius: 4 # the group version, at full energy (Chapter 3: 3.5 / 2.5 / 2.5 / 1.5 below); everyone not trusted inside
+    group-up: 1 # the group version: thrown up this much and away from you this much, no damage (P2)
+    group-away: 3
+  dash: # Tier 2, right-click: where you look x speed (up 2.85 looking up; a low skim off the ground)
+    speed: 3.5
+    reach: 2.5 # for contact-ticks after it, everyone not trusted this close is hit once
+    contact-ticks: 40
+    player-damage: 2 # true damage
+    mob-damage: 2.5
+  messages: # Chapter 3's lines ("Breazy" spelling fixed); "&#RRGGBB" works; {time}, {player}, {radius}, {seconds}
+    double-jump: "&#EFEFEF🔮 &#B8FFFBYou have used &#EFEFEFDouble Jump&f! &#B8FFFBNow on cooldown for &#EFEFEF{seconds} seconds"
+    bash: "&#EFEFEF🔮 &#B8FFFBYou have activated &f☁&#EFEFEFBreezy Bash &#B8FFFBskill on &#EFEFEF{player}"
+    bash-group: "&#EFEFEF🔮 &#B8FFFBYou have activated group &f☁&#EFEFEFBreezy Bash &#B8FFFBskill &7(radius {radius})"
+    bash-affected: "&#EFEFEF🔮 &#B8FFFBYou have been affected with &f☁&#EFEFEFBreezy Bash &#B8FFFBby &#EFEFEF{player}"
+    bash-cooldown: "&#EFEFEF🔮 &cYour &f☁&#EFEFEFBreezy Bash &cskill is on cooldown for &#EFEFEF{time}"
+    dash: "&#EFEFEF🔮 &#B8FFFBYou have activated &f⏫&#EFEFEFDash &#B8FFFBskill"
+    dash-cooldown: "&#EFEFEF🔮 &cYour &f⏫&#EFEFEFDash &cskill is on cooldown for &#EFEFEF{time}"
 
 # Starter gems: a player joining for the first time gets a random Tier 1 standard gem (never a mythic), with
 # energy.start energy. Once per player (starter-gems.yml remembers who), so losing a gem later never hands out another.

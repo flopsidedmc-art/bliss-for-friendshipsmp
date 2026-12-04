@@ -1,3 +1,77 @@
+# Gem parity, Phase 2: Puff as in Chapter 3
+
+## What changed
+Puff now plays as Chapter 3's `puff.sk` and `bliss.sk`, following your decisions P1 to P3 and S1 to S5. It lives in its own class, `PuffPower`.
+
+**Passives:**
+- Fall-damage immunity, Sculk Silence and Crop Tramp-Less are unchanged.
+- **Power and Punch on every bow in your inventory** (was: the bow in your hand only):
+  - Tier 2: Power V at energy 5+, IV at energy 4; Punch II at energy 4+, I at energy 3;
+  - Tier 1: Power III / II at energy 5+ / 4; Punch I from energy 3.
+- **The combo float is removed** (P3).
+
+**Double Jump** (the ability; a double-tap of jump in the air, or your off-hand hold):
+- You go where you look with an upward 1.8 (Chapter 3), a cloud trail behind you.
+- The 5 s cooldown **starts when you land**.
+- Chat: "You have used Double Jump! Now on cooldown for 5 seconds".
+
+**Breezy Bash, the hit** (Tier 2, a melee hit with the gem in your main hand):
+- One tick later they're thrown up hard (6), and 0.95 s later slammed down (9). The fall does the damage.
+- A white and smoke line from you to them; both of you get Chapter 3's lines (its "Breazy" typo fixed).
+- Cooldown 1:15, **shared with the group version** (S3). Was: its own 8 s, and a gentler 1.8 up / 2.5 down.
+- Trusted players: the ally line, no cooldown.
+
+**Breezy Bash, the group version** (Tier 2, left-click, not on anyone, so a hit is the other one: B16):
+- Everyone not trusted within 4 blocks (3.5 / 2.5 / 2.5 / 1.5 at lower energy) is thrown up 1 and away from you at 3. **No damage** (P2).
+- White and smoke rings grow out from you. The shared 1:15 cooldown (was 60 s, radius 6, 2 × 3 HP).
+
+**Dash** (Tier 2, right-click, P1):
+- Chapter 3's velocity: where you look × 3.5; looking up, a rise of 2.85; on the ground, a low skim (0.35).
+- For 2 s after, everyone not trusted within 2.5 blocks is hit **once** (B5): players take 2 HP true damage, mobs 2.5. A totem pops; the kill is yours.
+- Cooldown 45 s (was 40). Was: a fixed 16-block dash with 3.7 × 3 armour-piercing contact damage.
+
+**Chat:** Chapter 3's lines in `puff.messages`; the Tier 2 line on a Tier 1 click.
+
+**Config:**
+- New `puff:` keys (double-jump, breezy-bash, dash, messages). `abilities.dash`, `abilities.breezy-bash` and `puff.combo` are removed.
+- `cooldowns.bash` 60 → 75, `cooldowns.dash` 40 → 45.
+- Balance migration 24.
+
+**Lore:** Chapter 3's power lines with their triggers; the combo line is gone (lore version 21).
+
+## Files
+- `PuffPower.java` (new): bow enchants, Double Jump, both Breezy Bashes, Dash, line and rings.
+- `PuffMath.java`: now Chapter 3's Power and Punch levels, the group radius and the dash velocity; the old dash, wind-blast and combo maths removed (the Double Jump flight checks are kept).
+- `GemListener.java`: Puff routing (B16 for the group bash), Double Jump hands off to PuffPower, a helper for a cooldown's seconds; the old passive, combo, Breezy Bash, wind blast and dash code removed.
+- `SoulboundGemsPlugin.java`: registers PuffPower; migration 24.
+- `GemManager.java`, `GemType.java`, `config.yml`: lore, text, settings, messages.
+- Tests: `PuffTest` rewritten; `FixesRoundOneTest`, `RoundThreeTest` (the old hit-cooldown and dash-damage tests removed) and `AuditDecisionsTest` updated.
+
+## Tested
+- `mvn -B -o clean package`: 416 tests, 0 failures (the old dash, wind-blast and combo tests were replaced by the new PuffTest).
+- PuffTest checks:
+  - Power and Punch by tier and energy;
+  - the group radius by energy;
+  - the dash velocity (ground skim, looking up, in the air);
+  - one hit per target, the damage, the shared cooldown, the ally rule, no group damage, Double Jump's landing cooldown;
+  - routing, config, messages, lore and migration.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- Not checked in game:
+  - how high the hit's throw goes (6 up is more than the client accepts in one go, so players may be capped lower than mobs);
+  - the dash's feel at × 3.5, and its contact hits;
+  - the group bash's push;
+  - the landing check for Double Jump's cooldown;
+  - the bow enchants across the inventory.
+
+## In-game test plan
+1. Hold a Tier 2 Puff gem at energy 5 with two bows in your inventory: both get Power V and Punch II.
+2. Double Jump: jump, then press jump again in the air. You fly forward and up with a cloud trail. You can't jump again until 5 s after you land.
+3. Breezy Bash (hit): hit an untrusted friend. They shoot up, then slam down and take fall damage. Both of you see the chat lines; a white line joins you.
+4. Group Breezy Bash: after 1:15, left-click the air near two friends, one trusted. The untrusted one is thrown up and away, unhurt; the trusted one stays.
+5. Dash: right-click looking ahead. You burst forward low; an untrusted friend you pass loses 2 HP once. Look up and dash: you rise. Cooldown 45 s.
+
 # Gem parity, Phase 2: Wealth as in Chapter 3
 
 ## What changed

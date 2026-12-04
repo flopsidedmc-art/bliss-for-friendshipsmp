@@ -77,7 +77,6 @@ public class GemListener implements Listener {
     // Wealth (Chapter 3: WealthPower). Pockets, the off hand's, stay here with their save file.
     private final Map<UUID, org.bukkit.inventory.Inventory> pockets = new HashMap<>();
     // Speed: SpeedPower (Chapter 3). Thunder Step is the off hand's held right-click.
-    private final Map<UUID, PuffMath.Combo> puffCombos = new HashMap<>(); // Puff holder -> their hit combo
     private BlurClones blurClones;
     private AbilityHold abilityHold;
 
@@ -179,9 +178,10 @@ public class GemListener implements Listener {
             case "pockets" -> 0; // Chapter 3: none
             case "beam" -> 30; // Flux's Energy Beam, shared with Ground (Chapter 3)
             case "burst" -> 35; // Kinetic Burst (Chapter 3: 35 s)
-            case "doublejump" -> 5;
-            case "vortex", "bash" -> 60;
-            case "dash" -> 40;
+            case "doublejump" -> 5; // Chapter 3: from when you land
+            case "vortex" -> 60;
+            case "bash" -> 75; // Chapter 3's Breezy Bash, both versions: 1:15
+            case "dash" -> 45; // Chapter 3's Dash
             case "daggers" -> 90;
             case "projection" -> 60; // its tags lock gems
             case "frailer" -> 90; // Chapter 3's Frailer: 1:30 (shares its cooldown with Nullify)
@@ -273,6 +273,9 @@ public class GemListener implements Listener {
 
     /** A cooldown that runs from when a timed power ends: {@code extraMs} (its duration) is added untouched (Crisp). */
     void cooldownStart(Player p, String key, int energy, long extraMs) { cdStart(p, key, extraMs + cooldownMs(key, energy)); }
+
+    /** A cooldown's length in whole seconds, for the chat lines that name it (Double Jump). */
+    long cooldownSeconds(String key, int energy) { return Math.round(cooldownMs(key, energy) / 1000.0); }
 
     /** Flux's cooldowns (beam, burst, overdrive) live with the others: cooldowns.<key>, x1.5 at energy 3-4, the Gold cap. */
     long fluxCooldownLeft(Player p, String key) { return cdRemain(p, key); }
@@ -508,22 +511,8 @@ public class GemListener implements Listener {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0, true, false, false));
                 p.removePotionEffect(PotionEffectType.WITHER);
                 break;
-            case PUFF: // no Slow Falling any more: Puff has no fall damage anyway
-                // Sculk Silence: unable to alert sculk shriekers
-                // (handled via player move event — no sculk shrieker alert when holding Puff)
-                // User kit: Power 3/Punch 1 (T1), Power 5/Punch 2 (T2) on bows
-                int powWant = (tier >= 2) ? 5 : 3;
-                int punWant = (tier >= 2) ? 2 : 1;
-                for (ItemStack bow : new ItemStack[]{p.getInventory().getItemInMainHand(), p.getInventory().getItemInOffHand()}) {
-                    if (bow == null || gems.isGem(bow)) continue;
-                    String mn = bow.getType().name();
-                    if (mn.equals("BOW") || mn.equals("CROSSBOW")) {
-                        if (bow.getEnchantmentLevel(Enchantment.POWER) < powWant)
-                            bow.addUnsafeEnchantment(Enchantment.POWER, powWant);
-                        if (bow.getEnchantmentLevel(Enchantment.PUNCH) < punWant)
-                            bow.addUnsafeEnchantment(Enchantment.PUNCH, punWant);
-                    }
-                }
+            case PUFF: // Chapter 3: Power and Punch on every bow (PuffPower); fall, sculk and trampling are handled by events
+                if (plugin.puff() != null) plugin.puff().passives(p, tier, energy);
                 break;
         }
     }
@@ -571,7 +560,6 @@ public class GemListener implements Listener {
                         hudEntry(icon(type, "left"), cdRemain(p, "bash"), false),
                         hudEntry(ability, cdRemain(p, "doublejump"), false),
                         hudEntry(icon(type, "right"), cdRemain(p, "dash"), false)));
-                if (t2 && cdRemain(p, "bash-hit") > 0) bar.add(hudEntry(icon(type, "left") + "⇣", cdRemain(p, "bash-hit"), false)); // the hit version (launch and slam)
             }
             case ASTRA -> bar.addAll(HudStatus.gemBar(t2,
                     hudEntry(icon(type, "left"), cdRemain(p, "daggers"), volleys.containsKey(id)),
@@ -723,7 +711,6 @@ public class GemListener implements Listener {
     public void onLeave(PlayerQuitEvent e) {
         Player p = e.getPlayer();
         restoreHearts(p); // a heart lock running out while they're away would never put them back
-        puffCombos.remove(p.getUniqueId());
         if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
         trackAlertUntil.remove(p.getUniqueId());
         clearAstraDaggers(p.getUniqueId());
@@ -863,26 +850,13 @@ public class GemListener implements Listener {
             return;
         }
 
-        // Puff routing: Breezy Bash AoE [Left-click] + Dash [Right-click] (T2 powers).
-        // Double Jump (ability) is offhand-only.
+        // Puff (Chapter 3, PuffPower): group Breezy Bash [Left-click, not on anyone: a hit is the other one, B16];
+        // Dash [Right-click]. Double Jump is the ability (a double jump, or the off hand's hold).
         if (type == GemType.PUFF) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            if (left) {
-                long rem = cdRemain(p, "bash");
-                if (rem > 0) { /* Silenced */ return; }
-                cdStart(p, "bash", cooldownMs("bash", energy));
-                useWindBlast(p);
-                return;
-            }
-            if (!right) return;
-            long rem2 = cdRemain(p, "dash");
-            if (rem2 > 0) { /* Silenced */ return; }
-            if (plugin.eventRefuses(p, "dash")) return; // a Pantheon event (event-blocked-powers): no cooldown spent
-            cdStart(p, "dash", cooldownMs("dash", energy));
-            useDash(p, energy);
+            if (plugin.puff() == null) return;
+            if (tier < 2) { plugin.chat().needTier2(p, "puff", "&#EFEFEF"); return; }
+            if (left) { if (!aimingAtEntity(p)) plugin.puff().breezyGroup(p, energy); return; }
+            if (right) plugin.puff().dash(p, energy);
             return;
         }
 
@@ -988,11 +962,8 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.PUFF) {
-            long rem = cdRemain(p, "doublejump");
-            if (rem > 0) { /* Silenced */ return; }
-            if (plugin.eventRefuses(p, "double-jump")) return;
-            cdStart(p, "doublejump", cooldownMs("doublejump", energy));
-            useDoubleJump(p);
+            if (cdRemain(p, "doublejump") > 0 || plugin.eventRefuses(p, "double-jump") || plugin.puff() == null) return;
+            plugin.puff().doubleJump(p, energy); // its cooldown starts when you land
             return;
         }
         if (type == GemType.ASTRA) {
@@ -1327,16 +1298,6 @@ public class GemListener implements Listener {
         return b.getBoundingBox().getMaxY();
     }
 
-    /** Puff's hit combo: the one you're comboing hitting you back starts your combo over. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onPuffComboBroken(EntityDamageByEntityEvent e) {
-        if (puffCombos.isEmpty()) return;
-        PuffMath.Combo c = puffCombos.get(e.getEntity().getUniqueId());
-        if (c == null) return;
-        Entity by = e.getDamager() instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Entity s ? s : e.getDamager();
-        c.hitBy(by.getUniqueId());
-    }
-
     /** Blur clones are only part of the effect: they can't be hurt, hit by projectiles or targeted. */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onBlurCloneHurt(EntityDamageEvent e) {
@@ -1377,165 +1338,6 @@ public class GemListener implements Listener {
     public void onBlurUnload(org.bukkit.event.world.EntitiesUnloadEvent e) {
         if (blurClones == null) return;
         for (Entity en : e.getEntities()) blurClones.forget(en);
-    }
-
-    // ================= PUFF (user kit, Double Jump offhand-only) =================
-
-    /** Double Jump: mid-air second jump. Works from a click or double-tap space. */
-    private void useDoubleJump(Player p) {
-        Vector jump = p.getLocation().getDirection().multiply(0.6);
-        jump.setY(0.9);
-        p.setVelocity(jump);
-        p.setFallDistance(0);
-        GemSounds.play(plugin, "puff.double-jump", p.getLocation());
-        p.getWorld().spawnParticle(Particle.DUST, p.getLocation(), 15, 0.4, 0.2, 0.4, 0, PUFF_DUST);
-    }
-
-    /** Every Puff particle is plain white dust. */
-    private static final Particle.DustOptions PUFF_DUST = new Particle.DustOptions(org.bukkit.Color.WHITE, 1.0f);
-
-    /**
-     * Breezy Bash [Hit]: launch the victim straight up (about 16 blocks), then crash them into the ground. The landing
-     * is the only damage: vanilla fall damage from the height (so Feather Falling, Protection, slow falling, water and
-     * Puff's own fall immunity all count).
-     */
-    private void useBreezyHit(Player attacker, LivingEntity victim) {
-        victim.setVelocity(new Vector(0, 1.8, 0));
-        victim.setFallDistance(0); // the fall counts from the top
-        GemSounds.play(plugin, "puff.breezy-bash", victim.getLocation());
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (victim.isValid()) victim.setVelocity(new Vector(0, -2.5, 0));
-        }, 15L);
-        usedOn(attacker, GemNames.tx("Breezy Bash"), victim.getName());
-    }
-
-    /**
-     * Breezy Bash [Left Click]: a wind blast that shoves everyone within abilities.breezy-bash.radius away from you,
-     * flat (not up into the sky), harder the closer they are, with light damage. Trusted players are left alone.
-     */
-    private void useWindBlast(Player p) {
-        var c = plugin.getConfig();
-        double radius = Math.max(1, c.getDouble("abilities.breezy-bash.radius", 6)), push = c.getDouble("abilities.breezy-bash.push", 1.8);
-        double up = c.getDouble("abilities.breezy-bash.up", 0.35), dmg = c.getDouble("abilities.breezy-bash.damage", 2.0);
-        boolean trusted = c.getBoolean("abilities.breezy-bash.affect-trusted", false);
-        Location at = p.getLocation();
-        for (Entity e : p.getNearbyEntities(radius, 3, radius)) {
-            if (!(e instanceof LivingEntity le) || e.equals(p) || e instanceof org.bukkit.entity.ArmorStand) continue;
-            if (e instanceof Player o && !trusted && isTrusted(p, o)) continue;
-            double dx = le.getLocation().getX() - at.getX(), dz = le.getLocation().getZ() - at.getZ();
-            double[] v = PuffMath.repel(dx, dz, radius, push, up);
-            if (v[0] == 0 && v[1] == 0 && v[2] == 0) continue;
-            if (dmg > 0) abilityDamage(le, dmg, p);
-            le.setVelocity(new Vector(v[0], v[1], v[2]));
-        }
-        GemSounds.play(plugin, "puff.breezy-bash", at);
-        windRing(p, radius);
-        used(p, GemNames.tx("Breezy Bash"));
-    }
-
-    /** The blast's look: a ring of white dust spreading out from you at chest height, with short white streaks outward. */
-    private void windRing(Player p, double radius) {
-        World w = p.getWorld();
-        Location centre = p.getLocation().add(0, 1.1, 0);
-        int steps = 8;
-        for (int t = 0; t < steps; t++) {
-            final double r = 0.6 + (radius - 0.6) * t / (steps - 1);
-            final int tick = t;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                int points = (int) Math.max(12, r * 7);
-                for (int i = 0; i < points; i++) {
-                    double a = Math.PI * 2 * i / points;
-                    double cx = Math.cos(a), cz = Math.sin(a);
-                    Location at = centre.clone().add(cx * r, 0, cz * r);
-                    w.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, PUFF_DUST); // the ring grows outward tick by tick
-                }
-                if (tick < 3) for (int k = 0; k < 6; k++) { // short white streaks outward
-                    double a = Math.random() * Math.PI * 2, y = (Math.random() - 0.5) * 0.6;
-                    for (double d = 0.5; d <= 1.7; d += 0.4)
-                        w.spawnParticle(Particle.DUST, centre.clone().add(Math.cos(a) * (d + r), y, Math.sin(a) * (d + r)), 1, 0, 0, 0, 0, PUFF_DUST);
-                }
-            }, t);
-        }
-    }
-
-    /**
-     * Dash [Right Click]: a fast dash where you look, about abilities.dash.distance (16) blocks in any direction, up
-     * included (at most abilities.dash.max-rise), and it stops there: no momentum carries you on. ONE velocity impulse
-     * the client flies itself (PuffMath.dashImpulse: vanilla drag and gravity worked in), so nothing is re-set each tick;
-     * from the ground, one top-up a tick in for the ground's friction; then one stop. Anyone whose hitbox touches yours
-     * on the way takes abilities.dash.contact-damage, at most once per target every 10 ticks.
-     */
-    private void useDash(Player p, int energy) {
-        var c = plugin.getConfig();
-        double distance = Math.max(1, c.getDouble("abilities.dash.distance", 16)), maxRise = Math.max(0, c.getDouble("abilities.dash.max-rise", 16));
-        int ticks = Math.max(2, c.getInt("abilities.dash.ticks", 8));
-        double dmg = Math.max(0, c.getDouble("abilities.dash.contact-damage", 3.7));
-        Vector dir = p.getLocation().getDirection().normalize();
-        double startY = p.getLocation().getY();
-        boolean fromGround = p.isOnGround();
-        double[] target = PuffMath.dashTarget(dir.getX(), dir.getY(), dir.getZ(), distance, maxRise, fromGround);
-        double[] impulse = PuffMath.dashImpulse(target[0], target[1], target[2], ticks);
-        p.setFallDistance(0);
-        p.setVelocity(new Vector(impulse[0], impulse[1], impulse[2])); // the one impulse
-        GemSounds.play(plugin, "puff.dash", p.getLocation());
-        UUID id = p.getUniqueId();
-        final double[] travelled = {0};
-        final Location[] last = {p.getLocation()};
-        final org.bukkit.util.BoundingBox[] lastBox = {p.getBoundingBox()};
-        new org.bukkit.scheduler.BukkitRunnable() {
-            int tick;
-
-            @Override public void run() {
-                if (!p.isOnline() || p.isDead()) { cancel(); return; }
-                tick++;
-                Location now = p.getLocation();
-                if (now.getWorld().equals(last[0].getWorld())) travelled[0] += now.distance(last[0]);
-                last[0] = now;
-                org.bukkit.util.BoundingBox box = p.getBoundingBox();
-                dashContact(p, lastBox[0], box, dmg);
-                lastBox[0] = box;
-                p.setFallDistance(0);
-                p.getWorld().spawnParticle(Particle.DUST, now, 10, 0.3, 0.3, 0.3, 0, PUFF_DUST);
-                double risen = now.getY() - startY;
-                if (PuffMath.dashOver(travelled[0], distance, risen, maxRise, tick, ticks)) {
-                    Vector v = p.getVelocity();
-                    p.setVelocity(new Vector(v.getX() * 0.2, Math.min(0, v.getY()), v.getZ() * 0.2)); // it stops here: nothing carries you on
-                    cancel();
-                    return;
-                }
-                if (tick == 1 && fromGround) { // the ground's friction took the first tick's speed: one top-up for the rest
-                    double[] u = PuffMath.dashTopUp(target, impulse, ticks);
-                    p.setVelocity(new Vector(u[0], u[1], u[2]));
-                }
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
-        used(p, GemNames.tx("Dash"));
-    }
-
-    private final Map<String, Long> dashHits = new HashMap<>(); // "dasher:target" -> the tick it was last hit
-
-    /**
-     * The dash's hit: anyone your hitbox really passed through since last tick (PuffMath.sweptTouch). Never you, your
-     * trusted players, what you ride or what rides you, or your own tamed pets.
-     */
-    private void dashContact(Player p, org.bukkit.util.BoundingBox from, org.bukkit.util.BoundingBox to, double dmg) {
-        long tick = Bukkit.getCurrentTick();
-        for (Entity e : p.getNearbyEntities(4, 4, 4)) {
-            if (!(e instanceof LivingEntity le) || e.equals(p) || e instanceof org.bukkit.entity.ArmorStand) continue;
-            if (e instanceof Player o && isTrusted(p, o)) continue;
-            if (e.equals(p.getVehicle()) || p.getPassengers().contains(e)) continue;
-            if (e instanceof org.bukkit.entity.Tameable pet && pet.getOwner() != null && pet.getOwner().getUniqueId().equals(p.getUniqueId())) continue;
-            if (!PuffMath.sweptTouch(box(from), box(to), box(le.getBoundingBox()))) continue;
-            String k = p.getUniqueId() + ":" + le.getUniqueId();
-            if (!PuffMath.contactReady(dashHits.get(k), tick, 10)) continue;
-            dashHits.put(k, (long) tick);
-            abilityDamage(le, dmg, p);
-        }
-        if (dashHits.size() > 256) dashHits.values().removeIf(t -> tick - t > 200);
-    }
-
-    private static double[] box(org.bukkit.util.BoundingBox b) {
-        return new double[] {b.getMinX(), b.getMinY(), b.getMinZ(), b.getMaxX(), b.getMaxY(), b.getMaxZ()};
     }
 
     // ================= ASTRA (user kit, Drift offhand-only) =================
@@ -1864,7 +1666,6 @@ public class GemListener implements Listener {
                 GemSounds.play(plugin, "life.siphon", p.getLocation());
                 p.sendMessage(ChatColor.RED + "Siphon: +" + ((int) heal / 2) + " hearts drained.");
             }
-            case PUFF -> useDash(p, energy);
         }
     }
 
@@ -1895,9 +1696,6 @@ public class GemListener implements Listener {
                         ally.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 1));
                     }
                 }
-                // Silenced — no chat spam
-            }
-            case PUFF -> {
                 // Silenced — no chat spam
             }
         }
@@ -2107,28 +1905,7 @@ public class GemListener implements Listener {
         GemType gtype = gems.getType(gem);
         if (gtype == GemType.WEALTH) return; // Unfortune and Durability Chip: WealthPower
         if (gtype == GemType.SPEED) return; // Blur is armed by a left-click and lands on your next hit (SpeedPower)
-        if (gtype == GemType.PUFF) {
-            // Hit combo (both tiers): puff.combo.hits melee hits in a row on one target levitate them briefly (juggle)
-            boolean meleeHit = e.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK || e.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK;
-            if (EnergyStage.allowsPassives(gems.getEnergy(gem)) && meleeHit && abilityHits <= 0 && e.getEntity() instanceof LivingEntity le) {
-                var cfg = plugin.getConfig();
-                if (puffCombos.computeIfAbsent(p.getUniqueId(), k -> new PuffMath.Combo()).hit(le.getUniqueId(), System.currentTimeMillis(),
-                        Math.max(1, cfg.getInt("puff.combo.hits", 5)), (long) (cfg.getDouble("puff.combo.window-seconds", 1.5) * 1000),
-                        (long) (cfg.getDouble("puff.combo.cooldown-seconds", 6) * 1000))) {
-                    le.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, Math.max(1, cfg.getInt("puff.combo.levitation-ticks", 20)), 0));
-                    le.getWorld().spawnParticle(Particle.DUST, le.getLocation().add(0, 0.2, 0), 12, 0.3, 0.1, 0.3, 0, PUFF_DUST);
-                }
-            }
-            // Breezy Bash [Hit] T2: launch up + slam down. Only your own melee hits: never the dash's bump, the wind blast
-            // or any other ability damage (a dash bump used to launch whoever it touched).
-            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem)) && meleeHit && abilityHits <= 0
-                    && e.getEntity() instanceof LivingEntity le2 && cdRemain(p, "bash-hit") <= 0) {
-                cdStart(p, "bash-hit", (long) (Math.max(0, plugin.getConfig().getDouble("abilities.breezy-bash.hit-cooldown-seconds", 8))
-                        * EnergyStage.cooldownMultiplier(gems.getEnergy(gem)) * 1000));
-                useBreezyHit(p, le2);
-            }
-            return;
-        }
+        if (gtype == GemType.PUFF) return; // Breezy Bash's hit: PuffPower (the combo float is gone, P3)
         if (gtype == GemType.ASTRA) return; // Unbounded is a right-click on a player now
         if (gtype == GemType.LIFE) {
             // Heartlock [Hit] T2: freeze the victim at their current hearts for 15s
@@ -2335,11 +2112,8 @@ public class GemListener implements Listener {
         puffFlightOff(p);
         ItemStack gem = findGem(p);
         if (gem == null || gems.getType(gem) != GemType.PUFF || !EnergyStage.allowsPowers(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        long rem = cdRemain(p, "doublejump");
-        if (rem > 0) return;
-        if (plugin.eventRefuses(p, "double-jump")) return;
-        cdStart(p, "doublejump", cooldownMs("doublejump", gems.getEnergy(gem)));
-        useDoubleJump(p);
+        if (cdRemain(p, "doublejump") > 0 || plugin.eventRefuses(p, "double-jump") || plugin.puff() == null) return;
+        plugin.puff().doubleJump(p, gems.getEnergy(gem)); // Chapter 3: its cooldown starts when you land
     }
 
     /** Crop Tramp-Less: Puff holders never trample farmland. */

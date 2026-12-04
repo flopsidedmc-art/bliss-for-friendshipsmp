@@ -34,14 +34,6 @@ class FixesRoundOneTest {
         assertNotEquals("BLOCK_AMETHYST_BLOCK_RESONATE", config().getString("sounds.astra.daggers-summon.event"), "that's the Aegis' sound");
     }
 
-    @Test void breezyBashHitHasACooldown() throws Exception {
-        assertEquals(8, config().getInt("abilities.breezy-bash.hit-cooldown-seconds"));
-        String g = read("GemListener.java");
-        assertTrue(g.contains("&& e.getEntity() instanceof LivingEntity le2 && cdRemain(p, \"bash-hit\") <= 0) {"));
-        assertTrue(g.contains("cdStart(p, \"bash-hit\""));
-        assertTrue(g.contains("cdRemain(p, \"bash-hit\") > 0) bar.add(hudEntry("), "on the action bar");
-    }
-
     @Test void onlyFinishedCommands() throws Exception {
         assertEquals(List.of("upgrader", "trader", "repairkit", "energybottle", "eobsidian"), BlissCommand.ITEMS, "only items that do something");
         String b = read("BlissCommand.java");

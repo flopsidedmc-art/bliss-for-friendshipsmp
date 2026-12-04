@@ -65,19 +65,7 @@ class RoundThreeTest {
 
     // ------------------------------------------------------------------ Dash
 
-    @Test void dashIsTwoHeartsThroughProtectionFour() throws Exception {
-        YamlConfiguration c = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
-        double contact = c.getDouble("abilities.dash.contact-damage"), mult = c.getDouble("ability-damage.multiplier");
-        assertEquals(3.7, contact, 1e-9);
-        double raw = contact * mult; // armour-piercing (indirect magic): only Protection reduces it
-        double protIV = raw * (1 - 16 * 0.04); // 4 pieces of Protection IV: EPF 16, 64% less
-        assertEquals(4.0, protIV, 0.05, "2 hearts through Protection IV diamond");
-        assertEquals(11.1, raw, 1e-9, "5.5 hearts with no Protection");
-        assertTrue(read("GemListener.java").contains("c.getDouble(\"abilities.dash.contact-damage\", 3.7)"));
-        String m = read("SoulboundGemsPlugin.java");
-        assertTrue(m.contains("if (c.getDouble(\"abilities.dash.contact-damage\", 3.7) == 4.0) { c.set(\"abilities.dash.contact-damage\", 3.7);"), "4.0 moves to 3.7 once");
-        assertTrue(m.contains("if (version < 13) {"), "the version 13 move is kept (later versions build on it)");
-    }
+    // Dash is Chapter 3's now (2 HP true damage, once each): PuffTest.
 
     // ------------------------------------------------------------------ Blur clones never break the hit
 

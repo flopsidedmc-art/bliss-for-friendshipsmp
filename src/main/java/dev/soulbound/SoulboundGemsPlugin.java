@@ -77,6 +77,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     FirePower fire() { return fire; }
     private WealthPower wealth;
     WealthPower wealth() { return wealth; }
+    private PuffPower puff;
+    PuffPower puff() { return puff; }
     private GoldGem gold;
     GoldGem gold() { return gold; }
     private MaceRules maceRules;
@@ -221,6 +223,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         wealth = new WealthPower(this); // Wealth as in Chapter 3: Unfortune, Item Lock, Rich Rush, Amplification, the off-hand passives
         Bukkit.getPluginManager().registerEvents(wealth, this);
         wealth.start();
+        puff = new PuffPower(this); // Puff as in Chapter 3: Breezy Bash, Dash, Double Jump, the bow enchants
+        Bukkit.getPluginManager().registerEvents(puff, this);
         Bukkit.getPluginManager().registerEvents(edge, this);
         Bukkit.getPluginManager().registerEvents(edge.slash, this);
         Bukkit.getPluginManager().registerEvents(edge.drill, this);
@@ -393,7 +397,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 23) return;
+        if (version >= 24) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -528,7 +532,19 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.richrush", 600) == 300) { c.set("cooldowns.richrush", 600); changed.add("Rich Rush cooldown 300 -> 600"); }
             if (c.getInt("cooldowns.pockets", 0) == 10) { c.set("cooldowns.pockets", 0); changed.add("Pockets cooldown 10 -> none"); }
         }
-        c.set("balance-version", 23);
+        if (version < 24) { // Puff as Chapter 3 had it: the old dash, wind blast and combo settings go
+            if (c.contains("abilities.dash", true) || c.contains("abilities.breezy-bash", true) || c.contains("puff.combo", true)) {
+                boolean clear = c.getBoolean("puff.clear-old-flight", true);
+                c.set("abilities.dash", null);
+                c.set("abilities.breezy-bash", null);
+                copyDefault(c, "puff");
+                c.set("puff.clear-old-flight", clear);
+                changed.add("puff: Chapter 3 settings (the combo float is gone)");
+            }
+            if (c.getInt("cooldowns.bash", 75) == 60) { c.set("cooldowns.bash", 75); changed.add("Breezy Bash cooldown 60 -> 75"); }
+            if (c.getInt("cooldowns.dash", 45) == 40) { c.set("cooldowns.dash", 45); changed.add("Dash cooldown 40 -> 45"); }
+        }
+        c.set("balance-version", 24);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

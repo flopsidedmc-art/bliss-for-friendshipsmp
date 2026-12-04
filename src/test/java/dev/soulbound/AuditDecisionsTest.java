@@ -42,7 +42,8 @@ class AuditDecisionsTest {
         for (String power : List.of("\"thunderstep\"", "\"blur\"", "\"speedy-storm\""))
             assertTrue(read("SpeedPower.java").contains("plugin.eventRefuses(p, " + power + ")"), power);
         // the check comes before the cooldown starts: no cooldown spent
-        assertTrue(g.indexOf("if (plugin.eventRefuses(p, \"dash\")) return;") < g.indexOf("cdStart(p, \"dash\", cooldownMs(\"dash\", energy));"));
+        String puff = read("PuffPower.java");
+        assertTrue(puff.indexOf("if (plugin.eventRefuses(p, \"dash\")) return;") < puff.indexOf("gl().cooldownStart(p, \"dash\", energy);"), "no cooldown spent");
         assertTrue(g.contains("if (plugin.inPantheonEvent(host))"), "never Unbounded INTO a player in an event");
         assertTrue(read("RelayGem.java").contains("plugin.eventRefuses(p, \"rewind\")"));
         assertTrue(read("RelayRift.java").contains("plugin.eventRefuses(p, \"rift\")") && read("RelayRift.java").contains("if (plugin.inPantheonEvent(o)) return;"));

@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 20; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth
+    private static final int LORE_VERSION = 21; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth; 21: Puff
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -390,15 +390,14 @@ public class GemManager {
             lore.add("§7— Enchants Punch");
             lore.add("§7— Sculk Silence");
             lore.add("§7— Crop Tramp-Less");
-            lore.add("§7— Combo §8[5 quick hits: they float]");
             lore.add("§f● §bABILITY");
             lore.add("§7— §fDouble Jump");
             lore.add("§f● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §f♨ BREEZY BASH §c🔥 §8[Left-click: a wind blast that repels]");
-                lore.add("§7— §f♨ BREEZY BASH §c🔥 §8[Hit: launch them up and slam]");
+                lore.add("§7— §f☁ §fBREEZY BASH §4🧑 §8[Hit]");
+                lore.add("§7— §f☁ §fBREEZY BASH §4🤼 §8[Left-click]");
                 lore.add("");
-                lore.add("§7— §f➶ DASH §8[Right-click: 16 blocks, hits on contact]");
+                lore.add("§7— §f⏫ §fDASH §8[Right-click]");
             } else {
                 lore.add("§8Unknown");
             }
