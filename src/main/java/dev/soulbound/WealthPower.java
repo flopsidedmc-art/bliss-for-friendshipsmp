@@ -223,7 +223,7 @@ final class WealthPower implements Listener {
         chat().say(p, GEM, "itemlock", C + "🔮 &#B8FFFBYou have used &f🍀" + C + "Item Lock");
         GemSounds.play(plugin, "wealth.item-lock", p.getLocation());
         double r = cfg("itemlock.radius", 2);
-        rings(p.getLocation(), r, true);
+        rings(p.getLocation(), true);
         long ms = (long) (cfg("itemlock.seconds", 30) * 1000);
         for (Player o : p.getWorld().getPlayers()) { // B6: everyone at once
             if (o.equals(p) || o.isDead() || o.getLocation().distanceSquared(p.getLocation()) > r * r || gl().isTrusted(p, o)) continue;
@@ -258,7 +258,7 @@ final class WealthPower implements Listener {
         if (e.getAction() == Action.PHYSICAL) return;
         Player p = e.getPlayer();
         boolean left = e.getAction() == Action.LEFT_CLICK_AIR || e.getAction() == Action.LEFT_CLICK_BLOCK;
-        if (left && p.getTargetEntity(4) != null) return; // the swing of a hit: onAttack rolls for that one
+        if (left && gl().aimingAtEntity(p)) return; // the swing of a hit: onAttack rolls for that one
         if (locked(p, false) || unlucky(p)) e.setCancelled(true);
     }
 
@@ -315,7 +315,7 @@ final class WealthPower implements Listener {
         gl().cooldownStart(p, "richrush", "amp", energy);
         chat().say(p, GEM, "amplification", C + "🔮 &#B8FFFBYou have used " + C + "Amplification &#B8FFFBon " + C + "{player}", "player", chat().name(target));
         Location at = target.getLocation();
-        rings(at, cfg("amplification.radius", 2.5), false);
+        rings(at, false);
         for (Player o : plugin.amplification().cast(p, at, cfg("amplification.radius", 2.5), (int) cfg("amplification.seconds", 50)))
             if (!o.equals(p)) chat().say(o, GEM, "amplification-affected", C + "🔮 &#B8FFFBYou have been affected with " + C + "Amplification &#B8FFFBby " + C + "{player}", "player", chat().name(p));
     }
@@ -350,46 +350,24 @@ final class WealthPower implements Listener {
         }
     }
 
-    /** WealthLine: green dust and smoke from you to them, every 3 ticks for 3 s. */
-    private void line(Player p, LivingEntity v) {
-        for (int i = 0; i < 20; i++) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-                Location from = p.getEyeLocation().subtract(0, 0.7, 0);
-                Vector to = v.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
-                double len = Math.min(48, v.getLocation().distance(from));
-                if (len < 0.2) return;
-                double step = Math.max(0.1, len / Math.max(8, 60 * budget()));
-                to.normalize().multiply(step);
-                Location at = from.clone();
-                for (double d = 0; d <= len; d += step, at.add(to)) {
-                    p.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, new Particle.DustOptions(GREEN, 1f), true);
-                    p.getWorld().spawnParticle(Particle.SMOKE, at, 1, 0, 0, 0, 0, null, true);
-                }
-            }, i * 3L);
-        }
-    }
+    /** WealthLine: green dust and smoke from you to them, every 3 ticks for 3 s (Chapter 3). */
+    private void line(Player p, LivingEntity v) { C3Fx.line(plugin, p, v, GREEN, 1f, 20, budget()); }
 
-    /** WealthCircle(EXP): green rings growing by 0.5 a tick to the radius, then the last one 7 times (happy villager or smoke). */
-    private void rings(Location at, double r, boolean villager) {
-        int steps = Math.max(1, (int) Math.round(r * 2) - 1);
-        for (int i = 0; i < steps; i++) {
+    /**
+     * WealthCircleEXP (Item Lock, green sparkles) / WealthCircle (Amplification, smoke), as Chapter 3 draws them whatever
+     * the reach: rings of 1 and 1.5 a tick apart, then one of 2 seven times, 0.3 s apart.
+     */
+    private void rings(Location at, boolean villager) {
+        for (int i = 0; i < 2; i++) {
             final double rad = 1 + 0.5 * i;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, Math.min(rad, r), villager), i);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rad, villager), i);
         }
-        for (int i = 0; i < 7; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, r, villager), steps + i * 6L);
+        for (int i = 0; i < 7; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, 2, villager), 2 + i * 6L);
     }
 
+    /** Green dust with a sparkle or a smoke on every point, 0.1 apart, at the feet. */
     private void ring(Location at, double r, boolean villager) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.max(12, Math.min(80 * budget(), 2 * Math.PI * r / 0.1));
-        for (int i = 0; i < n; i++) {
-            double a = 2 * Math.PI * i / n;
-            Location l = at.clone().add(Math.cos(a) * r, 0.1, Math.sin(a) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(GREEN, 1f), true);
-            if (i % 3 == 0) w.spawnParticle(villager ? Particle.HAPPY_VILLAGER : Particle.SMOKE, l, 1, 0, 0, 0, 0, null, true);
-        }
+        C3Fx.ring(at, r, 0.1, new Particle.DustOptions(GREEN, 1f), villager ? Particle.HAPPY_VILLAGER : Particle.SMOKE, budget());
     }
 
     @EventHandler

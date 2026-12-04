@@ -143,6 +143,7 @@ final class FluxPower implements Listener {
 
     private double cfg(String path, double def) { return plugin.getConfig().getDouble("flux." + path, def); }
 
+    private double budget() { return Math.max(0.1, plugin.getConfig().getDouble("particles.budget", 1.0)); }
     private String msg(String key, String def) { return FluxMath.colour(plugin.getConfig().getString("flux.messages." + key, def)); }
 
     private static Component legacy(String s) { return LegacyComponentSerializer.legacySection().deserialize(s); }
@@ -444,7 +445,11 @@ final class FluxPower implements Listener {
         s.charge = o.charge();
         if (o.jumped()) s.watts = 0;
         dirty = true;
-        puff(p);
+        if (o.jumped()) { // Chapter 3: past 115% a smaller, fainter puff
+            Location at = p.getLocation().add(0, 1, 0);
+            p.getWorld().spawnParticle(Particle.DUST, at, 15, 0.4, 0.4, 0.4, 0, new Particle.DustOptions(CYAN, 0.8f), true);
+            p.getWorld().spawnParticle(Particle.SMOKE, at, 4, 0.5, 0.5, 0.5, 0, null, true);
+        } else puff(p);
         GemSounds.playScaled(plugin, "flux.overcharge", p.getLocation(), null, 0.6 + s.charge / 400, 1.0 + (s.charge - 100) / 200);
         if (o.damage() > 0) {
             selfHurt.add(p.getUniqueId());
@@ -486,10 +491,9 @@ final class FluxPower implements Listener {
         int loss = (int) cfg("beam.overload-energy-loss", 1);
         if (isFlux(hand) && loss > 0) gems().setEnergy(hand, Math.max(0, gems().getEnergy(hand) - loss));
         GemSounds.play(plugin, "flux.overload", p.getLocation());
-        Location at = p.getLocation();
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 20; i++) { // Chapter 3 draws these round you as you move
             final double r = 1.0 + 0.5 * i;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, r, false), i);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) ring(p.getLocation(), r, false); }, i);
         }
     }
 
@@ -645,7 +649,7 @@ final class FluxPower implements Listener {
         }
         s.charge = 0;
         dirty = true;
-        arc(p.getLocation().add(0, 1.2, 0), v.getLocation().add(0, 1.0, 0));
+        arc(p.getLocation().add(0, 0.8, 0), v.getLocation().add(0, 0.8, 0));
         GemSounds.play(plugin, "flux.ground", v.getLocation());
     }
 
@@ -659,18 +663,19 @@ final class FluxPower implements Listener {
         for (int i = 0; i < n; i++) inv.setItem(i, items.get(i));
     }
 
-    /** A cyan line between two points, with smoke (Chapter 3's groundLine), at most 20 blocks. */
+    /** groundLine: 0.8 up from you to 0.8 up on them (at most 20 blocks), a point every 0.1: 3 cyan dust and a smoke. */
     private void arc(Location a, Location b) {
         if (!a.getWorld().equals(b.getWorld())) return;
         Vector d = b.toVector().subtract(a.toVector());
         double len = Math.min(20, d.length());
         if (len < 0.1) return;
-        d.normalize();
-        int n = (int) Math.min(40, len / 0.5);
-        for (int k = 0; k <= n; k++) {
-            Location at = a.clone().add(d.clone().multiply(len * k / Math.max(1, n)));
-            a.getWorld().spawnParticle(Particle.DUST, at, 2, 0.02, 0.02, 0.02, 0, new Particle.DustOptions(CYAN, 1f), true);
-            if (k % 3 == 0) a.getWorld().spawnParticle(Particle.SMOKE, at, 1, 0, 0, 0, 0, null, true);
+        double step = 0.1 / Math.min(1, budget());
+        d.normalize().multiply(step);
+        Location at = a.clone();
+        Particle.DustOptions dust = new Particle.DustOptions(CYAN, 1f);
+        for (int k = 0, n = (int) Math.floor(len / step); k < n; k++, at.add(d)) {
+            a.getWorld().spawnParticle(Particle.DUST, at, 3, 0, 0, 0, 0, dust, true);
+            a.getWorld().spawnParticle(Particle.SMOKE, at, 1, 0, 0, 0, 0, null, true);
         }
     }
 
@@ -685,7 +690,6 @@ final class FluxPower implements Listener {
         }
         v.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 254, false, false, false));
         stunned.put(v.getUniqueId(), Bukkit.getCurrentTick() + Math.max(1, ticks));
-        v.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, v.getLocation().add(0, v.getHeight() / 2, 0), 12, 0.3, 0.5, 0.3, 0.1);
     }
 
     private void unstun(Entity e) {
@@ -723,25 +727,20 @@ final class FluxPower implements Listener {
         s.bank.clear();
         GemSounds.play(plugin, "flux.kinetic-burst", p.getLocation());
         Location at = p.getLocation();
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 9; i++) { // Chapter 3: 1 to 5 a tick apart, then 5.5 seven times, 0.3 s apart (FluxCirclelast)
             final double rr = 1.0 + 0.5 * i;
-            final boolean last = i == 9;
             Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rr, false), i);
-            if (last) for (int k = 1; k <= 7; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rr, false), i + k * 6L);
         }
+        for (int k = 0; k < 7; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, 5.5, false), 9 + k * 6L);
     }
 
-    /** A flat ring of cyan dust (and happy-villager sparks for Overdrive), at most 60 points. */
-    private void ring(Location at, double r, boolean sparks) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.min(60, Math.max(12, r * 10));
-        for (int i = 0; i < n; i++) {
-            double a = Math.PI * 2 * i / n;
-            Location l = at.clone().add(Math.cos(a) * r, 0.1, Math.sin(a) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(CYAN, 0.9f), true);
-            if (sparks && i % 4 == 0) w.spawnParticle(Particle.HAPPY_VILLAGER, l, 1, 0, 0, 0, 0, null, true);
-        }
+    /**
+     * FluxCircle: cyan dust with a smoke on every point, 0.1 apart, at the feet; or, for Overdrive (FluxCircleReal),
+     * 360 points of smaller dust with a green sparkle each.
+     */
+    private void ring(Location at, double r, boolean overdrive) {
+        if (overdrive) C3Fx.degreeRing(at, r, new Particle.DustOptions(CYAN, 0.9f), budget());
+        else C3Fx.ring(at, r, 0.1, new Particle.DustOptions(CYAN, 1f), Particle.SMOKE, budget());
     }
 
     /** Conduction: with Flux in your off hand, a third of the damage you take (in hearts) is banked for 15 s. */

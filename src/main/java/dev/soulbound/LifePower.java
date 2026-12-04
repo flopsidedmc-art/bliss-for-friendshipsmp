@@ -187,7 +187,7 @@ final class LifePower implements Listener {
         double r = LifeMath.drainerRadius(cfg("heart-drainer.radius", 3), energy);
         chat().say(p, GEM, "heart-drainer", C + "🔮 " + T + "You used &8💘" + C + "Heart Drainer");
         GemSounds.play(plugin, "life.heart-drainer", p.getLocation());
-        rings(p.getLocation(), 1, r, 7);
+        rings(p.getLocation(), r);
         double amount = Math.max(0, cfg("heart-drainer.max-health", 4));
         long ms = (long) (Math.max(1, cfg("heart-drainer.seconds", 60)) * 1000);
         String hearts = FluxMath.fmt(amount / 2), secs = String.valueOf(ms / 1000);
@@ -231,7 +231,7 @@ final class LifePower implements Listener {
             chat().say(o, GEM, "heart-lock-affected", C + "🔮 " + T + "Your heart count has been locked for " + C + "{seconds} seconds " + T + "by " + C + "{player}",
                     "seconds", String.valueOf(ms / 1000), "player", chat().name(p));
         GemSounds.play(plugin, "life.heart-lock", v.getLocation());
-        lifeLine(p, v);
+        C3Fx.line(plugin, p, v, PINK, 1f, 20, budget()); // LifeLine
     }
 
     // ------------------------------------------------------------------ Life Circle (right-click) and Privilege Precinct (right-click an entity): one cooldown
@@ -278,7 +278,7 @@ final class LifePower implements Listener {
             c.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, at.clone().add(0, 1, 0), 1, 0.3, 0.4, 0.3, 0, null, true);
         }
         aura.pass++;
-        ring(at, aura.radius, DEEP, true);
+        ring(at, aura.radius);
         double r2 = aura.radius * aura.radius;
         double bonus = cfg("life-circle.trusted-max-health", 8), malus = cfg("life-circle.untrusted-max-health", 8);
         for (Player o : c.getWorld().getPlayers()) {
@@ -407,61 +407,49 @@ final class LifePower implements Listener {
                 new Particle.DustOptions(PINK, 1f), true);
     }
 
-    // ------------------------------------------------------------------ visuals (Chapter 3's LifeCircle, LifeCircleReal, LifeLine)
+    // ------------------------------------------------------------------ visuals (Chapter 3's LifeCircle, LifeCircleReal)
 
-    /** Rings from {@code from} growing 0.5 a tick to {@code to}, then the last one {@code lastTimes} times every 0.3 s. */
-    private void rings(Location at, double from, double to, int lastTimes) {
-        int steps = Math.max(0, (int) Math.round((to - from) * 2));
-        for (int i = 0; i < steps; i++) {
-            final double rad = from + 0.5 * i;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rad, DEEP, true), i);
+    /**
+     * Heart Drainer (Chapter 3): {@code 2 x radius} steps; rings from 1 growing 0.5 a tick, and on the last step that
+     * ring 7 times, 0.3 s apart (LifeCirclelast).
+     */
+    private void rings(Location at, double radius) {
+        int steps = Math.max(1, (int) Math.round(2 * radius));
+        for (int i = 0; i < steps - 1; i++) {
+            final double rad = 1 + 0.5 * i;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rad), i);
         }
-        for (int i = 0; i < lastTimes; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, to, DEEP, true), steps + i * 6L);
+        double last = 1 + 0.5 * (steps - 1);
+        for (int k = 0; k < 7; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, last), steps - 1 + k * 6L);
     }
 
-    /** Privilege Precinct: pink rings with green sparkles out to the radius, then the last one 10 times. */
+    /**
+     * Privilege Precinct (Chapter 3): from half the radius, all in the same tick, a ring every 0.5 short of the radius
+     * (LifeCircleReal); then the full one 10 times, 0.3 s apart (LifeCircleRealLast).
+     */
     private void precinctRings(Location at, double r) {
-        double from = Math.max(0.5, r / 2);
-        int steps = Math.max(0, (int) Math.round((r - from) * 2));
-        for (int i = 0; i < steps; i++) {
-            final double rad = from + 0.5 * i;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rad, PINK, false), i);
-        }
-        for (int i = 0; i < 10; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, r, PINK, false), steps + i * 6L);
+        double from = r / 2;
+        int steps = Math.max(0, (int) Math.round(2 * from));
+        for (int i = 0; i < steps; i++) degreeRing(at, from + 0.5 * i);
+        for (int k = 0; k < 10; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> degreeRing(at, r), k * 6L);
     }
 
-    /** One flat ring: dust with smoke (the drainer and the circle) or with green sparkles (the precinct). */
-    private void ring(Location at, double r, Color colour, boolean smoke) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.max(12, Math.min(80 * budget(), 2 * Math.PI * r / 0.1));
-        Particle.DustOptions dust = new Particle.DustOptions(colour, smoke ? 1f : 0.9f);
-        for (int i = 0; i < n; i++) {
-            double a = 2 * Math.PI * i / n;
-            Location l = at.clone().add(Math.cos(a) * r, 0.1, Math.sin(a) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, dust, true);
-            if (i % 3 == 0) {
-                if (smoke) w.spawnParticle(Particle.SMOKE, l, 1, 0, 0, 0, 0, null, true);
-                else w.spawnParticle(Particle.HAPPY_VILLAGER, l, 1, 0, 0, 0, 0, null, true);
-            }
-        }
+    /** LifeCircle / LifeCircle1: deep pink dust with smoke on every point, 0.1 apart, at your feet. */
+    void ring(Location at, double r) {
+        C3Fx.ring(at, r, 0.1, new Particle.DustOptions(DEEP, 1f), Particle.SMOKE, budget());
     }
 
-    /** Heart Lock's line: pink from you to them for a few seconds. */
-    private void lifeLine(Player p, LivingEntity v) {
+    /** LifeCircleReal: a point on every whole degree (360, however wide), pink dust (0.9) and a green sparkle each. */
+    private void degreeRing(Location at, double r) { C3Fx.degreeRing(at, r, new Particle.DustOptions(PINK, 0.9f), budget()); }
+
+    /** VortexCircle (Vitality Vortex): radius 5, 0.3 up, pink dust and a green sparkle 0.5 apart, every 2 ticks for 12 s. */
+    void vortexRings(Location at) {
+        Location c = at.clone().add(0, 0.3, 0);
         Particle.DustOptions dust = new Particle.DustOptions(PINK, 1f);
-        for (int i = 0; i < 15; i++) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-                Location from = p.getEyeLocation().subtract(0, 0.5, 0);
-                Vector to = v.getLocation().add(0, v.getHeight() / 2, 0).toVector().subtract(from.toVector());
-                double len = Math.min(32, to.length());
-                if (len < 0.2) return;
-                double step = Math.max(0.15, len / Math.max(8, 40 * budget()));
-                to.normalize().multiply(step);
-                Location at = from.clone();
-                for (double d = 0; d <= len; d += step, at.add(to)) p.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, dust, true);
-            }, i * 4L);
-        }
+        final int[] n = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, t -> {
+            if (n[0]++ >= 120 || c.getWorld() == null) { t.cancel(); return; }
+            C3Fx.ring(c, 5, 0.5, dust, Particle.HAPPY_VILLAGER, budget());
+        }, 0L, 2L);
     }
 }

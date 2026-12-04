@@ -145,6 +145,29 @@ final class PedestalRitual implements Listener {
         }
     }
 
+    /**
+     * Chapter 3 (revival.sk), every 5 s while a ritual has deposits in: 3 ticks of a lightning flash 7-15 blocks out and
+     * 3 campfire smoke 1 above the heart, then 25 ticks of 5 smoke 2 above it (offset 0.8, 0.5, 0.6). Flashes only:
+     * Chapter 3's are effects.
+     */
+    private void ambience() {
+        Location c = heart();
+        if (c == null || c.getWorld() == null) return;
+        Location low = c.clone().add(0.5, 1, 0.5), high = c.clone().add(0.5, 2, 0.5);
+        for (int i = 0; i < 3; i++) {
+            later(i, () -> {
+                int a = 7 + (int) (Math.random() * 9), b = 7 + (int) (Math.random() * 9);
+                int sx = Math.random() < 0.5 ? -1 : 1, sz = Math.random() < 0.5 ? -1 : 1;
+                Location at = c.clone().add(sx * a + 0.5, 1, sz * b + 0.5);
+                at.setY(c.getWorld().getHighestBlockYAt(at) + 1);
+                c.getWorld().strikeLightningEffect(at);
+                c.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, low, 3, 0.8, 0.5, 0.6, 0, null, true);
+            });
+        }
+        for (int i = 0; i < 25; i++)
+            later(3 + i, () -> c.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, high, 5, 0.8, 0.5, 0.6, 0, null, true));
+    }
+
     private void thunder(int seconds) {
         if (!plugin.getConfig().getBoolean("pedestal.ritual.weather", true)) return;
         World w = heart().getWorld();
@@ -232,8 +255,11 @@ final class PedestalRitual implements Listener {
         }
     }
 
+    private int seconds;
+
     private void everySecond() {
         if (waitLeft > 0) waitLeft--;
+        if (++seconds % 5 == 0 && running() && count > 0) ambience();
         if (!running() || cooldown <= 0) return;
         if (--cooldown > 0) return;
         nearby(8, "&6Pedestal cooldown is over. " + TEAL + "Please deposit 1 &lᴇɴᴇʀɢʏ!");

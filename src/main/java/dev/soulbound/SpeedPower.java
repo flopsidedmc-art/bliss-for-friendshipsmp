@@ -145,7 +145,10 @@ final class SpeedPower implements Listener {
         cloudRing(p);
         GemSounds.play(plugin, "speed.thunderstep", p.getLocation());
         chat().say(p, GEM, "thunderstep", C + "🔮 &#B8FFFBYou activated &#FF686FThunder Step");
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) sparkLine(from.clone().add(0, 1, 0), p.getLocation().add(0, 1, 0)); }, 5L);
+        if (target != null && swappable(target)) { // Chapter 3 draws it only for a swap: from where you were to where they were
+            Location theirs = target.getLocation().clone();
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) sparkLine(from.clone().add(0, 1, 0), theirs.add(0, 1, 0)); }, 5L);
+        }
     }
 
     /** Chapter 3 swaps with any entity; here never a player in an event or in spectator. */
@@ -154,21 +157,25 @@ final class SpeedPower implements Listener {
         return e instanceof LivingEntity && !(gl().blurClones().isClone(e));
     }
 
-    /** A ring of cloud standing up across you (thunderStep), drawn over a few ticks. */
+    /**
+     * thunderStep: a ring of cloud standing up across you, 1 up: 360 clouds, one a degree, each from 0.1 out flying
+     * outwards (a zero-count particle: offset 2 is its direction, extra 0.1 its speed), 50 a tick.
+     */
     private void cloudRing(Player p) {
         Location c = p.getLocation().add(0, 1, 0);
         Vector side = p.getLocation().getDirection().setY(0);
         if (side.lengthSquared() < 1e-6) side = new Vector(1, 0, 0);
         side = new Vector(-side.getZ(), 0, side.getX()).normalize(); // to your left
         Vector[] ab = {side, new Vector(0, 1, 0)};
-        int points = Math.max(12, (int) (72 * budget()));
-        for (int k = 0; k < 4; k++) {
-            final int part = k;
+        int step = budget() >= 1 ? 1 : 2;
+        for (int k = 0; k * 50 < 360; k++) {
+            final int from = k * 50 + 1;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                for (int i = part; i < points; i += 4) {
-                    double t = Math.toRadians(i * 360.0 / points);
-                    Location at = c.clone().add(ab[0].clone().multiply(Math.cos(t) * 2)).add(ab[1].clone().multiply(Math.sin(t) * 2));
-                    c.getWorld().spawnParticle(Particle.CLOUD, at, 1, 0, 0, 0, 0.02, null, true);
+                for (int deg = from; deg < from + 50 && deg <= 360; deg += step) {
+                    double t = Math.toRadians(deg);
+                    Vector dir = ab[0].clone().multiply(Math.cos(t)).add(ab[1].clone().multiply(Math.sin(t)));
+                    Vector off = dir.clone().multiply(2);
+                    c.getWorld().spawnParticle(Particle.CLOUD, c.clone().add(dir.multiply(0.1)), 0, off.getX(), off.getY(), off.getZ(), 0.1, null, true);
                 }
             }, k);
         }
@@ -176,16 +183,17 @@ final class SpeedPower implements Listener {
 
     private double budget() { return Math.max(0.1, plugin.getConfig().getDouble("particles.budget", 1.0)); }
 
-    /** Chapter 3's blurPart: electric sparks every 0.2 blocks from one spot to the next. */
+    /** Chapter 3's blurPart: 2 electric sparks every 0.2 blocks from one spot to the next. */
     private void sparkLine(Location a, Location b) {
         if (a.getWorld() == null || !a.getWorld().equals(b.getWorld())) return;
         Vector step = b.toVector().subtract(a.toVector());
         double len = step.length();
         if (len < 0.01) return;
-        double spacing = Math.max(0.2, len / Math.max(1, 120 * budget() / 2));
+        double spacing = 0.2 / Math.min(1, budget());
         step.normalize().multiply(spacing);
         Location at = a.clone();
-        for (double d = 0; d <= len; d += spacing, at.add(step)) a.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 2, 0, 0, 0, 0.001, null, true);
+        for (int i = 0, n = (int) Math.floor(len / spacing); i < n; i++, at.add(step))
+            a.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 2, 0, 0, 0, 0.001, null, true);
     }
 
     // ------------------------------------------------------------------ Blur (SP1)
@@ -233,7 +241,7 @@ final class SpeedPower implements Listener {
                 if (!p.isOnline() || v.isDead() || !v.getWorld().equals(p.getWorld())) return;
                 Location at = SpeedMath.around(v.getLocation(), spots[k]);
                 gl().blurClones().strikeAt(p, v, at, Math.max(2, cfgI("blur.clone-ticks", 5)));
-                Location spark = at.clone().add(0, 1, 0);
+                Location spark = at.clone().add(0, 2, 0); // Chapter 3: 1 above the spot, and blurPart lifts it 1 more
                 if (last[0] != null) sparkLine(last[0], spark);
                 last[0] = spark;
                 chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
@@ -319,25 +327,19 @@ final class SpeedPower implements Listener {
         return 6 + 7 * 6;
     }
 
+    /** SpeedCircleEXP: yellow dust with a green sparkle on every point, 0.1 apart, at your feet. */
     private void ring(Location at, double r) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.max(8, Math.min(120 * budget() / 2, 2 * Math.PI * r / 0.25));
-        for (int i = 0; i < n; i++) {
-            double t = 2 * Math.PI * i / n;
-            Location l = at.clone().add(Math.cos(t) * r, 0.1, Math.sin(t) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(YELLOW, 1f), true);
-            if (i % 2 == 0) w.spawnParticle(Particle.HAPPY_VILLAGER, l, 1, 0, 0, 0, 0, null, true);
-        }
+        C3Fx.ring(at, r, 0.1, new Particle.DustOptions(YELLOW, 1f), Particle.HAPPY_VILLAGER, budget());
     }
 
     /** The storm cloud: campfire smoke in 10 clusters, 10 blocks up. */
     private void cloud(Location at) {
         World w = at.getWorld();
-        int per = (int) Math.max(2, 6 * budget());
-        for (int c = 0; c < 10; c++) {
+        int per = (int) Math.max(2, 20 * Math.min(1, budget()));
+        for (int c = 0; c < 10; c++) { // Chapter 3: 10 clusters, each 20 puffs scattered 1 either way (offset 0.2)
             Location l = at.clone().add(random.nextDouble() * 10 - 5, 10, random.nextDouble() * 10 - 5);
-            w.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, l, per, 0.6, 0.2, 0.6, 0, null, true);
+            for (int k = 0; k < per; k++)
+                w.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, l.clone().add(random.nextDouble() * 2 - 1, 0, random.nextDouble() * 2 - 1), 1, 0.2, 0.2, 0.2, 0, null, true);
         }
     }
 

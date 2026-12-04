@@ -7,7 +7,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Particle;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -46,7 +45,6 @@ import java.util.UUID;
  * refreshes the time.
  */
 final class Amplification implements Listener {
-    private static final Particle.DustOptions GOLD = new Particle.DustOptions(Color.fromRGB(0xFFC83D), 0.6f);
 
     private final SoulboundGemsPlugin plugin;
     private final NamespacedKey kOrig;
@@ -96,8 +94,6 @@ final class Amplification implements Listener {
             until.put(id, end); // a second cast only refreshes the time
             boostPlayer(t);
             got.add(t);
-            t.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, t.getLocation().add(0, 1, 0), 20, 0.5, 0.8, 0.5, 0);
-            t.getWorld().spawnParticle(Particle.DUST, t.getLocation().add(0, 1, 0), 24, 0.5, 0.8, 0.5, 0, GOLD);
             GemSounds.play(plugin, "wealth.amplification", t.getLocation());
         }
         return got;

@@ -167,7 +167,6 @@ final class PuffPower implements Listener {
         final int[] t = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             if (t[0]++ >= ticks || !p.isOnline() || p.isDead()) { task.cancel(); return; }
-            if (t[0] % 2 == 0) p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 6, 0.3, 0.3, 0.3, 0, new Particle.DustOptions(WHITE, 1f), true);
             for (Entity en : p.getNearbyEntities(reach, reach, reach)) {
                 if (!(en instanceof LivingEntity le) || en instanceof ArmorStand || hit.contains(en.getUniqueId())) continue;
                 if (en.getLocation().distanceSquared(p.getLocation()) > reach * reach) continue;
@@ -182,45 +181,23 @@ final class PuffPower implements Listener {
 
     // ------------------------------------------------------------------ the look
 
-    /** puffLine: white dust and smoke from you to them, every 3 ticks for 3 s. */
-    private void line(Player p, LivingEntity v) {
-        for (int i = 0; i < 20; i++) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-                Location from = p.getEyeLocation().subtract(0, 0.7, 0);
-                Vector to = v.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
-                double len = Math.min(48, v.getLocation().distance(from));
-                if (len < 0.2) return;
-                double step = Math.max(0.1, len / Math.max(8, 60 * budget()));
-                to.normalize().multiply(step);
-                Location at = from.clone();
-                for (double d = 0; d <= len; d += step, at.add(to)) {
-                    p.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, new Particle.DustOptions(WHITE, 1.2f), true);
-                    p.getWorld().spawnParticle(Particle.SMOKE, at, 1, 0, 0, 0, 0, null, true);
-                }
-            }, i * 3L);
-        }
-    }
+    /** puffLine: white dust (1.2) and smoke from you to them, every 3 ticks for 3 s (Chapter 3). */
+    private void line(Player p, LivingEntity v) { C3Fx.line(plugin, p, v, WHITE, 1.2f, 20, budget()); }
 
-    /** PuffCircle: white rings from 0.5 growing by 0.5 a tick to the radius, then the last one 7 times. */
+    /**
+     * PuffCircle (Chapter 3): {@code 2 x radius} rings from 0.5 growing 0.5 a tick, then one 0.5 wider 7 times, 0.3 s
+     * apart (PuffCirclelast).
+     */
     private void rings(Location at, double r) {
         int steps = Math.max(1, (int) Math.round(r * 2));
         for (int i = 0; i < steps; i++) {
             final double rad = 0.5 + 0.5 * i;
             Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, rad), i);
         }
-        for (int i = 0; i < 7; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, r), steps + i * 6L);
+        double last = 0.5 + 0.5 * steps;
+        for (int i = 0; i < 7; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, last), steps + i * 6L);
     }
 
-    private void ring(Location at, double r) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.max(12, Math.min(80 * budget(), 2 * Math.PI * r / 0.1));
-        for (int i = 0; i < n; i++) {
-            double a = 2 * Math.PI * i / n;
-            Location l = at.clone().add(Math.cos(a) * r, 0.1, Math.sin(a) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(WHITE, 1f), true);
-            if (i % 3 == 0) w.spawnParticle(Particle.SMOKE, l, 1, 0, 0, 0, 0, null, true);
-        }
-    }
+    /** White dust with a smoke on every point, 0.1 apart, at your feet. */
+    private void ring(Location at, double r) { C3Fx.ring(at, r, 0.1, new Particle.DustOptions(WHITE, 1f), Particle.SMOKE, budget()); }
 }

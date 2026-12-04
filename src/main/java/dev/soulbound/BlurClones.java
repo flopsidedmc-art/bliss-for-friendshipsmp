@@ -5,8 +5,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Particle;
-import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -37,7 +35,6 @@ import java.util.UUID;
  */
 final class BlurClones {
     static final String TEAM = "sg_blur_clones";
-    private static final Particle.DustOptions YELLOW = new Particle.DustOptions(Color.fromRGB(0xFFE14D), 1.0f);
 
     private final SoulboundGemsPlugin plugin;
     private final Map<UUID, List<LivingEntity>> live = new HashMap<>(); // caster -> their clones on screen now
@@ -81,14 +78,8 @@ final class BlurClones {
         Bukkit.getScheduler().runTaskLater(plugin, () -> vanish(id, c), Math.max(2, lifeTicks));
     }
 
-    /** Gone with the bolt: a burst of yellow sparks. */
+    /** Gone after its strike (Chapter 3 removes the NPC with no particles). */
     private void vanish(UUID owner, LivingEntity c) {
-        if (c.isValid()) {
-            Location at = c.getLocation().add(0, 1, 0);
-            World w = at.getWorld();
-            w.spawnParticle(Particle.DUST, at, 20, 0.3, 0.6, 0.3, 0, YELLOW);
-            w.spawnParticle(Particle.ELECTRIC_SPARK, at, 16, 0.3, 0.6, 0.3, 0.3);
-        }
         discard(c);
         List<LivingEntity> l = live.get(owner);
         if (l != null) { l.remove(c); if (l.isEmpty()) live.remove(owner); }

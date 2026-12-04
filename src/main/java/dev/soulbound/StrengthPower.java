@@ -230,25 +230,9 @@ final class StrengthPower implements Listener {
         bars.add(new Bar(v.getUniqueId(), title, bar, now, now + Math.max(50, ms)));
     }
 
-    /** Frailer's line (strengthline): red dust and smoke from you to them, every 3 ticks for 3 s. */
+    /** Frailer's line (strengthline): red dust and smoke from you to them, every 3 ticks for 3 s (Chapter 3). */
     private void line(Player p, LivingEntity v) {
-        int times = Math.max(1, (int) Math.round(cfg("frailer.line-seconds", 3) * 20 / 3));
-        for (int i = 0; i < times; i++) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-                Location from = p.getEyeLocation().subtract(0, 0.7, 0);
-                Vector to = v.getEyeLocation().toVector().subtract(p.getEyeLocation().toVector());
-                double len = Math.min(48, v.getLocation().distance(from));
-                if (len < 0.2) return;
-                double step = Math.max(0.1, len / Math.max(8, 60 * budget()));
-                to.normalize().multiply(step);
-                Location at = from.clone();
-                for (double d = 0; d <= len; d += step, at.add(to)) {
-                    p.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, new Particle.DustOptions(RED, 1f), true);
-                    p.getWorld().spawnParticle(Particle.SMOKE, at, 1, 0, 0, 0, 0, null, true);
-                }
-            }, i * 3L);
-        }
+        C3Fx.line(plugin, p, v, RED, 1f, Math.max(1, (int) Math.round(cfg("frailer.line-seconds", 3) * 20 / 3)), budget());
     }
 
     /** StrengthCircle: red (and smoke, or happy-villager for Chad) rings growing by 0.5 a tick to the radius, then the last one 7 times. */
@@ -262,16 +246,9 @@ final class StrengthPower implements Listener {
         for (int i = 0; i < 7; i++) Bukkit.getScheduler().runTaskLater(plugin, () -> ring(at, last, chad), steps + i * 6L);
     }
 
+    /** StrengthCircle (smoke) / StrengthCircleEXP (green sparkle): red dust and one of those on every point, 0.1 apart, at the feet. */
     private void ring(Location at, double r, boolean chad) {
-        World w = at.getWorld();
-        if (w == null) return;
-        int n = (int) Math.max(8, Math.min(60 * budget(), 2 * Math.PI * r / 0.1));
-        for (int i = 0; i < n; i++) {
-            double t = 2 * Math.PI * i / n;
-            Location l = at.clone().add(Math.cos(t) * r, 0.1, Math.sin(t) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(RED, 1f), true);
-            if (i % 2 == 0) w.spawnParticle(chad ? Particle.HAPPY_VILLAGER : Particle.SMOKE, l, 1, 0, 0, 0, 0, null, true);
-        }
+        C3Fx.ring(at, r, 0.1, new Particle.DustOptions(RED, 1f), chad ? Particle.HAPPY_VILLAGER : Particle.SMOKE, budget());
     }
 
     // ------------------------------------------------------------------ Chad Strength (right-click)
@@ -324,9 +301,7 @@ final class StrengthPower implements Listener {
         }
         if (!twice) return;
         e.setDamage(e.getDamage() * 2);
-        GemSounds.play(plugin, "strength.chad-fourth-hit", p.getLocation());
-        v.getWorld().spawnParticle(Particle.DUST, v.getLocation().add(0, v.getHeight() * 0.6, 0), 24, 0.35, 0.45, 0.35, 0,
-                new Particle.DustOptions(RED, 1.4f), true);
+        GemSounds.play(plugin, "strength.chad-fourth-hit", p.getLocation()); // Chapter 3 draws nothing on it
     }
 
     @EventHandler

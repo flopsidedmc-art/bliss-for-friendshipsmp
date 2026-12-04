@@ -81,7 +81,7 @@ final class FirePower implements Listener {
     private Shot blast;                    // the Fireball whose explosion is being resolved now
     private UUID meteorBlast;              // the caster of the meteor exploding now
     private final Set<UUID> blastHit = new HashSet<>();
-    private BukkitTask task, smelter;
+    private BukkitTask task, smelter, rings;
     private long ticks;
 
     FirePower(SoulboundGemsPlugin plugin) { this.plugin = plugin; }
@@ -93,12 +93,14 @@ final class FirePower implements Listener {
 
     void start() {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        rings = Bukkit.getScheduler().runTaskTimer(plugin, this::campRings, 5L, 5L); // Chapter 3 redraws the campfire ring every 0.25 s
         long every = Math.max(20, Math.round(cfg("autosmelt.interval-seconds", 15) * 20));
         smelter = Bukkit.getScheduler().runTaskTimer(plugin, this::autosmelt, every, every);
     }
 
     void shutdown() {
         if (task != null) task.cancel();
+        if (rings != null) rings.cancel();
         if (smelter != null) smelter.cancel();
         for (UUID id : new ArrayList<>(charging.keySet())) stopCharge(id);
         for (Camp c : new ArrayList<>(camps)) endCamp(c);
@@ -134,7 +136,6 @@ final class FirePower implements Listener {
             if (gem == null || plugin.gems().getEnergy(gem) <= 4) continue;
             Map<Material, Integer> done = new HashMap<>();
             ItemStack[] contents = inv.getStorageContents();
-            boolean any = false;
             for (int i = 0; i < contents.length; i++) {
                 ItemStack s = contents[i];
                 if (s == null || s.hasItemMeta() && plugin.gems().isGem(s)) continue;
@@ -149,9 +150,7 @@ final class FirePower implements Listener {
                 inv.setStorageContents(contents);
                 for (ItemStack rest : inv.addItem(new ItemStack(m, n)).values()) p.getWorld().dropItemNaturally(p.getLocation(), rest);
                 contents = inv.getStorageContents();
-                any = true;
             }
-            if (any) p.getWorld().spawnParticle(Particle.FLAME, p.getLocation().add(0, 1, 0), 6, 0.3, 0.4, 0.3, 0.01);
         }
     }
 
@@ -214,13 +213,14 @@ final class FirePower implements Listener {
                 return;
             }
             if (c.ride.isValid()) c.ride.teleport(ridePoint(p));
-            if (++t[0] % 10 != 0 || c.percent >= 100) return; // every second (2-tick steps)
+            if (c.percent >= 100) return;
+            Location at = p.getLocation().add(0, 1, 0); // Chapter 3 draws these every 2 ticks while it charges
+            p.getWorld().spawnParticle(Particle.DUST, at, 10, 0.4, 0.4, 0.4, 0, new Particle.DustOptions(ORANGE, 1f), true);
+            p.getWorld().spawnParticle(Particle.SMOKE, at, 4, 0.5, 0.5, 0.5, 0, null, true);
+            if (++t[0] % 10 != 0) return; // the charge itself: every second (2-tick steps)
             boolean fire = fireBlock(p.getLocation().getBlock().getRelative(BlockFace.DOWN).getType()) || fireBlock(p.getLocation().getBlock().getType());
             c.percent = Math.min(100, c.percent + FireMath.chargeStep(fire));
             c.bar.progress((float) (c.percent / 100));
-            Location at = p.getLocation().add(0, 1, 0);
-            p.getWorld().spawnParticle(Particle.DUST, at, 10, 0.4, 0.4, 0.4, 0, new Particle.DustOptions(ORANGE, 1f), true);
-            p.getWorld().spawnParticle(Particle.SMOKE, at, 4, 0.5, 0.5, 0.5, 0, null, true);
         }, 2L, 2L);
         charging.put(id, c);
     }
@@ -412,17 +412,12 @@ final class FirePower implements Listener {
         if (c.block.getType() == Material.SOUL_CAMPFIRE) c.block.setType(Material.AIR, false);
     }
 
-    /** Every second: the countdown, the ring, and 4 HP (and food, below full) for the owner and their trusted players inside. */
+    /** Every second: the countdown and 4 HP (and food, below full) for the owner and their trusted players inside. */
     private void campTick(Camp c, long now) {
         long left = c.until - now;
         if (c.timer != null && c.timer.isValid()) c.timer.text(Component.text("§a" + HudStatus.time(left)));
         World w = c.block.getWorld();
         Location mid = c.block.getLocation().add(0.5, 0.4, 0.5);
-        int n = (int) Math.max(12, Math.min(60 * budget(), 2 * Math.PI * c.radius / 0.4));
-        for (int i = 0; i < n; i++) {
-            double a = 2 * Math.PI * i / n;
-            w.spawnParticle(Particle.DUST, mid.clone().add(Math.cos(a) * c.radius, 0, Math.sin(a) * c.radius), 1, 0, 0, 0, 0, new Particle.DustOptions(ORANGE, 1f), true);
-        }
         Player owner = Bukkit.getPlayer(c.owner);
         double heal = cfg("cozy.heal", 4), food = cfg("cozy.food", 8);
         for (Player o : w.getPlayers()) {
@@ -491,15 +486,16 @@ final class FirePower implements Listener {
         }, 0L, 4L);
     }
 
-    /** CrispCircle: orange dust and flame round the edge. */
+    /** CrispCircle: an orange dust and a flame on every point, 0.5 apart, 0.2 up (Chapter 3, every 4 ticks). */
     private void crispRing(Location at, double r) {
-        World w = at.getWorld();
-        int n = (int) Math.max(12, Math.min(40 * budget(), 2 * Math.PI * r / 0.5));
-        for (int k = 0; k < n; k++) {
-            double a = 2 * Math.PI * k / n;
-            Location l = at.clone().add(Math.cos(a) * r, 0.2, Math.sin(a) * r);
-            w.spawnParticle(Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(ORANGE, 1f), true);
-            if (k % 2 == 0) w.spawnParticle(Particle.FLAME, l, 1, 0, 0, 0, 0, null, true);
+        C3Fx.ring(at.clone().add(0, 0.2, 0), r, 0.5, new Particle.DustOptions(ORANGE, 1f), Particle.FLAME, budget());
+    }
+
+    /** The campfire ring (dustparticlering2: size 1.3 dust, 0.3 apart) every 0.25 s, as Chapter 3 redraws it. */
+    private void campRings() {
+        for (Camp c : camps) {
+            if (c.block.getType() != Material.SOUL_CAMPFIRE || !c.block.getWorld().isChunkLoaded(c.block.getX() >> 4, c.block.getZ() >> 4)) continue;
+            C3Fx.dustRing2(c.block.getLocation().add(0.5, 0, 0.5), ORANGE, 0.4, c.radius, budget());
         }
     }
 

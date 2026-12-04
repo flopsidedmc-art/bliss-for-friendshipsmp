@@ -204,20 +204,13 @@ final class AstraPower implements Listener {
         if (e.getEntity() instanceof Player v && phasedUntil.containsKey(v.getUniqueId())) e.setCancelled(true);
     }
 
-    /** Hidden from everyone for astra.phasing.vanish-ticks (10); Tier 1 also Invisibility. A purple ring where you were. */
+    /** Hidden from everyone for astra.phasing.vanish-ticks (10); Tier 1 also Invisibility. Chapter 3 draws nothing. */
     private void phase(Player v, int tier) {
         int ticksHidden = Math.max(1, (int) cfg("phasing.vanish-ticks", 10));
         phasedUntil.put(v.getUniqueId(), System.currentTimeMillis() + ticksHidden * 50L);
         for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(v)) o.hidePlayer(plugin, v);
         if (tier < 2) v.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, ticksHidden, 0, false, false, false));
-        Location c = v.getLocation().add(0, 1.0, 0);
-        int n = (int) Math.max(12, 24 * budget());
-        for (int i = 0; i < n; i++) {
-            double a = i * Math.PI * 2 / n;
-            Location at = c.clone().add(Math.cos(a) * 0.85, 0, Math.sin(a) * 0.85);
-            v.getWorld().spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, new Particle.DustOptions(i % 3 == 0 ? Color.WHITE : PURPLE, 1f), true);
-        }
-        GemSounds.play(plugin, "astra.phasing", c);
+        GemSounds.play(plugin, "astra.phasing", v.getLocation().add(0, 1.0, 0)); // Chapter 3 draws nothing: you just vanish
     }
 
     private void reveal(UUID id) {
@@ -261,7 +254,7 @@ final class AstraPower implements Listener {
             Soul s = it.next();
             World w = s.at().getWorld();
             if (w == null || now >= s.until()) { it.remove(); continue; }
-            w.spawnParticle(Particle.DUST, s.at().clone().add(0, 1, 0), (int) Math.max(10, 60 * budget()), 0.15, 0.15, 0.15, 0,
+            w.spawnParticle(Particle.DUST, s.at().clone().add(0, 1, 0), (int) Math.max(10, 180 * budget()), 0.15, 0.15, 0.15, 0,
                     new Particle.DustOptions(PURPLE, 1f), true);
             for (Player p : w.getPlayers()) {
                 if (p.getGameMode() == org.bukkit.GameMode.SPECTATOR || p.isDead() || p.getLocation().distanceSquared(s.at()) > reach * reach) continue;
@@ -846,19 +839,10 @@ final class AstraPower implements Listener {
         dome(z.at(), r);
     }
 
-    /** domeparticles: purple rings stacked from 7 wide at the bottom to 1 at the top (1.3 dust, 0.3 apart). */
+    /** domeparticles: seven dustparticlering2 rings, 7 wide 1 up to 1 wide 7 up (Chapter 3). */
     private void dome(Location at, double r) {
-        World w = at.getWorld();
-        if (w == null) return;
+        if (at.getWorld() == null) return;
         int rings = (int) Math.max(1, Math.round(r));
-        for (int i = 0; i < rings; i++) {
-            double rad = r - i * (r / rings), h = 1 + i;
-            int n = (int) Math.max(8, Math.floor(2 * Math.PI * rad / 0.3) * Math.min(1, budget()));
-            for (int k = 0; k < n; k++) {
-                double a = 2 * Math.PI * k / n;
-                w.spawnParticle(Particle.DUST, at.clone().add(Math.cos(a) * rad, h, Math.sin(a) * rad), 1, 0, 0, 0, 0,
-                        new Particle.DustOptions(PURPLE, 1.3f), true);
-            }
-        }
+        for (int i = 0; i < rings; i++) C3Fx.dustRing2(at, PURPLE, 1 + i, r - i * (r / rings), budget());
     }
 }

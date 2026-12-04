@@ -1,3 +1,89 @@
+# Every click input checked, and every particle as Chapter 3 draws it
+
+## What changed
+
+### Inputs
+I went through every way a gem is used: main-hand left and right click, hits, right-clicking an entity, the off-hand hold, Q and F. Three real problems turned up.
+
+- **Left-click with a mob or player 3 to 4.5 blocks away did nothing.**
+  - Paper fires no left-click when your swing passes within block reach (4.5) of an entity, even one past hit reach (3). So that swing neither hit nor used a power.
+  - This affected Nullify, Fireball, Item Lock, Blur, Breezy Bash, Phantom Daggers, Heart Drainer and the Energy Beam.
+  - Fix: a new listener gives that swing its left-click. It only does so when the first thing on your crosshair is an entity out of reach, and nothing else (a click, a hit, an entity click) happened that tick or the one before.
+- **"Aiming at someone" used a fixed 4 blocks.**
+  - The check that stops a hit also firing a click power (B16) treated anyone within 4 blocks as a hit. That's further than you can actually hit.
+  - So Wealth's Rich Rush never fired with someone 3 to 4 blocks in front of you.
+  - Fix: the check now uses your real reach (the entity interaction range attribute, normally 3). Astra's and Life's right-click target uses the same reach.
+- **Vanilla could eat a mythic gem.**
+  - The mythics are made of magenta dye (Heretic, Relay) and gold ingot (Auratus).
+  - Right-clicking a sheep, a pet's collar or a sign dyed it and used up the dye. Right-clicking a piglin gave it the gold.
+  - Those clicks are now cancelled while a gem is in the hand used. This always applies, whatever `protection.prevent-chest-store` says.
+- **Checked and fine:**
+  - The normal gems are amethyst or prismarine shards, which do nothing on right-click (the allay was already blocked).
+  - Double events from right-clicking an entity are already de-duplicated in each power.
+  - The off-hand hold was fixed last round.
+
+### Particles: compared line by line with Chapter 3
+I re-read every particle line in Chapter 3:
+- `Gems/*.sk`;
+- `main/bliss.sk`;
+- `imp/functions.sk`;
+- `imp/revival.sk`;
+- `more/line_particles.sk` and `more/domeparticles.sk` (I had missed these two before).
+
+Rings now use Chapter 3's exact formula: floor(2πr ÷ spacing) points, with the paired particle on **every** point. Before, rings were capped at 40 to 80 points with smoke or sparkles on every 2nd or 3rd. `particles.budget` below 1 still thins them.
+
+| Gem | What now matches Chapter 3 |
+|---|---|
+| **Astra** | Soul capture: 180 dust (was 60). Astral Void's dome: Chapter 3's seven rings. **Removed** a white and purple Phasing ring I had added (Chapter 3 draws nothing; you just vanish). |
+| **Fire** | Crisp ring: dust and flame on every point, 0.5 apart (was capped at 40, flame on every other). Campfire ring: size 1.3, 0.3 apart, redrawn every 0.25 s (was size 1, once a second). Charging puff: every 2 ticks while charging (was once a second). **Removed** an autosmelt flame Chapter 3 doesn't have. |
+| **Life** | Heart Drainer and Life Circle rings: 0.1 apart, smoke on every point, Chapter 3's radii (the last ring is 0.5 past the reach). Privilege Precinct: Chapter 3's 360-point rings, the growing ones all in one tick. **LifeLine** on Heart Lock, exactly. Vitality Vortex: Chapter 3's VortexCircle (radius 5, pink dust and green sparkles, every 2 ticks for 12 s) replaces a heart burst. |
+| **Puff** | puffLine: exact (0.1 spacing, 1.2 dust). Rings: smoke on every point; the last ring is 0.5 wider, as Chapter 3. **Removed** a dash trail Chapter 3 doesn't draw. |
+| **Speed** | Speedy Storm rings: sparkle on every point. Storm clouds: 10 clusters of 20 single puffs (was 6). Thunder Step: 360 clouds flying outwards (was 72 still ones). Spark lines: exactly 0.2 apart; Thunder Step's only on a swap; Blur's at Chapter 3's height. **Removed** a spark burst when a Blur clone vanishes. |
+| **Strength** | Nullify and Chad rings: smoke or sparkle on every point. strengthline: exact. **Removed** a burst on Chad's fourth hit. |
+| **Wealth** | Item Lock and Amplification rings: 1, then 1.5, then 2 seven times, as Chapter 3 (whatever the reach). WealthLine: exact. **Removed** a gold burst on Amplification targets. |
+| **Flux** | Kinetic Burst: 9 growing rings, then 5.5 seven times (was 8). Overload rings follow you, as Chapter 3. Overdrive: 360-point rings. Ground's line: 3 dust and a smoke every 0.1, 0.8 up (was every 0.5). Overcharge past 115%: the smaller 0.8 puff. **Removed** a spark on stuns. |
+| **Pedestal** | Rar's repair rings already matched. Added Chapter 3's revival.sk ambience, which rar doesn't have: every 5 s while a ritual has deposits in, 3 lightning flashes 7 to 15 blocks out with campfire smoke over the heart, then 25 ticks of smoke. |
+
+**Kept as they were** (no Chapter 3 or rar version, or you chose them):
+- the Pedestal's open and close wave and idle glow;
+- Crisp's land effects;
+- the Bounty Hunter trail;
+- the Flux beams (already ported);
+- the mythics.
+
+**One deliberate difference:** Chapter 3's campfire ring sits 0.1 inside the ground block, where it would render dark. Mine stays at the same spacing, size and timing, but just above the ground.
+
+## Files
+- `SwingClick.java` (new): the swallowed left-click.
+- `ClickMath.java` (new): the click rules (the swing, reach, items vanilla would take).
+- `C3Fx.java` (new): Chapter 3's ring, 360-point ring, dome ring and line, shared by every gem.
+- `GemListener.java`:
+  - reach-based `aimingAtEntity` / `entityInReach`;
+  - the sheep, piglin and sign protection;
+  - the Vortex ring.
+- `SoulboundGemsPlugin.java`: registers SwingClick.
+- `WealthPower.java`: the reach check, rings and line.
+- `AstraPower.java`, `FirePower.java`, `LifePower.java`, `PuffPower.java`, `SpeedPower.java`, `StrengthPower.java`, `FluxPower.java`: particles as above.
+- `BlurClones.java`, `Amplification.java`: the invented bursts removed.
+- `PedestalRitual.java`: the revival.sk ambience.
+- `ClickTest.java`, `ParticleParityTest.java` (new): tests.
+
+## Tested
+- `mvn -B -o clean package`: 432 tests, 0 failures.
+
+## Not tested
+- Nothing was run in game.
+- The swallowed left-click relies on Paper's swing event and ray. Its timing (a click or hit within 1 tick counts as the same swing) needs a real client to confirm.
+
+## In-game test plan
+1. **The dead zone:** stand 3.5 blocks from a cow and left-click it with Tier 2 Life. Heart Drainer fires. Step to 2 blocks and hit it: that's Heart Lock, not Heart Drainer.
+2. **No double fire:** mine a block, place a block, and hit a mob from 2 blocks with each gem. Nothing extra fires.
+3. **Rich Rush:** with a player 3.5 blocks in front, right-click with Wealth. Rich Rush fires.
+4. **Mythic dye:** right-click a sheep, your dog and a sign with the Heretic gem. None of them is dyed, and the gem stays.
+5. **Particles:** use each gem's powers and compare with Chapter 3. Rings should look solid, with smoke or sparkles all the way round.
+6. **Pedestal:** with a ritual at 1/5 or more, watch for flashes and smoke every 5 s.
+7. **Performance:** if particles feel heavy with many players, lower `particles.budget` (0.5 halves them).
+
 # Fix: off-hand abilities could stop firing for good
 
 ## What changed

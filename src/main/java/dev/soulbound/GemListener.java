@@ -851,8 +851,7 @@ public class GemListener implements Listener {
             if (plugin.astra() == null) return;
             if (tier < 2) { plugin.chat().needTier2(p, "astra", "&#A01FFF"); return; }
             if (left) { plugin.astra().daggersClick(p, energy); return; } // B16 in there: a hit is Unbounded
-            Entity at = p.getTargetEntity(3);
-            plugin.astra().rightClick(p, at instanceof LivingEntity && !(at instanceof org.bukkit.entity.ArmorStand) ? at : null, energy);
+            plugin.astra().rightClick(p, entityInReach(p), energy);
             return;
         }
 
@@ -863,8 +862,7 @@ public class GemListener implements Listener {
             if (plugin.life() == null) return;
             if (tier < 2) { plugin.chat().needTier2(p, "life", "&#FE04B4"); return; }
             if (left) { if (!aimingAtEntity(p)) plugin.life().heartDrainer(p, energy); return; }
-            Entity at = p.getTargetEntity(3);
-            plugin.life().rightClick(p, at instanceof LivingEntity && !(at instanceof org.bukkit.entity.ArmorStand) ? at : null, energy);
+            plugin.life().rightClick(p, entityInReach(p), energy);
             return;
         }
 
@@ -1006,9 +1004,18 @@ public class GemListener implements Listener {
     }
 
     /** B16: a left-click that is really a hit (or a right-click at an entity) leaves the click powers alone. */
-    boolean aimingAtEntity(Player p) {
-        Entity t = p.getTargetEntity(4);
-        return t instanceof LivingEntity && !(t instanceof org.bukkit.entity.ArmorStand);
+    boolean aimingAtEntity(Player p) { return entityInReach(p) != null; }
+
+    /**
+     * The mob or player under your crosshair within your attack reach (the entity interaction range, 3), the one a hit or
+     * a right-click lands on; null when there's none, or a block is in the way. Past reach a click is a click.
+     */
+    LivingEntity entityInReach(Player p) {
+        org.bukkit.Location eye = p.getEyeLocation();
+        org.bukkit.util.RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), SwingClick.reach(p),
+                org.bukkit.FluidCollisionMode.NEVER, true, 0.0, en -> en instanceof LivingEntity && !en.equals(p)
+                        && !(en instanceof org.bukkit.entity.ArmorStand) && !(en instanceof Player o && o.getGameMode() == org.bukkit.GameMode.SPECTATOR));
+        return r != null && r.getHitEntity() instanceof LivingEntity le ? le : null;
     }
 
     private Player targetedEntity(Player p, double maxDist) {
@@ -1134,7 +1141,6 @@ public class GemListener implements Listener {
      * stronger the more it drained (as before, from 20 s and Resistance I).
      */
     private void useVitalityVortex(Player p, int tier, int energy) {
-        World w = p.getWorld();
         Location c = p.getLocation();
         int absorbed = plugin.vortex() == null ? 0 : plugin.vortex().drain(p);
         int dur = Math.min(60, 20 + absorbed / 2);
@@ -1142,7 +1148,7 @@ public class GemListener implements Listener {
         p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, dur * 20, resAmp));
         p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, dur * 20, 1));
         p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, dur * 20, 1));
-        w.spawnParticle(Particle.HEART, c, 40, 2, 2, 2, 0.1);
+        if (plugin.life() != null) plugin.life().vortexRings(c); // Chapter 3's VortexCircle
         GemSounds.play(plugin, "life.vitality-vortex", c);
         used(p, GemNames.tx("Vitality Vortex"));
     }
@@ -1821,10 +1827,13 @@ public class GemListener implements Listener {
     /** No gem goes into an item frame, an allay's hand or an armour stand, which anyone could then take it from. */
     @EventHandler(priority = EventPriority.LOW)
     public void onGemToEntity(PlayerInteractEntityEvent e) {
-        if (!plugin.getConfig().getBoolean("protection.prevent-chest-store", true)) return;
         Entity en = e.getRightClicked();
-        if (!(en instanceof org.bukkit.entity.ItemFrame || en instanceof org.bukkit.entity.Allay)) return;
         ItemStack hand = e.getHand() == EquipmentSlot.OFF_HAND ? e.getPlayer().getInventory().getItemInOffHand() : e.getPlayer().getInventory().getItemInMainHand();
+        if (!gems.isGem(hand)) return;
+        // A sheep, a pet's collar or a piglin would use the gem up (a mythic's dye or gold), droppable mythics included
+        if (ClickMath.entityTakes(en.getType(), hand.getType())) { e.setCancelled(true); return; }
+        if (!plugin.getConfig().getBoolean("protection.prevent-chest-store", true)) return;
+        if (!(en instanceof org.bukkit.entity.ItemFrame || en instanceof org.bukkit.entity.Allay)) return;
         if (bound(hand)) e.setCancelled(true); // an ability on that click (Astra, Wealth) still runs: onEntityInteract doesn't skip cancelled clicks
     }
 
@@ -1839,7 +1848,12 @@ public class GemListener implements Listener {
     /** A decorated pot (or a shelf) takes the item from your hand without a menu. */
     @EventHandler(priority = EventPriority.LOW)
     public void onGemToPot(PlayerInteractEvent e) {
-        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null || !handInBlock(e.getClickedBlock().getType())) return;
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
+        if (gems.isGem(e.getItem()) && ClickMath.signTakes(e.getClickedBlock().getType(), e.getItem().getType())) { // a mythic's dye on a sign
+            e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+            return;
+        }
+        if (!handInBlock(e.getClickedBlock().getType())) return;
         if (plugin.getConfig().getBoolean("protection.prevent-chest-store", true) && bound(e.getItem())) e.setCancelled(true);
     }
 }

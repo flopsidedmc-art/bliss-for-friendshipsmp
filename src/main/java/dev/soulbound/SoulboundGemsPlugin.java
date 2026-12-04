@@ -172,6 +172,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
 
         Bukkit.getPluginManager().registerEvents(listener, this);
         Bukkit.getPluginManager().registerEvents(listener.abilityHold(), this); // off-hand abilities fire on a held right-click
+        Bukkit.getPluginManager().registerEvents(new SwingClick(), this); // a swing Paper gives no left-click (a mob past reach)
         Bukkit.getPluginManager().registerEvents(mythics, this);
         Bukkit.getPluginManager().registerEvents(auratus, this);
         Bukkit.getPluginManager().registerEvents(relay, this);
