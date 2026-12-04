@@ -16,18 +16,7 @@ class FixesRoundTwoTest {
 
     private static YamlConfiguration config() { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")); }
 
-    // ------------------------------------------------------------------ 1. Life
-
-    @Test void lifeRegenerationHealsOnItsOwnRhythm() {
-        // The old passive re-added Regeneration I (80 ticks) every 2 ticks: the countdown never reached a heal.
-        assertEquals(0, LifeMath.heals(80, 2, 0, 400, false), "the bug: no heal at all");
-        // Now: re-added only as it runs out, so vanilla's 1 HP every 50 ticks is kept.
-        int n = LifeMath.heals(100, 2, 0, 400, true);
-        assertTrue(n >= 7 && n <= 9, "about 8 heals in 400 ticks, got " + n);
-        assertFalse(LifeMath.regenDue(true, 1, 3), "a stronger regeneration (a campfire) is left alone");
-        assertTrue(LifeMath.regenDue(false, 0, 0));
-        assertFalse(LifeMath.regenDue(true, 0, 60), "not while it still runs");
-    }
+    // 1 (Life's Regeneration) is gone: Chapter 3 has none (L1, LifeTest).
 
     // 2 (autosmelt) and 3 (the Cozy Campfire) are Chapter 3's now: FireTest.
 

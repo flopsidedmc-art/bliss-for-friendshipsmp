@@ -93,8 +93,6 @@ public class GemListener implements Listener {
     // The gem disable (Astra's daggers, Unbounded, Spook and Void; Strength's Nullify; the Gold Gem's Snap; Relay).
     private final Map<UUID, Long> gemDisabledUntil = new HashMap<>();
     // Life systems (user-supplied kit). Vortex is offhand-right-click only.
-    private final Map<UUID, Double> heartOrig = new HashMap<>();
-    private final Map<UUID, Long> heartUntil = new HashMap<>();
 
     public GemListener(SoulboundGemsPlugin plugin) {
         this.plugin = plugin;
@@ -184,7 +182,9 @@ public class GemListener implements Listener {
             case "chad" -> 150; // Chapter 3's Chad Strength, both versions: 2:30
             case "bounty" -> 180; // Chapter 3's Bounty Hunter: 3:00 (ST2)
             case "unfortunate", "itemlock" -> 70; // Chapter 3's Unfortune and Item Lock: 1:10, one cooldown
-            case "nullify", "heartdrainer", "circle", "overdrive" -> 120;
+            case "nullify", "overdrive" -> 120;
+            case "heartdrainer", "heartlock" -> 120; // Chapter 3's Heart Drainer and Heart Lock: 2:00, one cooldown
+            case "circle", "precinct" -> 180; // Chapter 3's Life Circle and Privilege Precinct: 3:00, one cooldown
             case "fireball" -> 150; // Chapter 3: 2:30 (Meteor Shower shares it)
             case "meteor" -> 105; // Chapter 3: 1:45
             case "cozy" -> 60; // Chapter 3: 1:00
@@ -493,14 +493,8 @@ public class GemListener implements Listener {
             case ASTRA:
                 // User kit: dodge handled on hit (Phasing). No aura potion.
                 break;
-            case LIFE:
-                // User kit: regen and wither scrubbed. This runs every 2 ticks, so Regeneration is only re-added as it runs
-                // out (re-adding reset its countdown, so it never healed). No free Absorption and no permanent Saturation:
-                // Life's bonus saturation and absorption come from eating (onLifeEat).
-                PotionEffect regen = p.getPotionEffect(PotionEffectType.REGENERATION);
-                if (LifeMath.regenDue(regen != null, regen == null ? 0 : regen.getAmplifier(), regen == null ? 0 : regen.getDuration()))
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 0, true, false, false));
-                p.removePotionEffect(PotionEffectType.WITHER);
+            case LIFE: // Chapter 3: Armour Unbreaking (LifePower; Wither Immune and the off hand's passives are events). No Regeneration (L1)
+                if (plugin.life() != null) plugin.life().passives(p, tier, energy);
                 break;
             case PUFF: // Chapter 3: Power and Punch on every bow (PuffPower); fall, sculk and trampling are handled by events
                 if (plugin.puff() != null) plugin.puff().passives(p, tier, energy);
@@ -702,7 +696,6 @@ public class GemListener implements Listener {
     @EventHandler
     public void onLeave(PlayerQuitEvent e) {
         Player p = e.getPlayer();
-        restoreHearts(p); // a heart lock running out while they're away would never put them back
         if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
         trackAlertUntil.remove(p.getUniqueId());
         plugin.forgetHold(p.getUniqueId());
@@ -863,24 +856,15 @@ public class GemListener implements Listener {
             return;
         }
 
-        // Life routing: Heart Drainer [Left-click] + Circle of Life [Right-click] (T2 powers).
-        // Vitality Vortex (ability) is offhand-only.
+        // Life (Chapter 3, LifePower): Heart Drainer [Left-click, not on anyone: a hit is Heart Lock, B16]; Privilege
+        // Precinct [Right-click an entity: onEntityInteract, or here when one is under the crosshair]; Life Circle
+        // [Right-click anywhere else]. Vitality Vortex is the off hand's.
         if (type == GemType.LIFE) {
-            if (tier < 2) {
-                // Silenced — no chat spam
-                return;
-            }
-            if (left) {
-                long rem = cdRemain(p, "heartdrainer");
-                if (rem > 0) { /* Silenced */ return; }
-                cdStart(p, "heartdrainer", cooldownMs("heartdrainer", energy));
-                useHeartDrainer(p, energy);
-                return;
-            }
-            long rem = cdRemain(p, "circle");
-            if (rem > 0) { /* Silenced */ return; }
-            cdStart(p, "circle", cooldownMs("circle", energy)); // one cooldown for both versions
-            useCircleOfLife(p, energy, targetedEntity(p, 12));
+            if (plugin.life() == null) return;
+            if (tier < 2) { plugin.chat().needTier2(p, "life", "&#FE04B4"); return; }
+            if (left) { if (!aimingAtEntity(p)) plugin.life().heartDrainer(p, energy); return; }
+            Entity at = p.getTargetEntity(3);
+            plugin.life().rightClick(p, at instanceof LivingEntity && !(at instanceof org.bukkit.entity.ArmorStand) ? at : null, energy);
             return;
         }
 
@@ -957,8 +941,12 @@ public class GemListener implements Listener {
             return;
         }
         if (type == GemType.LIFE) {
+            if (p.isSneaking()) return; // sneak + right-click is Green Thumb (LifePower)
             long rem = cdRemain(p, "vortex");
-            if (rem > 0) { /* Silenced */ return; }
+            if (rem > 0) {
+                plugin.chat().cooldown(p, "life", "vortex-cooldown", "&#FE04B4🔮 &#FF686FYour &f💖&#FE04B4Vitality Vortex &#FF686FAbility is on cooldown for &#FE04B4{time}", rem);
+                return;
+            }
             cdStart(p, "vortex", cooldownMs("vortex", energy));
             useVitalityVortex(p, tier, energy);
             return;
@@ -966,15 +954,7 @@ public class GemListener implements Listener {
         if (type == GemType.FLUX && plugin.flux() != null) plugin.flux().burst(p, energy); // its cooldown and message there
     }
 
-    /** A heart lock ends now (logout, plugin disable): their own max health back. */
-    private void restoreHearts(Player p) {
-        Double orig = heartOrig.remove(p.getUniqueId());
-        heartUntil.remove(p.getUniqueId());
-        if (orig != null) setMaxHealth(p, orig);
-    }
-
     void shutdown() {
-        for (Player p : Bukkit.getOnlinePlayers()) restoreHearts(p);
         if (abilityHold != null) abilityHold.shutdown();
         for (Player p : Bukkit.getOnlinePlayers()) puffFlightOff(p); // nobody keeps Puff's allowFlight past the plugin
         for (Player p : Bukkit.getOnlinePlayers()) {
@@ -1147,42 +1127,7 @@ public class GemListener implements Listener {
         return plugin.astral() != null && plugin.astral().projecting(p);
     }
 
-    // ================= LIFE (user kit, Vortex offhand-only) =================
-
-    private void setMaxHealth(Player p, double v) {
-        var attr = p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
-        if (attr != null) attr.setBaseValue(v);
-        if (p.getHealth() > v) p.setHealth(v);
-    }
-
-    /**
-     * The player's own max health, without bonuses (the blessing's +4 hearts, gear): the heart locks set and restore
-     * this, so a bonus is never baked into it for good.
-     */
-    private double baseMaxHealth(Player p) {
-        var attr = p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
-        return (attr == null) ? 20.0 : attr.getBaseValue();
-    }
-
-    /** Heart lock: cap max HP for a while, then restore the original. */
-    private void lockHearts(Player v, double newMax, long durMs) {
-        long now = System.currentTimeMillis();
-        if (!heartOrig.containsKey(v.getUniqueId())) {
-            heartOrig.put(v.getUniqueId(), baseMaxHealth(v));
-        }
-        newMax = Math.max(2.0, Math.min(60.0, newMax));
-        setMaxHealth(v, newMax);
-        heartUntil.put(v.getUniqueId(), Math.max(heartUntil.getOrDefault(v.getUniqueId(), 0L), now + durMs));
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            Long until = heartUntil.get(v.getUniqueId());
-            if (until == null || until > System.currentTimeMillis()) return;
-            Double orig = heartOrig.remove(v.getUniqueId());
-            heartUntil.remove(v.getUniqueId());
-            if (orig == null || !v.isOnline()) return;
-            setMaxHealth(v, orig);
-            v.sendMessage(ChatColor.GREEN + "Your hearts settle back to normal.");
-        }, (durMs / 50) + 5);
-    }
+    // ================= LIFE: Chapter 3 (LifePower); the Vitality Vortex stays here =================
 
     /**
      * Vitality Vortex [offhand right-click]: works anywhere. It drains the life out of the land around you (VortexDrain:
@@ -1203,95 +1148,9 @@ public class GemListener implements Listener {
         used(p, GemNames.tx("Vitality Vortex"));
     }
 
-    /** Heart Drainer [Left Click]: remove 4 hearts from untrusted enemies for 20s. */
-    private void useHeartDrainer(Player p, int energy) {
-        int radius = 10;
-        int hit = 0;
-        for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (!(e instanceof Player o) || o.getUniqueId().equals(p.getUniqueId()) || isTrusted(p, o)) continue;
-            double base = heartOrig.getOrDefault(o.getUniqueId(), baseMaxHealth(o));
-            lockHearts(o, Math.max(2.0, base - 8.0), 20_000L);
-            o.sendMessage(ChatColor.RED + GemNames.tx("Heart Drainer: -4 hearts for 20s!"));
-            hit++;
-        }
-        GemSounds.play(plugin, "life.heart-drainer", p.getLocation());
-        usedGroup(p, GemNames.tx("Heart Drainer"), hit);
-    }
-
-    /**
-     * Circle of Life [Right Click] (LifeMath.circle), both versions mending your armour first:
-     * an untrusted player in front of you -> the steal: 5 hearts from every untrusted player within 12 blocks, 5 to
-     * you for each (30 s, at most 15 hearts);
-     * nobody untrusted in front of you -> the blessing (LifeBlessing): you and your trusted players in the ring get
-     * +4 hearts, full hunger and Regeneration II.
-     */
-    private void useCircleOfLife(Player p, int energy, Player inFront) {
-        int radius = 12;
-        boolean steal = LifeMath.circle(inFront != null, inFront != null && isTrusted(p, inFront)) == LifeMath.Circle.STEAL;
-        List<Player> targets = new ArrayList<>();
-        if (steal) for (Entity e : p.getNearbyEntities(radius, radius / 2, radius)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId()) && !isTrusted(p, o)) targets.add(o); // never your own side
-        }
-
-        // Always mend own armor first
-        for (ItemStack armor : p.getInventory().getArmorContents()) {
-            if (armor == null || armor.getType() == Material.AIR) continue;
-            if (armor.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmg && dmg.hasDamage()) {
-                dmg.setDamage(Math.max(0, dmg.getDamage() - 20));
-                armor.setItemMeta(dmg);
-            }
-        }
-
-        if (targets.isEmpty()) {
-            // The blessing: you and your trusted players in the ring
-            if (plugin.blessing() != null) plugin.blessing().cast(p, this::isTrusted);
-            p.getWorld().spawnParticle(Particle.HEART, p.getLocation(), 10, 1, 1, 1, 0.05);
-            used(p, GemNames.tx("Circle of Life"));
-            return;
-        }
-
-        // Has targets: steal 5 hearts from each, give 5 to user (30s duration)
-        int stolenFrom = 0;
-        for (Player t : targets) {
-            double targetBase = heartOrig.getOrDefault(t.getUniqueId(), baseMaxHealth(t));
-            double targetNewMax = Math.max(2.0, targetBase - 10.0); // lose 5 hearts = 10 HP
-            if (!heartOrig.containsKey(t.getUniqueId())) {
-                heartOrig.put(t.getUniqueId(), targetBase);
-            }
-            lockHearts(t, targetNewMax, 30_000L);
-            t.sendMessage(ChatColor.RED + GemNames.tx("Circle of Life: ") + p.getName() + " stole 5 hearts from you!");
-            stolenFrom++;
-        }
-
-        // User gains 5 hearts per target (capped at 15 hearts / 30 HP max)
-        double userBase = heartOrig.getOrDefault(p.getUniqueId(), baseMaxHealth(p));
-        double userGain = stolenFrom * 10.0; // 5 hearts = 10 HP each
-        double userNewMax = Math.min(30.0, userBase + userGain); // cap at 15 hearts
-        if (!heartOrig.containsKey(p.getUniqueId())) {
-            heartOrig.put(p.getUniqueId(), userBase);
-        }
-        lockHearts(p, userNewMax, 30_000L);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 1, true, false, false));
-        p.sendMessage(ChatColor.GREEN + GemNames.tx("Circle of Life: Stole 5 hearts from ") + stolenFrom + " target(s)!");
-        GemSounds.play(plugin, "life.circle-of-life", p.getLocation());
-        p.getWorld().spawnParticle(Particle.HEART, p.getLocation(), 30, 2, 1, 2, 0.1);
-        usedGroup(p, GemNames.tx("Circle of Life"), stolenFrom);
-    }
-
     private void usePower(Player p, GemType type, int tier, int energy) {
         switch (type) {
             case FLUX -> fluxFire(p, energy);
-            case LIFE -> {
-                double heal = Math.min(p.getMaxHealth() - p.getHealth(), 4.0);
-                p.setHealth(p.getHealth() + heal);
-                for (Entity en : p.getNearbyEntities(5, 5, 5)) {
-                    if (en instanceof LivingEntity le && !en.getUniqueId().equals(p.getUniqueId())) {
-                        asAbility(false, () -> le.damage(2.0, p)); // Siphon
-                    }
-                }
-                GemSounds.play(plugin, "life.siphon", p.getLocation());
-                p.sendMessage(ChatColor.RED + "Siphon: +" + ((int) heal / 2) + " hearts drained.");
-            }
         }
     }
 
@@ -1313,15 +1172,6 @@ public class GemListener implements Listener {
                 // Silenced — no chat spam
             }
             case ASTRA -> {
-                // Silenced — no chat spam
-            }
-            case LIFE -> {
-                p.setHealth(Math.min(p.getMaxHealth(), p.getHealth() + 6.0));
-                for (Entity en : p.getNearbyEntities(8, 6, 8)) {
-                    if (en instanceof Player ally && !ally.getUniqueId().equals(p.getUniqueId())) {
-                        ally.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 1));
-                    }
-                }
                 // Silenced — no chat spam
             }
         }
@@ -1506,16 +1356,7 @@ public class GemListener implements Listener {
         if (gtype == GemType.SPEED) return; // Blur is armed by a left-click and lands on your next hit (SpeedPower)
         if (gtype == GemType.PUFF) return; // Breezy Bash's hit: PuffPower (the combo float is gone, P3)
         if (gtype == GemType.ASTRA) return; // Unbounded, Phasing and the daggers' hits: AstraPower
-        if (gtype == GemType.LIFE) {
-            // Heartlock [Hit] T2: freeze the victim at their current hearts for 15s
-            if (gems.getTier(gem) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(gem))
-                    && e.getEntity() instanceof Player hit) {
-                lockHearts(hit, Math.max(2.0, hit.getHealth()), 15_000L);
-                hit.sendMessage(ChatColor.RED + GemNames.tx("Heartlock: your hearts freeze for 15s!"));
-                usedOn(p, GemNames.tx("Heartlock"), hit.getName());
-            }
-            return;
-        }
+        if (gtype == GemType.LIFE) return; // Heart Lock and Radiant Fist: LifePower
         if (gtype == GemType.FLUX) return; // Ground, Flow State's hits and Overdrive's points: FluxPower
         // Strength: Frailer and Chad Strength's hits are StrengthPower's; Bloodthorns stays off, as in Bliss (ST1)
     }
@@ -1552,6 +1393,12 @@ public class GemListener implements Listener {
             plugin.flux().overdrive(p, (LivingEntity) e.getRightClicked(), gems.getEnergy(inHand));
             return;
         }
+        // Life T2: Privilege Precinct (Chapter 3: right-click an entity), Life Circle's cooldown (LifePower guards the double click)
+        if (gems.getType(inHand) == GemType.LIFE) {
+            if (gems.getTier(inHand) >= 2 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p) && plugin.life() != null)
+                plugin.life().rightClick(p, e.getRightClicked(), gems.getEnergy(inHand));
+            return;
+        }
         // Astra T2: Astral Void (Chapter 3: right-click an entity), Projection's cooldown (AstraPower guards the double click)
         if (gems.getType(inHand) == GemType.ASTRA && gems.getTier(inHand) >= 2
                 && EnergyStage.allowsPowers(gems.getEnergy(inHand)) && !isGemDisabled(p) && plugin.astra() != null) {
@@ -1567,44 +1414,6 @@ public class GemListener implements Listener {
             e.setBuild(false);
             e.setCancelled(true);
         }
-    }
-
-    /**
-     * Life: absorption from anything else (a golden apple, a totem, a potion) comes one level higher. Absorption the
-     * plugin adds (this bonus, the golden carrot's, the Vortex's) is never raised again.
-     */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onLifeAbsorption(EntityPotionEffectEvent e) {
-        if (!(e.getEntity() instanceof Player p) || e.getNewEffect() == null || e.getNewEffect().getType() != PotionEffectType.ABSORPTION) return;
-        if (e.getCause() == EntityPotionEffectEvent.Cause.PLUGIN || e.getCause() == EntityPotionEffectEvent.Cause.COMMAND) return;
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.LIFE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        PotionEffect got = e.getNewEffect();
-        PotionEffect boosted = new PotionEffect(PotionEffectType.ABSORPTION, got.getDuration(), got.getAmplifier() + 1, got.isAmbient(), got.hasParticles(), got.hasIcon());
-        e.setCancelled(true);
-        Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline() && !p.isDead()) p.addPotionEffect(boosted); }); // next tick, outside this event
-    }
-
-    /**
-     * Life: eating any food gives life.food.bonus-saturation more saturation (up to 20). Golden food also comes with
-     * absorption one level higher: a golden apple's through onLifeAbsorption; a golden carrot, which has none, gives
-     * Absorption I for life.food.golden-carrot-absorption-seconds.
-     */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onLifeEat(PlayerItemConsumeEvent e) {
-        Player p = e.getPlayer();
-        Material food = e.getItem().getType();
-        if (!food.isEdible()) return;
-        ItemStack gem = findGem(p);
-        if (gem == null || gems.getType(gem) != GemType.LIFE || !EnergyStage.allowsPassives(gems.getEnergy(gem)) || isGemDisabled(p)) return;
-        double bonus = plugin.getConfig().getDouble("life.food.bonus-saturation", 4);
-        int carrotTicks = (int) (plugin.getConfig().getDouble("life.food.golden-carrot-absorption-seconds", 120) * 20);
-        Bukkit.getScheduler().runTask(plugin, () -> { // next tick, once the food itself has counted
-            if (!p.isOnline() || p.isDead()) return;
-            p.setSaturation(LifeMath.fedSaturation(p.getSaturation(), bonus));
-            if (food == Material.GOLDEN_CARROT && carrotTicks > 0)
-                p.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, carrotTicks, 0));
-        });
     }
 
     /** Flux Tireless, Charged, Flow State, Conduction and Shocking Chance: FluxPower (Chapter 3's energy thresholds). */

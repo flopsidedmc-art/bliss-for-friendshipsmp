@@ -34,7 +34,7 @@ public class GemManager {
     static java.util.function.Consumer<ItemStack> goldLook;
     private final NamespacedKey keyNickOwner = new NamespacedKey("soulbound-gems", "nickname_owner");
     /** Bump when gem lore text changes, so existing gems rebuild their lore once (9: Life's two Circles of Life). */
-    private static final int LORE_VERSION = 22; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth; 21: Puff; 22: Astra
+    private static final int LORE_VERSION = 23; // 10: Amplification is sneak + right-click; 11: Auratus damage lines; 12: Flux; 13: Puff; 14: no "n/10" energy; 15: Life food; 16: Flux as in Chapter 3; 17: Speed; 18: Strength; 19: Fire; 20: Wealth; 21: Puff; 22: Astra; 23: Life
 
     public GemManager(Plugin plugin) {
         this.plugin = plugin;
@@ -446,20 +446,20 @@ public class GemManager {
             lore.add("§3" + stage + " Gem");
             lore.add("§f§lCONTROL THE BALANCE OF LIFE");
             lore.add("§c● §ePASSIVES");
-            lore.add("§7— Green Thumb");
-            lore.add("§7— Radiant Fist");
-            lore.add("§7— Bonus Saturation §8[any food]");
-            lore.add("§7— Bonus Absorption §8[golden food]");
+            lore.add("§7— Green Thumb §8[off hand: sneak + right-click a block]");
+            lore.add("§7— Radiant Fist §8[off hand: the undead]");
+            lore.add("§7— Bonus Saturation §8[off hand: any food]");
+            lore.add("§7— Bonus Absorption §8[off hand: golden apples]");
             lore.add("§7— Wither Immune");
             lore.add("§c● §bABILITY");
             lore.add("§7— §dVitality Vortex §8[Hold right-click (off hand), anywhere]");
             lore.add("§c● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §c♥ HEART DRAINER §c🔥");
-                lore.add("§7— §c♥ HEARTLOCK §c🔥");
+                lore.add("§7— §d💘 HEART DRAINER §a🧑 §8[Left-click]");
+                lore.add("§7— §d💘 HEART LOCK §a🤼 §8[Hit]");
                 lore.add("");
-                lore.add("§7— §d☯ CIRCLE OF LIFE §a〰 §8[Right-click an enemy: steal 5 hearts]");
-                lore.add("§7— §d☯ CIRCLE OF LIFE §a〰 §8[Right-click: bless your side]");
+                lore.add("§7— §d💖 LIFE CIRCLE §a🧑 §8[Right-click]");
+                lore.add("§7— §d💖 PRIVILEGE PRECINCT §a🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }

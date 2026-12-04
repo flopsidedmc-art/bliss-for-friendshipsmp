@@ -183,7 +183,7 @@ class AstraTest {
                 "case \"projection-return\" -> 120;", "case \"projection-spook\", \"projection-hit\" -> 150;", "case \"void\" -> 150;"))
             assertTrue(g.contains(k), k);
         String m = read("SoulboundGemsPlugin.java");
-        assertTrue(m.contains("if (version >= 25) return;") && m.contains("c.set(\"balance-version\", 25);"));
+        assertTrue(m.contains("if (version < 25) {"), "migration 25 (later ones build on it)");
         assertTrue(m.contains("c.set(\"cooldowns.projection\", 225)") && m.contains("c.set(\"cooldowns.drift\", 40)"));
         assertTrue(read("AstraPower.java").contains("\"haunted\"") && c.getString("sounds.astra.haunt.event") != null);
     }
@@ -192,6 +192,6 @@ class AstraTest {
         String m = read("GemManager.java");
         assertTrue(m.contains("§7— §f🔪 §7UNBOUNDED §4🤼 §8[Hit a player]"));
         assertTrue(m.contains("§7— §f👻 §fASTRAL VOID §a🤼 §8[Right-click an entity]"));
-        assertTrue(m.contains("LORE_VERSION = 22;"));
+        assertTrue(m.contains("; 22: Astra"), "the lore is rebuilt for Astra (22, or a later rebuild)");
     }
 }

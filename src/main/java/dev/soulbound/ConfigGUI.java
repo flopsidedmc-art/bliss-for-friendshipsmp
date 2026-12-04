@@ -123,7 +123,7 @@ public class ConfigGUI implements Listener {
                     new StdSetting(c + "drift", Material.CHORUS_FRUIT, GemNames.tx("Dimensional Drift"), 5, 30, 0, 900));
             case LIFE -> List.of(
                     new StdSetting(c + "heartdrainer", Material.REDSTONE_BLOCK, GemNames.tx("Heart Drainer"), 5, 30, 0, 900),
-                    new StdSetting(c + "circle", Material.APPLE, GemNames.tx("Circle of Life"), 5, 30, 0, 900),
+                    new StdSetting(c + "circle", Material.APPLE, GemNames.tx("Life Circle"), 5, 30, 0, 900),
                     new StdSetting(c + "vortex", Material.VINE, GemNames.tx("Vitality Vortex"), 5, 30, 0, 900));
             case PUFF -> List.of(
                     new StdSetting(c + "bash", Material.BREEZE_ROD, GemNames.tx("Breezy Bash"), 5, 30, 0, 900),

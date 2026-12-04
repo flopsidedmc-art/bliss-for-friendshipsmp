@@ -56,8 +56,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     CrispLand crisp() { return crisp; }
     private VortexDrain vortex;
     VortexDrain vortex() { return vortex; }
-    private LifeBlessing blessing;
-    LifeBlessing blessing() { return blessing; }
+    private LifePower life;
+    LifePower life() { return life; }
     private CombatRules combatRules;
     private ItemProvenanceListener provenance;
     ItemProvenanceListener provenance() { return provenance; }
@@ -269,9 +269,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         }
         crisp = new CrispLand(this, land);
         vortex = new VortexDrain(this, land);
-        blessing = new LifeBlessing(this);
-        Bukkit.getPluginManager().registerEvents(blessing, this);
-        blessing.start(); // a reload: nobody keeps blessed hearts from before
+        life = new LifePower(this); // Life as in Chapter 3: Heart Drainer, Heart Lock, Life Circle, Privilege Precinct, the passives
+        Bukkit.getPluginManager().registerEvents(life, this);
+        life.start(); // a reload: nobody keeps max health from before
         RuleCore rules = new RuleCore(this); // the combat rules module (rules: in config.yml)
         combatRules = new CombatRules(this, rules);
         Bukkit.getPluginManager().registerEvents(combatRules, this);
@@ -370,7 +370,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (halo != null) halo.shutdown();
         if (edge != null) edge.shutdown(); // no drill, crumbs or mana bar left behind // a claim in progress is given; the reliquary displays go (rebuilt on enable)
         if (land != null) land.shutdown(); // every Crisp and Vitality Vortex change goes back at once
-        if (blessing != null) blessing.shutdown(); // no blessed hearts outlive the plugin
+        if (life != null) life.shutdown(); // every Life max-health change comes off
         if (captures != null) captures.shutdown(); // removes every capture display and boss bar
         if (pedestal != null) pedestal.shutdown(); // a wave in progress finishes in its target state
         if (listener != null) listener.shutdown(); // removes the Astra dagger models
@@ -402,7 +402,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 25) return;
+        if (version >= 26) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -558,7 +558,19 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.void", 150) == 120) { c.set("cooldowns.void", 150); changed.add("Astral Void cooldown 120 -> 150"); }
             if (c.getInt("cooldowns.drift", 40) == 45) { c.set("cooldowns.drift", 40); changed.add("Dimensional Drift cooldown 45 -> 40"); }
         }
-        c.set("balance-version", 25);
+        if (version < 26) { // Life as Chapter 3 had it: the blessing, the food bonus and the Regeneration go
+            if (c.contains("life.circle-of-life", true) || c.contains("life.food", true)) {
+                org.bukkit.configuration.ConfigurationSection vortex = c.getConfigurationSection("life.vitality-vortex");
+                java.util.Map<String, Object> keep = vortex == null ? java.util.Map.of() : vortex.getValues(true);
+                copyDefault(c, "life");
+                for (java.util.Map.Entry<String, Object> en : keep.entrySet())
+                    if (!(en.getValue() instanceof org.bukkit.configuration.ConfigurationSection)) c.set("life.vitality-vortex." + en.getKey(), en.getValue());
+                changed.add("life: Chapter 3 settings (Heart Drainer 60 s, Life Circle, Privilege Precinct; your Vitality Vortex kept)");
+            }
+            if (c.getInt("cooldowns.circle", 180) == 120) { c.set("cooldowns.circle", 180); changed.add("Life Circle cooldown 120 -> 180"); }
+            c.set("sounds.life.siphon", null);
+        }
+        c.set("balance-version", 26);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

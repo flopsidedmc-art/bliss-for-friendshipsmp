@@ -21,7 +21,7 @@ cooldowns-seconds:
   #   burst 35, drift 40 (flat), bounty 180.
   # Powers: cozy 60, chad 150, nullify 120, frailer 90, fireball 150, meteor 105, itemlock 70,
   #   richrush 600, amp 180, storm 150, blur 90, dash 45, bash 75, daggers 90, unbounded 270,
-  #   projection 225, void 150, heartdrainer 120, circle 120, beam 30 (and Ground), overdrive 120.
+  #   projection 225, void 150, heartdrainer 120 (Heart Lock shares it: heartlock 120), circle 180 (Privilege Precinct shares it: precinct 180), beam 30 (and Ground), overdrive 120.
   power: 20
   tier2-ability: 35
   # energy 3-4 makes cooldowns 1.5x longer (Cracked/Scratched)
@@ -149,8 +149,9 @@ sounds:
     heart-drainer: {event: BLOCK_AZALEA_LEAVES_BREAK, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: ITEM_BONE_MEAL_USE, volume: 0.9, pitch: 1.2}}
     circle-of-life: {event: ITEM_BONE_MEAL_USE, volume: 0.9, pitch: 1.0, enabled: true, layer: {event: BLOCK_SWEET_BERRY_BUSH_PICK_BERRIES, volume: 0.7, pitch: 1.3}}
     vitality-vortex: {event: ENTITY_EVOKER_CAST_SPELL, volume: 0.9, pitch: 1.4, enabled: true, layer: {event: BLOCK_BUBBLE_COLUMN_WHIRLPOOL_INSIDE, volume: 0.7, pitch: 1.0}}
-    siphon: {event: ITEM_BONE_MEAL_USE, volume: 0.9, pitch: 0.8, enabled: true}  # the tier 1 power
-    blessing: {event: BLOCK_AMETHYST_BLOCK_CHIME, volume: 0.8, pitch: 1.2, enabled: true, layer: {event: ENTITY_PLAYER_LEVELUP, volume: 0.35, pitch: 1.8}}  # Circle of Life with no enemy in front of you
+    heart-lock: {event: BLOCK_SWEET_BERRY_BUSH_PICK_BERRIES, volume: 0.9, pitch: 0.7, enabled: true, layer: {event: BLOCK_AZALEA_LEAVES_BREAK, volume: 0.7, pitch: 0.8}}  # a hit locks their hearts
+    blessing: {event: BLOCK_AMETHYST_BLOCK_CHIME, volume: 0.8, pitch: 1.2, enabled: true, layer: {event: ENTITY_PLAYER_LEVELUP, volume: 0.35, pitch: 1.8}}  # Privilege Precinct
+    green-thumb: {event: ITEM_BONE_MEAL_USE, volume: 0.7, pitch: 1.3, enabled: true}  # a block bonemealed
     regrow: {event: BLOCK_AZALEA_LEAVES_PLACE, volume: 0.8, pitch: 1.0, enabled: true}  # the land Vitality Vortex drained growing back
   heretic: # Heretic: gore, sculk (the only gem with the Warden heartbeat)
     bloodsaws: {event: BLOCK_GRINDSTONE_USE, volume: 1.0, pitch: 1.4, enabled: true, layer: {event: ENTITY_PLAYER_ATTACK_SWEEP, volume: 0.9, pitch: 0.6}}
@@ -536,21 +537,35 @@ mythics:
       rising-glyph: "\uE047"
       undertow-glyph: "\uE048"
 
-# Life (Tier 2 Circle of Life and the Vitality Vortex ability).
+# Life (Chapter 3: Heart Drainer, Heart Lock, Life Circle, Privilege Precinct, and the Vitality Vortex ability).
 life:
-  # No free Absorption and no permanent Saturation: Life's bonuses come from eating.
-  food:
-    bonus-saturation: 4 # extra saturation for eating any food (never above 20)
-    # Golden food also gives absorption one level higher (a golden apple: II, an enchanted one: V, a totem too). A golden
-    # carrot has no absorption of its own, so with Life it gives Absorption I for this long (0 = none).
-    golden-carrot-absorption-seconds: 120
-  circle-of-life:
-    # Right-click with an untrusted player in front of you: steal 5 hearts (from every untrusted player within 12
-    # blocks), as before. Anything else (the air, a block, nobody, a friend): the blessing. One cooldown for both.
-    blessing:
-      radius: 6 # the pink ring around you; you and every trusted player inside it when it's cast are blessed
-      seconds: 30 # +4 hearts this long; never stacking, and gone on death, logout and restart
-      regeneration-seconds: 10 # Regeneration II (and full hunger and saturation)
+  # Life as Chapter 3 had it. Chapter 3 counted hearts; here max health is in HP (x2). Every max-health change goes on
+  # top of what the player's max is now and comes off again (the max they had comes back), never saved, never stacking
+  # with itself; gone on death, logout and restart.
+  min-max-health: 2 # no Life power takes anyone's max below this (1 heart)
+  heart-drainer: # left-click (Tier 2): everyone not trusted round you, at once
+    radius: 3 # at energy 5+; 2.5 at 4 and 3, 1.5 below (scaled with this)
+    max-health: 4 # taken off their max
+    seconds: 60
+  heart-lock: # a hit (Tier 2): their max health held at the health they have now (Heart Drainer's cooldown)
+    seconds: 20
+    min-max-health: 6 # only a victim whose max is above this (Chapter 3: 3 hearts)
+  life-circle: # right-click (Tier 2): round you as you move
+    radius: 3.5 # at energy 4+; 2.5 at 3 and 2, 1.5 at 1 (scaled with this)
+    seconds: 30
+    trusted-max-health: 8 # trusted players inside get this much more max health while inside
+    untrusted-max-health: 8 # anyone else inside gets this much less (heart-locked players are left alone)
+    armour-repair: 1 # durability back on each armour piece you wear, every 2.5 s (12 times)
+  privilege-precinct: # right-click an entity (Tier 2; Life Circle's cooldown)
+    radius: 4 # round the entity at energy 3+; 2 below (scaled with this)
+    seconds: 90
+    caster-max-health: 10 # you
+    ally-max-health: 8 # every trusted player within the radius of the entity
+  bonus-absorption:
+    seconds: 60 # Life in your off hand (energy 3+): a golden apple gives Absorption II, an enchanted one V, and full saturation
+  # Off hand: Bonus Saturation (energy 3+), Green Thumb (sneak + right-click a block, energy 2+), Radiant Fist (x2 / x1.5
+  # damage to the undead, energy 5+). Either hand: Wither Immune (energy 4+), Unbreaking on your armour (energy 3+).
+  messages: {} # any line by key, e.g. heart-drainer, heart-drainer-affected, heart-lock, life-circle, precinct, vortex-cooldown
   vitality-vortex:
     # Works anywhere (no nature needed): Resistance, Regeneration and Absorption, longer and stronger the more it drains.
     drain: true # false: the land is left alone
@@ -807,8 +822,10 @@ cooldowns:
   itemlock: 70 # Item Lock (Chapter 3: 1:10)
   storm: 150 # Speedy Storm, both versions (Chapter 3)
   blur: 90 # Blur (Chapter 3: 1:30)
-  heartdrainer: 120
-  circle: 120
+  heartdrainer: 120 # Chapter 3: 2:00, Heart Lock's too
+  heartlock: 120
+  circle: 180 # Chapter 3's Life Circle: 3:00, Privilege Precinct's too
+  precinct: 180
   beam: 30 # Flux's Energy Beam and Ground share it (Chapter 3)
   overdrive: 120 # Kinetic Overdrive
   void: 150 # Astral Void (Chapter 3: 2:30)

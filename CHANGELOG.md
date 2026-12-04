@@ -1,3 +1,136 @@
+# Gem parity, Phase 2: Life as in Chapter 3
+
+## What changed
+Life now plays as Chapter 3's `life.sk`, following your decisions L1 to L4 and S1 to S5. It lives in its own class, `LifePower`. Chapter 3 counted hearts; every amount here is doubled to HP (S4).
+
+**How max health changes now** (S4, B21):
+- Every Life effect is its own keyed modifier on top of the player's max as it is now. It is never saved.
+- Taking it off gives back exactly the max they had, whatever it was (a 40 HP player stays a 40 HP player). Chapter 3 reset everyone to 10 hearts.
+- The same effect again refreshes the timer; it never stacks with itself.
+- No Life power takes anyone below 1 heart (`life.min-max-health`).
+- Everything comes off on death, logout, rejoin and plugin stop.
+- The old code set the player's own max health and restored it later. That is gone, along with the blessing class (`LifeBlessing`).
+
+**Heart Drainer** (Tier 2, left-click, not on anyone, B16):
+- Everyone not on your side within the radius loses **2 hearts (4 HP) of max health for 60 s**, **all at once** (B6). Chapter 3 handled one target a minute.
+- Mobs count too, as in Chapter 3. Your own side is skipped.
+- Radius by energy: **3** at 5+, **2.5** at 4 and 3, **1.5** below.
+- Deep-pink rings with smoke grow out to the radius, then the last ring pulses 7 times.
+- Cooldown **2:00**, shared with Heart Lock (was 10 blocks, 4 hearts, 20 s, players only).
+
+**Heart Lock** (Tier 2, a hit, shared cooldown):
+- The victim's max health is held at the health they have when hit, for **20 s**.
+- Only victims whose max is above 3 hearts (6 HP), as in Chapter 3. Mobs count too.
+- Your own side: "You cannot cast negative skills on allies!".
+- A pink line runs from you to them for a few seconds.
+- Was: every hit, players only, 15 s, no cooldown.
+
+**Life Circle** (Tier 2, right-click anywhere but an entity):
+- For **30 s**, a ring follows you.
+  - Trusted players inside get **+4 hearts (8 HP)** of max health.
+  - Anyone else inside gets **−4 hearts**.
+  - Leaving the ring takes it off at once.
+- Held steadily while they stay inside (B20). Chapter 3 reset everyone every 5 ticks, so hearts flickered.
+- Heart-locked players, drained players and players in someone else's circle are left alone, as in Chapter 3.
+- Your armour gets +1 durability per piece every 2.5 s (12 times).
+- Radius by energy: **3.5** at 4+, **2.5** at 3 and 2, **1.5** at 1.
+- Cooldown **3:00** (was 2:00).
+
+**Privilege Precinct** (Tier 2, right-click an entity, new):
+- You get **+5 hearts (10 HP)** of max health for **90 s**.
+- Every trusted player within the radius of the entity gets **+4 hearts (8 HP)**, unless another Life power already has them.
+- Radius **4** at energy 3+, **2** below.
+- Pink rings with green sparkles round the entity.
+- Shares Life Circle's 3:00 cooldown.
+- This and Life Circle replace the old Circle of Life (the steal and the blessing).
+
+**Passives** (S2: Chapter 3's energy for each one):
+- **Bonus Saturation** (off hand, energy 3+): any food but golden apples gives half as much saturation again (Tier 1) or double (Tier 2), up to 20. Was +4 for any food, either hand.
+- **Bonus Absorption** (off hand, energy 3+, L3): a golden apple gives **Absorption II** for 1 min, an enchanted one **Absorption V** for 1 min, plus full saturation. Was "one level higher" on any absorption, plus the golden carrot bonus; both are gone.
+- **Green Thumb** (off hand, energy 2+, new): sneak + right-click a block to bonemeal it. Grass, sand, gravel and moss are skipped, as in Chapter 3.
+- **Radiant Fist** (off hand, energy 5+, new): ×2 damage to the undead at Tier 2, ×1.5 at Tier 1, melee or arrows, with a pink puff.
+- **Wither Immune** (either hand, energy 4+): wither damage is cancelled. Was any energy, by removing the effect.
+- **Armour Unbreaking** (either hand, energy 3+, new): Tier 2 raises every armour piece you carry to Unbreaking III, Tier 1 to Unbreaking I.
+- **Regeneration is gone** (L1).
+
+**Vitality Vortex** (ability, off hand): unchanged.
+- Sneak + right-click is now Green Thumb, so the Vortex doesn't fire while you're sneaking.
+- On cooldown it now says so in chat, as Chapter 3 did.
+
+**Also:**
+- The chat lines are Chapter 3's (S5), with "recieved" fixed.
+  - Every line can be changed under `life.messages`.
+  - Heart Drainer's line says "2 hearts". Chapter 3's "15%" was wrong.
+- Lore, gem text and the default ability names are Chapter 3's: Heart Lock, Life Circle, Privilege Precinct.
+- The dead Siphon and Tier-2 Life code is removed, with its sound.
+
+## Files
+- `LifePower.java` (new):
+  - the max-health modifiers and their timers;
+  - Heart Drainer, Heart Lock, Life Circle, Privilege Precinct;
+  - the passives (Bonus Saturation, Bonus Absorption, Green Thumb, Radiant Fist, Wither Immune, Armour Unbreaking);
+  - the rings and the line.
+- `LifeMath.java`: rewritten. The routing, the radii by energy, the max-health maths, who a circle takes, the effect timers and the passives' rules.
+- `LifeBlessing.java`: deleted (Privilege Precinct and Life Circle replace the blessing).
+- `GemListener.java`:
+  - Life routing (Tier 2 message, B16, Privilege Precinct on entities);
+  - the cooldown lengths;
+  - the Vortex's sneak skip and cooldown message;
+  - removed: the old Heart Drainer, Heartlock, Circle of Life, heart locks, food and absorption handlers, the Regeneration passive, and the dead Siphon and Tier-2 code.
+- `SoulboundGemsPlugin.java`: registers LifePower in place of LifeBlessing; migration 26 (new Life settings, your Vortex settings kept, the circle cooldown 120 → 180, the Siphon sound removed).
+- `GemManager.java` (lore, version 23), `GemType.java`, `GemNames.java`, `ConfigGUI.java`, `config.yml`: text, names, settings, cooldowns, sounds.
+- Tests:
+  - `LifeTest` rewritten (12 tests);
+  - `LifeFoodTest` removed (its checks are in LifeTest);
+  - `FixesRoundTwoTest`, `AstraTest` and `AuditDecisionsTest` updated.
+
+## Tested
+- `mvn -B -o clean package`: 419 tests, 0 failures.
+- LifeTest checks:
+  - the routing (B16);
+  - every radius by energy;
+  - the max-health maths: on top of the current max, the 1-heart floor, the lock amount, and the 3-heart rule;
+  - who a Life Circle takes;
+  - that the timers refresh rather than stack;
+  - that every effect is a keyed, unsaved modifier taken off on death, respawn, quit, join and stop;
+  - that Heart Drainer hits everyone at once and Heart Lock shares its cooldown;
+  - every passive's energy and numbers;
+  - the Vortex's drain;
+  - config, migration and lore.
+
+## Not tested
+- Nothing was run in game. No Paper server was started.
+- **Not checked in game:**
+  - how the hearts bar looks as the modifiers come and go;
+  - Life Circle following you, and the hearts holding steadily at its edge;
+  - Green Thumb on every kind of plant;
+  - the order of the golden apple's own absorption and the new one (the new one is added a tick later, so it should win);
+  - the rings' and the line's look.
+
+## In-game test plan
+1. **Heart Drainer:** stand by an untrusted friend and a zombie. Left-click the air with a Tier 2 Life gem at energy 5.
+   - Both lose 2 hearts for 60 s. Your friend gets the chat line.
+   - A trusted friend next to them keeps theirs.
+   - When the time's up, their max is back to what it was.
+2. **Heart Lock:** at 2:00 on, wait out the cooldown. Hit the untrusted friend when they're at 7 hearts.
+   - Their max stays at 7 hearts for 20 s, then comes back.
+   - Heart Drainer is now on the same cooldown.
+3. **Life Circle:** right-click the air with a trusted and an untrusted friend nearby.
+   - Walk up to each of them. The trusted one gains 4 hearts and the other loses 4, steadily, while inside the ring.
+   - Each gets them back the moment they step out.
+   - Damaged armour you wear mends slowly. After 30 s it all ends.
+   - Cooldown 3:00.
+4. **Privilege Precinct:** next cooldown, right-click a cow with your trusted friend beside it.
+   - You get 5 more hearts and they get 4, for 90 s.
+   - Life Circle shows the same cooldown.
+5. **Death and logout:** have someone lose hearts to Heart Drainer, then die or log out. They come back with their normal max.
+6. **Off-hand passives:** put Life in your off hand at energy 5.
+   - **Bonus Absorption:** eat a golden apple. You get Absorption II for 1 min and full saturation.
+   - **Green Thumb:** sneak + right-click a sapling. It is bonemealed. A grass block is not.
+   - **Radiant Fist:** hit a zombie. It takes double damage, with a pink puff.
+7. **Either hand:** carry iron armour in your inventory. It gets Unbreaking III at Tier 2. A wither skeleton's wither doesn't hurt you at energy 4+.
+8. **Vortex:** hold right-click with Life in the off hand (not sneaking). The Vortex fires as before.
+
 # Gem parity, Phase 2: Astra as in Chapter 3
 
 ## What changed

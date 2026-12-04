@@ -1,94 +1,159 @@
 package dev.soulbound;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 
-/** Life's revamp, the parts that need no server (LifeTest): which Circle of Life, who's blessed, and the blessing's timer. */
+/** Life as in Chapter 3 (LifePower), the parts that need no server (LifeTest). Chapter 3 counted hearts: here it's HP (S4). */
 final class LifeMath {
     private LifeMath() {}
 
-    enum Circle { STEAL, BLESSING }
+    enum Action { DRAINER, CIRCLE, PRECINCT, NONE }
 
     /**
-     * Circle of Life: an untrusted player in front of you is the steal (as before); anything else (the air, a block,
-     * nobody, or a trusted player) is the blessing.
+     * Tier 2, gem in the main hand (life.sk). Left-click, not on anyone: Heart Drainer (a hit is Heart Lock, B16).
+     * Right-click an entity: Privilege Precinct. Right-click anywhere else: Life Circle.
      */
-    static Circle circle(boolean playerInFront, boolean trusted) {
-        return playerInFront && !trusted ? Circle.STEAL : Circle.BLESSING;
+    static Action route(boolean left, boolean right, boolean onEntity) {
+        if (left) return onEntity ? Action.NONE : Action.DRAINER;
+        if (!right) return Action.NONE;
+        return onEntity ? Action.PRECINCT : Action.CIRCLE;
     }
 
-    /** Who the blessing reaches: you, and every player inside the ring you trust. Untrusted players get nothing. */
-    static <T> List<T> blessed(T caster, List<T> inRing, BiPredicate<T, T> trusts) {
-        List<T> out = new ArrayList<>();
-        out.add(caster);
-        for (T o : inRing) if (!o.equals(caster) && trusts.test(caster, o) && !out.contains(o)) out.add(o);
-        return out;
+    // ------------------------------------------------------------------ the radii (by energy, as Chapter 3)
+
+    /** Heart Drainer: 3 at energy 5+, 2.5 at 4 and 3, 1.5 below. {@code full} scales them (the config's 3). */
+    static double drainerRadius(double full, int energy) {
+        double r = energy > 4 ? 3 : energy >= 3 ? 2.5 : 1.5;
+        return r * full / 3;
     }
+
+    /** Life Circle: 3.5 at energy 4+, 2.5 at 3 and 2, 1.5 at 1. {@code full} scales them (the config's 3.5). */
+    static double circleRadius(double full, int energy) {
+        double r = energy >= 4 ? 3.5 : energy >= 2 ? 2.5 : 1.5;
+        return r * full / 3.5;
+    }
+
+    /** Privilege Precinct: 4 round the target at energy 3+, 2 below. {@code full} scales them (the config's 4). */
+    static double precinctRadius(double full, int energy) {
+        double r = energy >= 3 ? 4 : 2;
+        return r * full / 4;
+    }
+
+    // ------------------------------------------------------------------ max health (S4: Chapter 3's hearts x2)
+
+    /** Heart Lock takes only a victim above this max (Chapter 3: more than 3 hearts, so 6 HP). */
+    static boolean lockable(double max, double minMax) { return max > minMax; }
+
+    /** Heart Lock: the change that brings the max down to the health they have now (never up). */
+    static double lockAmount(double health, double max) { return Math.min(0, health - max); }
 
     /**
-     * The blessing's extra hearts. One entry a player, so a second blessing only refreshes the timer (they never stack:
-     * the hearts are one keyed modifier). They come off when the time's up, and on death, logout and rejoin (and the
-     * modifier is never saved, so a restart can't keep them).
+     * A max-health change, on top of whatever the max is now (without this effect), kept so the max never drops below
+     * {@code floor} (1 heart). Taking the modifier off gives the previous max back (B21).
      */
-    static final class Hearts {
-        private final Map<UUID, Long> until = new HashMap<>();
+    static double clampAmount(double maxWithout, double amount, double floor) {
+        if (maxWithout + amount >= floor) return amount;
+        return Math.min(0, floor - maxWithout);
+    }
 
-        /** True if they already had it (the modifier is replaced, not added again). */
-        boolean give(UUID id, long now, long ms) { return until.put(id, now + ms) != null; }
+    /** Life Circle: +8 HP to a trusted player inside, -8 HP to anyone else inside (S4: Chapter 3's 4 hearts). */
+    static double circleAmount(boolean trusted, double bonus, double malus) { return trusted ? bonus : -malus; }
 
-        boolean has(UUID id) { return until.containsKey(id); }
+    /**
+     * Who a Life Circle touches on each pass: not you, not someone heart-locked, not someone a Heart Drainer or another
+     * caster's circle already has (Chapter 3's "lifeblessed"). The ones it already has stay as they are (B20: steady).
+     */
+    static boolean circleTakes(boolean caster, boolean locked, boolean drained, boolean otherCircle) {
+        return !caster && !locked && !drained && !otherCircle;
+    }
 
-        /** Time's up (now or later than the newest blessing's end). */
-        boolean due(UUID id, long now) {
-            Long u = until.get(id);
+    /** The timers of every max-health effect (one per kind per entity): the newest refresh wins, never stacking. */
+    static final class Timers {
+        private final Map<UUID, Map<String, Long>> until = new HashMap<>();
+
+        void give(UUID id, String kind, long endsAt) { until.computeIfAbsent(id, k -> new HashMap<>()).put(kind, endsAt); }
+
+        boolean has(UUID id, String kind) {
+            Map<String, Long> m = until.get(id);
+            return m != null && m.containsKey(kind);
+        }
+
+        /** Time's up for this one. */
+        boolean due(UUID id, String kind, long now) {
+            Map<String, Long> m = until.get(id);
+            Long u = m == null ? null : m.get(kind);
             return u != null && now >= u;
         }
 
-        /** Off (time up, death, logout, rejoin, server stop). True if there was something to take off. */
-        boolean take(UUID id) { return until.remove(id) != null; }
-
-        /** The extra max health they have now: 8 (4 hearts) or none, never more. */
-        double bonus(UUID id) { return has(id) ? 8.0 : 0.0; }
-    }
-
-    // ------------------------------------------------------------------ the passive's Regeneration and Absorption
-
-    /** How often vanilla Regeneration heals: every 50 ticks at level I, 25 at II, and so on (50 >> amplifier). */
-    static int healInterval(int amplifier) { return Math.max(1, 50 >> Math.max(0, amplifier)); }
-
-    /**
-     * Life's Regeneration I is added again only when there is none, or the passive's own level I is about to run out
-     * ({@code remaining} ticks). Re-adding it every passive tick reset its countdown, so it never reached a heal tick.
-     * A stronger Regeneration from something else (a Cozy Campfire, a potion) is left alone.
-     */
-    static boolean regenDue(boolean has, int amplifier, int remaining) {
-        return !has || amplifier <= 0 && remaining >= 0 && remaining <= 5;
-    }
-
-    /** Saturation after a Life holder eats: {@code bonus} more than the food gave, never above 20 (a full bar). */
-    static float fedSaturation(float now, double bonus) {
-        return (float) Math.min(20.0, Math.max(now, now + Math.max(0, bonus)));
-    }
-
-    /**
-     * Heals a Regeneration effect gives over {@code ticks} when it's re-added with {@code duration} every
-     * {@code every} ticks (always, or with {@code onlyWhenDue} only when regenDue says so), as vanilla counts them: a
-     * heal on each tick whose remaining duration is a multiple of the interval; a re-add only lengthens it.
-     */
-    static int heals(int duration, int every, int amplifier, int ticks, boolean onlyWhenDue) {
-        int left = 0, n = 0, interval = healInterval(amplifier);
-        for (int t = 0; t < ticks; t++) {
-            boolean add = t % Math.max(1, every) == 0 && (!onlyWhenDue || regenDue(left > 0, amplifier, left));
-            if (add && duration > left) left = duration;
-            if (left > 0) {
-                if (left % interval == 0) n++;
-                left--;
-            }
+        /** Off; true if it was there. */
+        boolean take(UUID id, String kind) {
+            Map<String, Long> m = until.get(id);
+            if (m == null || m.remove(kind) == null) return false;
+            if (m.isEmpty()) until.remove(id);
+            return true;
         }
-        return n;
+
+        Set<UUID> ids() { return until.keySet(); }
+
+        Set<String> kinds(UUID id) { return until.getOrDefault(id, Map.of()).keySet(); }
+    }
+
+    // ------------------------------------------------------------------ passives (life.sk, bliss.sk; S2: Chapter 3's energy)
+
+    /** Bonus Saturation and Bonus Absorption: off hand, energy 3+. */
+    static boolean foodPassive(int energy) { return energy > 2; }
+
+    /** Green Thumb: off hand, energy 2+. */
+    static boolean greenThumb(int energy) { return energy > 1; }
+
+    /** Radiant Fist: off hand, energy 5+. */
+    static boolean radiantFist(int energy) { return energy > 4; }
+
+    /** Wither Immune: either hand, energy 4+. */
+    static boolean witherImmune(int energy) { return energy > 3; }
+
+    /** Armour Unbreaking: either hand, energy 3+. */
+    static boolean unbreakingPassive(int energy) { return energy > 2; }
+
+    /** Bonus Saturation (any food but golden apples): Tier 1 half as much again, Tier 2 double, never above 20. */
+    static float bonusSaturation(float now, int tier) {
+        float more = tier >= 2 ? now : now / 2;
+        return Math.min(20f, now + Math.max(0, more));
+    }
+
+    /** Bonus Absorption: a golden apple gives Absorption II, an enchanted one V (amplifiers 1 and 4), for a minute. */
+    static int absorptionAmplifier(boolean enchanted) { return enchanted ? 4 : 1; }
+
+    /** Green Thumb bonemeals any block but these (Chapter 3: they'd spread grass and flowers everywhere). */
+    static boolean greenThumbBlock(String material) {
+        return switch (material) {
+            case "GRASS_BLOCK", "SAND", "GRAVEL", "MOSS_BLOCK" -> false;
+            default -> true;
+        };
+    }
+
+    /** Radiant Fist's undead (Chapter 3's list). */
+    static boolean undead(String entityType) {
+        return switch (entityType) {
+            case "WITHER_SKELETON", "WITHER", "ZOMBIE", "STRAY", "HUSK", "DROWNED", "PHANTOM", "SKELETON", "ZOGLIN",
+                    "ZOMBIE_VILLAGER", "ZOMBIFIED_PIGLIN" -> true;
+            default -> false;
+        };
+    }
+
+    /** Radiant Fist: the damage on an undead, x2 at Tier 2, x1.5 at Tier 1. */
+    static double radiant(double damage, int tier) { return damage * (tier >= 2 ? 2 : 1.5); }
+
+    /** Armour Unbreaking: the level an armour piece is raised to, or 0 to leave it (Tier 2: III; Tier 1: I if none). */
+    static int unbreaking(int tier, int current) {
+        int want = tier >= 2 ? 3 : 1;
+        return current < want ? want : 0;
+    }
+
+    /** Armour, as Chapter 3's "any helmet / chestplate / leggings / boots". */
+    static boolean armour(String material) {
+        return material.endsWith("_HELMET") || material.endsWith("_CHESTPLATE") || material.endsWith("_LEGGINGS") || material.endsWith("_BOOTS");
     }
 }

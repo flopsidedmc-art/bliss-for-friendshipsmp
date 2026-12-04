@@ -69,7 +69,7 @@ final class GemNames {
                 "flowstate", "Flow State", "conduction", "Conduction");
         def(GemType.ASTRA, "daggers", "Daggers", "unbounded", "Unbounded", "projection", "Astral Projection", "void", "Astral Void",
                 "drift", "Dimensional Drift", "phasing", "Phasing", "soulhealing", "Soul Healing", "soulcapture", "Soul Capture");
-        def(GemType.LIFE, "heartdrainer", "Heart Drainer", "heartlock", "Heartlock", "circle", "Circle of Life", "vortex", "Vitality Vortex",
+        def(GemType.LIFE, "heartdrainer", "Heart Drainer", "heartlock", "Heart Lock", "circle", "Life Circle", "precinct", "Privilege Precinct", "vortex", "Vitality Vortex",
                 "greenthumb", "Green Thumb", "radiantfist", "Radiant Fist");
         def(GemType.PUFF, "bash", "Breezy Bash", "dash", "Dash", "doublejump", "Double Jump", "sculksilence", "Sculk Silence");
         def(GemType.HERETIC, "bloodsaws", "Bloodsaws", "bloodlinking", "Bloodlinking", "spore", "Spore", "hemorrhage", "Hemorrhage",
