@@ -63,6 +63,9 @@ Every sound a gem plays, from `config.yml` (`sounds.<gem>.<ability>`). Each abil
 | Flux | beam-max | `BLOCK_TRIAL_SPAWNER_ABOUT_TO_SPAWN_ITEM` | 1.0 | 1.6 | everyone near |
 | Flux | beam-max (+ layer) | `BLOCK_CONDUIT_ACTIVATE` | 1.0 | 1.4 | everyone near |
 | Flux | overload | `BLOCK_CONDUIT_ATTACK_TARGET` | 1.0 | 0.6 | everyone near |
+| Flux | beam-pulse | `BLOCK_CONDUIT_AMBIENT_SHORT` | 1.2 | 1.6 | everyone near |
+| Flux | beam-max-pulse | `BLOCK_CONDUIT_ACTIVATE` | 1.0 | 1.6 | everyone near |
+| Flux | beam-max-pulse (+ layer) | `ENTITY_WARDEN_SONIC_BOOM` | 0.5 | 1.4 | everyone near |
 | Flux | kinetic-burst | `ENTITY_WARDEN_SONIC_BOOM` | 0.5 | 1.6 | everyone near |
 | Flux | overdrive | `BLOCK_BEACON_ACTIVATE` | 0.9 | 1.0 | everyone near |
 | Flux | overdrive (+ layer) | `BLOCK_CONDUIT_ACTIVATE` | 0.8 | 1.0 | everyone near |
