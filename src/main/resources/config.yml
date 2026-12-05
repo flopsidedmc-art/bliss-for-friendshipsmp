@@ -211,6 +211,12 @@ sounds:
     drill-whir: {event: ENTITY_BREEZE_WHIRL, volume: 0.8, pitch: 0.7, enabled: true}  # the spin-up (rising)
     drill-launch: {event: ENTITY_BREEZE_CHARGE, volume: 1.0, pitch: 1.2, enabled: true}
     drill-end: {event: BLOCK_HEAVY_CORE_BREAK, volume: 1.2, pitch: 0.8, enabled: true, layer: {event: BLOCK_NOTE_BLOCK_DIDGERIDOO, volume: 1.0, pitch: 0.6}}  # the burst: a crack and a deep chime
+  supply: # Supply drops (supply-drops)
+    incoming: {event: ENTITY_FIREWORK_ROCKET_LAUNCH, volume: 0.9, pitch: 0.6, enabled: true, layer: {event: BLOCK_NOTE_BLOCK_BELL, volume: 0.6, pitch: 0.8}}  # everyone: one is on its way
+    land: {event: BLOCK_ANVIL_LAND, volume: 1.0, pitch: 0.6, enabled: true, layer: {event: ENTITY_GENERIC_EXPLODE, volume: 0.5, pitch: 1.4}}  # it hits the ground
+    locked: {event: BLOCK_CHEST_LOCKED, volume: 0.8, pitch: 1.0, enabled: true}  # clicked before it unlocks
+    open: {event: BLOCK_BARREL_OPEN, volume: 1.0, pitch: 0.8, enabled: true, layer: {event: BLOCK_VAULT_EJECT_ITEM, volume: 0.9, pitch: 1.1}}  # the first to open it
+    break: {event: BLOCK_WOOD_BREAK, volume: 1.0, pitch: 0.7, enabled: true}  # emptied (or gone)
   halo: # The Lost Halo (events.halo): bells and gold
     bell: {event: BLOCK_BELL_USE, volume: 1.6, pitch: 0.5, enabled: true, layer: {event: BLOCK_BELL_RESONATE, volume: 1.0, pitch: 0.5}}  # everyone, three tolls: the hunt starts, and the claim
     found: {event: BLOCK_VAULT_OPEN_SHUTTER, volume: 1.0, pitch: 1.2, enabled: true, layer: {event: BLOCK_AMETHYST_CLUSTER_HIT, volume: 0.6, pitch: 1.6}}  # everyone: a fragment has been found
@@ -1480,3 +1486,39 @@ events:
       fists-only: {enabled: true, strength: 2}
       reverse-knockback: {enabled: true}
       one-shot: {enabled: true, arrows: 64} # one heart, a bow and arrows, whatever the kit
+
+# Supply drops: a crate of gear parachutes in, a beam of its tier's colour over it, a short lock, then anyone can open it.
+# /bliss supplydrop call [tier|random] [here] sends one; /bliss supplydrop edit <tier> opens that tier's gear in a double
+# chest: put in exactly what it can drop (enchanted, named, any amount; an item placed twice comes up twice as often) and
+# close to save. The gear and the crates out right now live in supplydrops.yml (they survive a restart).
+supply-drops:
+  auto:
+    enabled: true
+    every-minutes: 45 # one this often ...
+    jitter-minutes: 10 # ... give or take this much
+    min-players: 2 # with fewer online, that one is skipped
+    max-out: 2 # never more crates than this out at once
+  world: "" # "" = the main world
+  centre: spawn # "spawn", or "x,z"
+  min-distance: 150 # blocks from the centre
+  max-distance: 1000
+  announce-rounding: 25 # the coordinates in chat, to the nearest this many blocks (1 = exact)
+  fall-height: 80 # blocks above the ground it starts
+  fall-speed: 6 # blocks a second (80 at 6: about 13 s of falling)
+  unlock-seconds: 20 # after landing, before anyone can open it
+  despawn-minutes: 15 # gone this long after landing, loot and all
+  opened-radius: 150 # who's told who opened it
+  beam-height: 40
+  glow: true # the crate glows in its tier's colour
+  parachute-model: supply/parachute
+  tiers: # weight: how often (out of the total); items-min/max: how many pool entries go in a crate; model: the crate's item model (+ "_open" once opened); fullbright: lit at night
+    common: {name: "&#D9B27CSupply Drop", colour: "#D9B27C", weight: 60, items-min: 4, items-max: 7}
+    rare: {name: "&#4FE3F0Rare Supply Drop", colour: "#4FE3F0", weight: 30, items-min: 4, items-max: 7}
+    legendary: {name: "&#FFB12B&lLegendary Supply Drop", colour: "#FFB12B", weight: 10, items-min: 5, items-max: 8, fullbright: true}
+  messages: # "&" and "&#RRGGBB" work; {tier} {x} {z} {player} {time}
+    incoming: "&6📦 {tier} &eis falling near &f{x}, {z}&e!"
+    opened: "&6📦 &f{player} &ecracked open the {tier}&e!"
+    locked: "&c🔒 &7It unlocks in &f{time}"
+    label-locked: "&c🔒 &7Unlocks in &f{time}"
+    label-ready: "&a📦 &fRight-click to open"
+    label-open: "&7Opened"

@@ -1,3 +1,136 @@
+# Chat emoji textures, and supply drops
+
+## What changed
+
+### Chat emoji have textures
+Every emoji in the chat lines and lore is now drawn as 16×16 pixel art. It matches the pack's gem icons: bold, outlined and lit from the top left. Before, they were the font's plain shapes.
+
+**28 glyphs, all in the pack:**
+- 🔮 🔺 🤺 ☁ 🍀 💘 💖 🌩 🧨 ⚔ 💸 🔪 👻 ☄ 🥾 ⏫ 🌀 🎯 ⚡ ☠ ⛓ 🔒 ❌ ⭐ 🌟 📦
+- 🧑 and 🤼 reuse the pack's existing solo and group icons.
+
+**Two kinds:**
+- **Tinted by the text colour:** 🔮 🔺 💘 ☠ ⛓ ☄ 🌀 ⚡ are drawn in greys, so the colour before them shows through:
+  - every gem's 🔮 comes out in that gem's colour (a red orb for Strength, cyan for Flux and so on);
+  - Heart Drainer's `&8💘` is a dark heart, as in Chapter 3.
+- **Full colour:** the rest come after `&f`, so they keep their own colours, for example the green clover and the red rapier.
+
+**What needed changing:** no message text changed; it's all in the resource pack.
+
+### Supply drops
+**What happens:**
+1. **It falls:** a crate parachutes down somewhere 150–1000 blocks from spawn. It leaves a trail of smoke and coloured flare as it drops 80 blocks in about 13 s.
+2. **It's announced:** everyone sees "📦 Legendary Supply Drop is falling near 450, -1225!". The coordinates are rounded to the nearest 25 blocks.
+3. **It lands:** a thud and a dust burst.
+4. **It's visible:** a beam of its tier's colour rises 40 blocks, and the crate glows.
+5. **It unlocks:** a label above it counts down "🔒 Unlocks in 0:20", then says "📦 Right-click to open".
+6. **The first person opens it:**
+   - everyone within 150 blocks sees "📦 Steve cracked open the Legendary Supply Drop!";
+   - the lid pops up, the open-crate model.
+7. **The chest is shared:** you can only take from it. Shift-clicking, placing and swapping items in are all blocked.
+8. **It goes:**
+   - emptied: it breaks apart 3 s later;
+   - untouched: it's gone after 15 minutes, loot and all.
+
+**Tiers:**
+
+| Tier | Chance | Items | Look |
+|---|---|---|---|
+| Supply Drop | 60% | 4–7 | wooden crate, iron corners, red cross |
+| Rare Supply Drop | 30% | 4–7 | steel crate, glowing cyan seams, a diamond emblem |
+| Legendary Supply Drop | 10% | 5–8 | netherite and gold, a pulsing rune, lit at night |
+
+**Editing the gear:**
+- Run `/bliss supplydrop edit <tier>` to open that tier's pool in a double chest.
+- Put in exactly what it can drop: enchanted, renamed, any amount. Then close it to save.
+- Each item is one entry. Put one in twice and it comes up twice as often.
+- A crate takes that many different entries from the pool and scatters them across its chest.
+
+**Starter pools, until you edit them:**
+- **Common:** iron gear, a bow, food, pearls, XP.
+- **Rare:** Protection II diamond, a Sharpness III sword, a Bottle of Energy.
+- **Legendary:**
+  - Protection IV netherite;
+  - an "Airdrop Cleaver" (Sharpness V netherite sword);
+  - a totem and an enchanted golden apple;
+  - 2 Bottles of Energy and a Repair Kit.
+
+**Admin (`bliss.admin`):**
+- `/bliss supplydrop call [tier|random] [here]`: a random spot, or above you.
+- `/bliss supplydrop edit <tier>`
+- `/bliss supplydrop list`
+- `/bliss supplydrop clear`
+- `/bliss supplydrop next`
+
+**Automatic drops:**
+- one every 45 min, give or take 10;
+- only with 2 or more players online;
+- never more than 2 out at once;
+- turn them off with `supply-drops.auto.enabled: false`.
+
+**Where they never land:**
+- water or lava;
+- outside the world border;
+- protected land: your `/bliss landprotect` boxes, round spawn, the pedestal and the Gold ritual site, Pantheon arenas.
+
+**Restarts:** the gear pools and any crates out right now are saved to `supplydrops.yml`, loot included, and come back after a restart. A crate that was still falling lands straight away.
+
+**Settings:** everything is under `supply-drops:` in config.yml:
+- tiers: name, colour, weight, item counts, model, fullbright;
+- distances, fall height and speed, the unlock time, the despawn time, the beam;
+- the messages;
+- the sounds, under `sounds.supply`.
+
+## Files
+- **New:**
+  - `SupplyDrops.java`: the drops, falling, landing, the chest, the editor, saving.
+  - `SupplyMath.java`: tier choice, item rolls, spots, the countdown, kept apart so it can be tested.
+- **Changed:**
+  - `SoulboundGemsPlugin.java`: starts and stops supply drops.
+  - `BlissCommand.java`: `/bliss supplydrop`, its tab completion and help.
+  - `config.yml`: the `supply-drops:` section and `sounds.supply`.
+- **Resource pack:** `resource-pack/Solstice-SMP-Pack.zip`
+  - the 28 emoji glyphs;
+  - 3 crates, each with an open version;
+  - the parachute.
+  - Nothing else in the pack changed. The new SHA-1 is `a55f49d6b86114177f973860d840ae437175ec0d`.
+- `resource-pack/README.md`: the new assets and the new SHA-1.
+- `tools/pack/chat_emoji.py`, `tools/pack/supply_drop_assets.py` (new): draw the glyphs, crates and parachute, and rebuild those parts of the pack.
+- Tests:
+  - `SupplyDropTest` (new): weights, rolls, spots, countdown, config, and the pack has the crates and emoji, with the emoji ahead of unifont;
+  - `GemSoundsTest`: supply-drop sounds count as an event's, not a gem's.
+
+## Tested
+- `mvn -B -o clean package`: 444 tests, 0 failures.
+- **Pack zip:**
+  - every original file is still in it, byte for byte;
+  - the only changed file is `font/default.json`;
+  - the new files are the 53 listed above.
+
+## Not tested
+- **Nothing was tested in game or in a Minecraft client.**
+- The glyphs, crates and parachute are only checked as flat previews and isometric renders.
+- The parachute cords' 45° lean and the open lid's tilt direction are worked out on paper, not seen.
+
+## In-game test plan
+1. **The pack:** load the new pack. Send yourself a gem power's chat line.
+   - The 🔮 should be a little orb in the gem's colour.
+   - Frailer's 🤺 should be a red rapier, Unfortunate's 🍀 a green clover.
+2. **A random drop:** `/bliss supplydrop call legendary`.
+   - Everyone sees the announcement.
+   - Go there and watch it fall: the striped parachute sways, with a trail.
+3. **Landing:** a thud, a gold beam, a glowing crate, and the "Unlocks in" countdown. Right-click it early: "It unlocks in …".
+4. **Opening:**
+   - after 20 s, right-click it: the chest opens and nearby players are told who opened it;
+   - the lid pops up on the model.
+5. **Nothing goes in:** try to put an item in by clicking, shift-clicking, dragging or a hotbar key. All refused. Taking works.
+6. **Emptying:** take everything and close it. It breaks apart 3 s later.
+7. **Editing:**
+   - `/bliss supplydrop edit rare`, put in a few items, and close it: "Saved N items".
+   - `/bliss supplydrop call rare here`: it drops on you with only those items.
+8. **A restart with a crate out:** it's still there with its loot. `/bliss supplydrop list` shows it.
+9. **Automatic drops:** set `auto.every-minutes: 1` and `min-players: 1`. A drop comes about a minute later.
+
 # Strength no longer tracks whoever is nearby
 
 ## What changed

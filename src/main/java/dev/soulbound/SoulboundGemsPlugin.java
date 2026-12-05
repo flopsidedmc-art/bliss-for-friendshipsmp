@@ -90,6 +90,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     EventBlock eventBlock() { return eventBlock; }
     private HaloHunt halo;
     HaloHunt halo() { return halo; }
+    private SupplyDrops supply;
+    SupplyDrops supply() { return supply; }
     private HereticGames games;
     HereticGames games() { return games; }
 
@@ -204,6 +206,9 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(halo, this);
             halo.start(); // a restart: the hunt goes on, the reliquaries come back
         }
+        supply = new SupplyDrops(this); // supply drops: crates of gear parachuting in (supply-drops, supplydrops.yml)
+        Bukkit.getPluginManager().registerEvents(supply, this);
+        supply.start();
         HaloCommand haloCommand = new HaloCommand(this);
         if (getCommand("halo") != null) {
             getCommand("halo").setExecutor(haloCommand);
@@ -369,6 +374,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (astra != null) astra.shutdown(); // no daggers, ghost horses or hidden (phasing) players left behind
         if (games != null) games.shutdown(); // every player's things, game mode and gem back, the rising lava gone
         if (halo != null) halo.shutdown();
+        if (supply != null) supply.shutdown(); // open editors save; crates and their loot saved to supplydrops.yml
         if (edge != null) edge.shutdown(); // no drill, crumbs or mana bar left behind // a claim in progress is given; the reliquary displays go (rebuilt on enable)
         if (land != null) land.shutdown(); // every Crisp and Vitality Vortex change goes back at once
         if (life != null) life.shutdown(); // every Life max-health change comes off

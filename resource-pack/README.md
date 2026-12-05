@@ -6,8 +6,19 @@ pack is needed. It replaces the old `Relay-Temporal-Pack.zip` overlay and alread
 gems and the Prismatic Edge (`blissgems:prismatic_edge`: an iridescent greatsword, held bigger than a normal sword;
 the plugin sets it as the Edge's item model). The menu icon (`pack.png`) is the Prismatic Edge.
 
-Current SHA-1: `19e0dd7b64780f941606523699cd18a372bdbe98`. The plugin doesn't send the pack, so nothing in it stores the
+Current SHA-1: `a55f49d6b86114177f973860d840ae437175ec0d`. The plugin doesn't send the pack, so nothing in it stores the
 hash; if your `server.properties` sets `resource-pack-sha1`, put this value there.
+
+## Chat emoji and supply drops
+
+| What | Files | Used as |
+|---|---|---|
+| Chat emoji | `assets/blissgems/textures/font/emoji/*.png` (16x16, shown 8 high), 28 bitmap providers at the front of `assets/minecraft/font/default.json` | 🔮 🔺 🤺 ☁ 🍀 💘 💖 🌩 🧨 ⚔ 💸 🔪 👻 ☄ 🥾 ⏫ 🌀 🎯 ⚡ ☠ ⛓ 🔒 ❌ ⭐ 🌟 📦 drawn as pixel art instead of the font's plain shapes; 🧑 and 🤼 use the existing solo and group icons. 🔮 🔺 💘 ☠ ⛓ ☄ 🌀 ⚡ are greys, so the text colour before them tints them (each gem's own 🔮); the rest keep their colours after `&f` |
+| Supply crates | `assets/blissgems/items/supply/crate_<tier>[_open].json`, `models/item/supply/`, `textures/item/supply/` | `blissgems:supply/crate_common`, `crate_rare`, `crate_legendary` and their `_open` versions (lid up, the inside showing). The legendary crate's rune pulses (animated) |
+| Parachute | `items/supply/parachute.json`, `models/item/supply/parachute.json`, `textures/item/supply/parachute.png`, `cord.png` | `blissgems:supply/parachute`, scaled x3 over a falling crate |
+
+Rebuild with `tools/pack/chat_emoji.py <pack_dir>` and `tools/pack/supply_drop_assets.py <pack_dir>` on the unzipped pack, then zip it.
+Not verified in a Minecraft client.
 
 The notes below describe the parts it took over from the overlay.
 

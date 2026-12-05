@@ -249,6 +249,11 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                 landProtect(s, a);
                 return true;
             }
+            case "supplydrop" -> {
+                if (!s.hasPermission("bliss.admin")) { s.sendMessage(ChatColor.RED + "No permission."); return true; }
+                supplyDrop(s, a);
+                return true;
+            }
             case "pedestal" -> {
                 if (!s.hasPermission("bliss.admin")) { s.sendMessage(ChatColor.RED + "No permission."); return true; }
                 if (a.length < 2) {
@@ -335,7 +340,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
         }
         // Players without bliss.admin see only their own subcommands (every argument of them); the admin ones are hidden.
         boolean admin = s.hasPermission("bliss.admin");
-        if (a.length == 1) return filter(admin ? List.of("info", "withdraw", "track", "trust", "give", "setenergy", "giveitem", "menu", "config", "pedestal", "landprotect", "starter", "build", "flux")
+        if (a.length == 1) return filter(admin ? List.of("info", "withdraw", "track", "trust", "give", "setenergy", "giveitem", "menu", "config", "pedestal", "landprotect", "starter", "build", "flux", "supplydrop")
                 : PLAYER_SUBS, a[0]);
         String sub = a[0].toLowerCase();
         if (!admin && !PLAYER_SUBS.contains(sub)) return List.of();
@@ -353,6 +358,10 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
             case "trust" -> n == 2 ? filter(List.of("add", "remove", "list"), typed)
                     : n == 3 && (a[1].equalsIgnoreCase("add") || a[1].equalsIgnoreCase("remove")) ? players(typed) : List.of();
             case "pedestal" -> n == 2 ? filter(List.of("activate", "deactivate"), typed) : List.of();
+            case "supplydrop" -> n == 2 ? filter(SUPPLY_SUBS, typed)
+                    : n == 3 && (a[1].equalsIgnoreCase("call") || a[1].equalsIgnoreCase("edit")) && plugin.supply() != null
+                    ? filter(a[1].equalsIgnoreCase("call") ? concat(plugin.supply().tiers(), "random") : plugin.supply().tiers(), typed)
+                    : n == 4 && a[1].equalsIgnoreCase("call") ? filter(List.of("here"), typed) : List.of();
             case "landprotect" -> n == 2 ? filter(List.of("pos1", "pos2", "add", "remove", "list"), typed)
                     : n == 3 && a[1].equalsIgnoreCase("remove") && plugin.getConfig().isConfigurationSection("land.protected")
                     ? filter(new ArrayList<>(plugin.getConfig().getConfigurationSection("land.protected").getKeys(false)), typed) : List.of();
@@ -440,8 +449,47 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(ChatColor.GOLD + "/bliss landprotect <pos1|pos2|add <name>|remove <name>|list>" + ChatColor.GRAY + " — boxes Crisp and Vortex leave alone");
         s.sendMessage(ChatColor.GOLD + "/bliss starter <give <player>|reset <player|all>>" + ChatColor.GRAY + " — starter gems");
         s.sendMessage(ChatColor.GOLD + "/bliss build <create <name> [size]|save <name>|paste <name>|list|exit>");
+        s.sendMessage(ChatColor.GOLD + "/bliss supplydrop <call [tier|random] [here]|edit <tier>|list|clear|next>" + ChatColor.GRAY + " — crates of gear");
         s.sendMessage(ChatColor.GOLD + "/bliss flux <show|maxwatts|resetwatts|startcharging|stopcharging> [player]" + ChatColor.GRAY + " | "
                 + ChatColor.GOLD + "watts|charge <n> [player]" + ChatColor.GRAY + " | " + ChatColor.GOLD + "resetcharge <player|all>");
+    }
+
+    static final List<String> SUPPLY_SUBS = List.of("call", "edit", "list", "clear", "next");
+
+    /** /bliss supplydrop: send one in (random tier and spot, or a tier, or above you), edit a tier's gear, list, clear. */
+    private void supplyDrop(CommandSender s, String[] a) {
+        SupplyDrops sd = plugin.supply();
+        String sub = a.length < 2 ? "" : a[1].toLowerCase();
+        if (sd == null || !SUPPLY_SUBS.contains(sub)) {
+            s.sendMessage(ChatColor.YELLOW + "Usage: /bliss supplydrop <call [tier|random] [here]|edit <tier>|list|clear|next>");
+            return;
+        }
+        switch (sub) {
+            case "call" -> {
+                boolean here = a.length >= 4 && a[3].equalsIgnoreCase("here");
+                if (here && !(s instanceof Player)) { s.sendMessage("Players only for 'here'."); return; }
+                String why = sd.call(a.length >= 3 ? a[2] : null, here ? ((Player) s).getLocation() : null);
+                s.sendMessage(why == null ? ChatColor.GREEN + "Supply drop on its way." : ChatColor.RED + why);
+            }
+            case "edit" -> {
+                if (!(s instanceof Player p)) { s.sendMessage("Players only."); return; }
+                if (a.length < 3) { s.sendMessage(ChatColor.YELLOW + "Usage: /bliss supplydrop edit <" + String.join("|", sd.tiers()) + ">"); return; }
+                String why = sd.openEditor(p, a[2]);
+                if (why != null) s.sendMessage(ChatColor.RED + why);
+            }
+            case "list" -> {
+                List<String> lines = sd.describe();
+                if (lines.isEmpty()) s.sendMessage(ChatColor.GRAY + "No supply drops out right now.");
+                for (String line : lines) s.sendMessage(line);
+            }
+            case "clear" -> s.sendMessage(ChatColor.GREEN + "Removed " + sd.clear() + " supply drop(s).");
+            case "next" -> {
+                long m = sd.minutesToNext();
+                s.sendMessage(!plugin.getConfig().getBoolean("supply-drops.auto.enabled", true) ? ChatColor.GRAY + "Automatic drops are off (supply-drops.auto.enabled)."
+                        : m < 0 ? ChatColor.GRAY + "The first automatic drop is being scheduled." : ChatColor.GRAY + "Next automatic drop in about " + m + " min.");
+            }
+            default -> { }
+        }
     }
 
     static final List<String> FLUX_SUBS = List.of("show", "watts", "maxwatts", "resetwatts", "charge", "resetcharge", "startcharging", "stopcharging");
