@@ -35,7 +35,40 @@ final class GemChat implements Listener {
     }
 
     void say(Player p, String gem, String key, String def, String... pairs) {
-        if (p != null) p.sendMessage(line(gem, key, def, pairs));
+        if (p != null) p.sendMessage(forTier(p, gem, key, line(gem, key, def, pairs)));
+    }
+
+    /**
+     * The pack draws 🔮 as the Tier 2 crystal (gems/icons/tier2.png) and 🔺 as the Tier 1 one (tier1.png), both grey
+     * so the gem's colour before them tints them. A line about your own power shows your gem's tier: a Tier 1 holder
+     * gets 🔺. A line about someone else's power ("affected", "spooked-by") keeps 🔮.
+     */
+    String forTier(Player p, String gem, String key, String line) {
+        return crystal(line, crystalTier(key, ownTier(p, gem)));
+    }
+
+    /** 1 or 2: the crystal a line shows; {@code ownTier} is the reader's own gem of that kind, or null. */
+    static int crystalTier(String key, Integer ownTier) {
+        if (key == null || key.contains("affected") || key.endsWith("-by")) return 2; // someone else's power
+        return ownTier != null && ownTier < 2 ? 1 : 2;
+    }
+
+    static String crystal(String line, int tier) {
+        return tier == 1 ? line.replace(BlissPackVisuals.tier2Glyph(), BlissPackVisuals.tier1Glyph()) : line;
+    }
+
+    /** The tier of the reader's gem of this kind: main hand, then off hand, then anywhere in the inventory. */
+    private Integer ownTier(Player p, String gem) {
+        GemType want;
+        try { want = GemType.valueOf(gem.toUpperCase(java.util.Locale.ROOT)); } catch (RuntimeException e) { return null; }
+        GemManager gems = plugin.gems();
+        java.util.List<org.bukkit.inventory.ItemStack> look = new java.util.ArrayList<>();
+        look.add(p.getInventory().getItemInMainHand());
+        look.add(p.getInventory().getItemInOffHand());
+        for (org.bukkit.inventory.ItemStack it : p.getInventory().getContents()) look.add(it);
+        for (org.bukkit.inventory.ItemStack it : look)
+            if (it != null && gems.isGem(it) && gems.getType(it) == want) return gems.getTier(it);
+        return null;
     }
 
     /** The cooldown line: "{time}" is Chapter 3's "1m 5s"; at most one a second. */

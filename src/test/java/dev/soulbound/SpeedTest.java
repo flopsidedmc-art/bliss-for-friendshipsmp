@@ -106,7 +106,8 @@ class SpeedTest {
         assertTrue(hit.contains("chat().tagDeath(v, p,"), "the death message");
         {
             String g = read("GemListener.java");
-            assertTrue(g.contains("if (left) { plugin.speed().armBlur(p, energy); return; }"), "left-click arms it");
+            assertTrue(g.contains("if (left) { if (!aimingAtEntity(p)) plugin.speed().armBlur(p, energy); return; }"), "left-click arms it");
+            assertTrue(ClickMath.leftClickPower(GemType.SPEED), "and the left-click filter lets Speed through (ClickTest)");
             assertFalse(g.contains("useBlur("), "the old clone-per-hit Blur is gone");
         }
         assertEquals(90, config().getInt("cooldowns.blur"));
@@ -161,7 +162,7 @@ class SpeedTest {
         YamlConfiguration c = config();
         for (String k : List.of("thunderstep", "thunderstep-cooldown", "blur-armed", "blur-unarmed", "blur-used", "blur-affected", "blur-cooldown",
                 "storm", "storm-group", "storm-cooldown")) assertNotNull(c.getString("speed.messages." + k), k);
-        assertEquals("&#FEFD17Blur Unreadied, You took too long", c.getString("speed.messages.blur-unarmed"), "B19 fixed");
+        assertEquals("&f🎯&#FEFD17Blur Unreadied, You took too long", c.getString("speed.messages.blur-unarmed"), "B19 fixed");
         String chat = read("GemChat.java");
         assertTrue(chat.contains("now - last < 1000"), "the cooldown line at most once a second");
         assertTrue(chat.contains("Component.translatable(t.format"), "the death message keeps its names apart");

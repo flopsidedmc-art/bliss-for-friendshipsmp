@@ -63,4 +63,31 @@ class ClickTest {
         assertTrue(gl.contains("ClickMath.entityTakes(en.getType(), hand.getType())"));
         assertTrue(gl.contains("ClickMath.signTakes("));
     }
+
+    /** Blur never armed: the left-click filter left Speed off, so a Speed left-click stopped before its routing. */
+    @Test
+    void everyTierTwoLeftClickPowerGetsItsClick() throws Exception {
+        for (GemType t : new GemType[]{GemType.STRENGTH, GemType.FIRE, GemType.WEALTH, GemType.SPEED, GemType.PUFF,
+                GemType.ASTRA, GemType.LIFE, GemType.FLUX})
+            assertTrue(ClickMath.leftClickPower(t), t + " has a left-click power");
+        assertFalse(ClickMath.leftClickPower(null));
+        String gl = read("GemListener.java");
+        assertTrue(gl.contains("if (left && !ClickMath.leftClickPower(type)) return;"));
+        assertTrue(gl.indexOf("if (left && !ClickMath.leftClickPower(type)) return;") < gl.indexOf("plugin.speed().armBlur(p, energy)"),
+                "the filter comes first, and Speed passes it");
+    }
+
+    /** Kinetic Overdrive: the entity click or, failing that, a right-click with a mob under the crosshair; never both. */
+    @Test
+    void overdriveFiresOncePerRightClick() throws Exception {
+        assertTrue(ClickMath.sameClick(100, 100), "the same tick");
+        assertTrue(ClickMath.sameClick(100, 101), "the packets a tick apart");
+        assertFalse(ClickMath.sameClick(100, 104), "the next click (held right-click repeats every 4 ticks)");
+        assertFalse(ClickMath.sameClick(null, 100), "the first click");
+        assertFalse(ClickMath.sameClick(200, 100), "a tick counter from before a reload");
+        String gl = read("GemListener.java");
+        assertTrue(gl.contains("plugin.flux().overdrive(p, at, energy);"), "the crosshair fallback in onInteract");
+        assertTrue(gl.contains("plugin.flux().overdrive(p, (LivingEntity) e.getRightClicked(), gems.getEnergy(inHand));"), "the entity click");
+        assertTrue(read("FluxPower.java").contains("if (ClickMath.sameClick(overdriveTick.put(p.getUniqueId(), tick), tick)) return;"));
+    }
 }

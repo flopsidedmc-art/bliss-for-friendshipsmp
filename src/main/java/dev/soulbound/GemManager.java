@@ -269,8 +269,8 @@ public class GemManager {
                 lore.add("§7— §f🤺 §cFRAILER §4🧑 §8[Hit]");
                 lore.add("§7— §f🤺 §cNULLIFY §4🤼 §8[Left-click]");
                 lore.add("");
-                lore.add("§7— §f⚔ §cCHAD STRENGTH §4🧑 §8[Right-click]");
-                lore.add("§7— §f⚔ §cCHAD STRENGTH §4🤼 §8[Right-click an entity]");
+                lore.add("§7— §f👊 §cCHAD STRENGTH §4🧑 §8[Right-click]");
+                lore.add("§7— §f👊 §cCHAD STRENGTH §4🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }
@@ -455,11 +455,11 @@ public class GemManager {
             lore.add("§7— §dVitality Vortex §8[Hold right-click (off hand), anywhere]");
             lore.add("§c● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §d💘 HEART DRAINER §a🧑 §8[Left-click]");
-                lore.add("§7— §d💘 HEART LOCK §a🤼 §8[Hit]");
+                lore.add("§7— §f💘 §dHEART DRAINER §a🧑 §8[Left-click]");
+                lore.add("§7— §f💘 §dHEART LOCK §a🤼 §8[Hit]");
                 lore.add("");
-                lore.add("§7— §d💖 LIFE CIRCLE §a🧑 §8[Right-click]");
-                lore.add("§7— §d💖 PRIVILEGE PRECINCT §a🤼 §8[Right-click an entity]");
+                lore.add("§7— §f💖 §dLIFE CIRCLE §a🧑 §8[Right-click]");
+                lore.add("§7— §f💖 §dPRIVILEGE PRECINCT §a🤼 §8[Right-click an entity]");
             } else {
                 lore.add("§8Unknown");
             }
@@ -487,10 +487,10 @@ public class GemManager {
             lore.add("§7— §bKinetic Burst");
             lore.add("§e● §bPOWERS");
             if (tier >= 2) {
-                lore.add("§7— §b☄ ENERGY BEAM 🧑 §8[Left-click; Q charges]");
-                lore.add("§7— §b☄ GROUND 🤼 §8[Hit a player]");
+                lore.add("§7— §f☄ §bENERGY BEAM 🧑 §8[Left-click; Q charges]");
+                lore.add("§7— §f☄ §bGROUND 🤼 §8[Hit a player]");
                 lore.add("");
-                lore.add("§7— §b🌀 KINETIC OVERDRIVE 🤼 §8[Right-click an entity]");
+                lore.add("§7— §f🌀 §bKINETIC OVERDRIVE 🤼 §8[Right-click an entity]");
                 lore.add("§8Q on the gem in your inventory: Watt Deposit");
             } else {
                 lore.add("§8Unknown");
@@ -626,8 +626,8 @@ public class GemManager {
             lore.add("§7— Blood Hardening");
             lore.add("");
             lore.add("§c♦ §bPOWERS");
-            lore.add("§7— §4☠ BLOODSAWS");
-            lore.add("§7— §4⚔ BLOODLINKING");
+            lore.add("§7— §f\uA423 §4BLOODSAWS");
+            lore.add("§7— §f\uA421 §4BLOODLINKING");
             lore.add("");
             lore.add("§8Mythic item • ignores the normal energy system");
         } else if (type == GemType.AURATUS) {

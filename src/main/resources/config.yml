@@ -691,10 +691,10 @@ fire:
     # the finale's arena. Underground (no sky, a ceiling within 6 blocks) it's a sphere: floor, walls and ceiling.
   messages: # Chapter 3's lines; "&#RRGGBB" works; {time}, {player}
     fireball-charging: "&#FE8120🔮 &#B8FFFBCharging &f🧨&#FE8120fireball"
-    fireball: "&#FE8120🔮 &#B8FFFBYou have launched a &#FE8120fireball!"
+    fireball: "&#FE8120🔮 &#B8FFFBYou have launched a &f🧨&#FE8120fireball!"
     fireball-cooldown: "&#FE8120🔮 &#FF686FYour &f🧨&#FE8120Fireball &cis on cooldown for &e{time}"
-    meteor: "&#FE8120🔮 &#B8FFFBYou have summoned a &#FE8120Meteor Shower &#B8FFFBon {player}!"
-    meteor-affected: "&#FE8120🔮 {player} &#B8FFFBis raining a &#FE8120Meteor Shower &#B8FFFBon you!"
+    meteor: "&#FE8120🔮 &#B8FFFBYou have summoned a &f🧨&#FE8120Meteor Shower &#B8FFFBon {player}!"
+    meteor-affected: "&#FE8120🔮 {player} &#B8FFFBis raining a &f🧨&#FE8120Meteor Shower &#B8FFFBon you!"
     meteor-cooldown: "&#FE8120🔮 &#FF686FYour &f🧨&#FE8120Meteor Shower &cis on cooldown for &e{time}"
     cozy: "&#FE8120🔮 &#B8FFFBYou have used &f🥾&eCozy Campfire &#B8FFFBskill!"
     cozy-cooldown: "&#FE8120🔮 &#FF686FYour &f🥾&eCozy Campfire &cis on cooldown for &e{time}"
@@ -1056,8 +1056,8 @@ wealth:
     itemlock-cooldown: "&#0EC912🔮 &cYour &f🍀&#0EC912Item Lock &cskill is on cooldown for &#0EC912{time}"
     richrush: "&#0EC912🔮 &#B8FFFBYou have used &f💸&#0EC912Rich Rush &#B8FFFBfor &#0EC912{minutes} minutes"
     richrush-cooldown: "&#0EC912🔮 &cYour &f💸&#0EC912Rich Rush &cskill is on cooldown for &#0EC912{time}"
-    amplification: "&#0EC912🔮 &#B8FFFBYou have used &#0EC912Amplification &#B8FFFBon &#0EC912{player}"
-    amplification-affected: "&#0EC912🔮 &#B8FFFBYou have been affected with &#0EC912Amplification &#B8FFFBby &#0EC912{player}"
+    amplification: "&#0EC912🔮 &#B8FFFBYou have used &f💸&#0EC912Amplification &#B8FFFBon &#0EC912{player}"
+    amplification-affected: "&#0EC912🔮 &#B8FFFBYou have been affected with &f💸&#0EC912Amplification &#B8FFFBby &#0EC912{player}"
     amplification-cooldown: "&#0EC912🔮 &cYour &f💸&#0EC912Amplification &cskill is on cooldown for &#0EC912{time}"
 
 # Flux, as in Chapter 3 (Bliss). Its numbers counted hearts; these are HP (1 heart = 2 HP). Cooldowns: cooldowns.beam
@@ -1140,16 +1140,16 @@ flux:
     overcharge-warning: "&cᴡᴀʀɴɪɴɢ: ᴅᴏ ɴᴏᴛ ʀᴇʟᴇᴀsᴇ ʙᴇᴀᴍ ᴜɴᴛɪʟ 200%"
     overcharge-title: "&c&lWARNING"
     overcharge-subtitle: "&6Overcharging begins in... {n}"
-    beam-cooldown: "&#03EAFF🔮 &#FF686FYour Energy Beam is on cooldown for &#0EC912{time}"
-    ground-used: "&#03EAFF🔮 You have used Ground on &#0EC912{target}"
-    ground-affected: "&#03EAFF🔮 You have been affected with Ground by &#0EC912&b{caster}"
-    ground-cooldown: "&#03EAFF🔮 &#FF686FYour Ground is on cooldown for &#0EC912{time}"
+    beam-cooldown: "&#03EAFF🔮 &#FF686FYour &f☄&#FF686FEnergy Beam is on cooldown for &#0EC912{time}"
+    ground-used: "&#03EAFF🔮 You have used &f☄&#03EAFFGround on &#0EC912{target}"
+    ground-affected: "&#03EAFF🔮 You have been affected with &f☄&#03EAFFGround by &#0EC912&b{caster}"
+    ground-cooldown: "&#03EAFF🔮 &#FF686FYour &f☄&#FF686FGround is on cooldown for &#0EC912{time}"
     ally: "&#FFD773🔮 &fYou cannot cast negative powers on allies!"
     burst: "&#03EAFF🔮 You have activated &#FF686FKinetic Burst"
     burst-cooldown: "&#03EAFF🔮 &#FF686FKinetic Burst is on cooldown for &#0EC912{time}"
-    overdrive: "&#03EAFF🔮 You have activated Kinetic Overdrive!"
-    overdrive-affected: "&#03EAFF🔮 You have been affected with {caster}'s Kinetic Overdrive! &7Radius {radius}"
-    overdrive-cooldown: "&#03EAFF🔮 &#FF686FYour Kinetic Energy is on cooldown for &#0EC912{time}"
+    overdrive: "&#03EAFF🔮 You have activated &f🌀&#03EAFFKinetic Overdrive!"
+    overdrive-affected: "&#03EAFF🔮 You have been affected with {caster}'s &f🌀&#03EAFFKinetic Overdrive! &7Radius {radius}"
+    overdrive-cooldown: "&#03EAFF🔮 &#FF686FYour &f🌀&#FF686FKinetic Energy is on cooldown for &#0EC912{time}"
     attack-points: "&7You have &b{points} &cATTACK &7points. &7Your next hit will do &b{mult}x damage."
     mining-points: "&7You have &b{level} &eMINING &7point{s}, giving you Haste level &b{level} &7for &b{seconds}s&7."
     flow-speed: "&7Now moving at +{percent}% speed!"
@@ -1185,10 +1185,10 @@ speed:
     thunderstep: "&#FEFD17🔮 &#B8FFFBYou activated &#FF686FThunder Step"
     thunderstep-cooldown: "&#FEFD17🔮 &#FF686FThunder Step is on cooldown for {time}"
     blur-armed: "&#FEFD17Your next hit will inflict Blur!"
-    blur-unarmed: "&#FEFD17Blur Unreadied, You took too long"
-    blur-used: "&#FEFD17🔮 &#B8FFFBYou have used &#FEFD17Blur &#B8FFFBon &#FEFD17{player}"
-    blur-affected: "&#FEFD17🔮 &#B8FFFBYou have been affected by &#FEFD17Blur &#B8FFFBby &#FEFD17{player}"
-    blur-cooldown: "&#FEFD17🔮 &#FFADADYour &#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}"
+    blur-unarmed: "&f🎯&#FEFD17Blur Unreadied, You took too long"
+    blur-used: "&#FEFD17🔮 &#B8FFFBYou have used &f🎯&#FEFD17Blur &#B8FFFBon &#FEFD17{player}"
+    blur-affected: "&#FEFD17🔮 &#B8FFFBYou have been affected by &f🎯&#FEFD17Blur &#B8FFFBby &#FEFD17{player}"
+    blur-cooldown: "&#FEFD17🔮 &#FFADADYour &f🎯&#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}"
     storm: "&#FEFD17🔮 &#B8FFFBYou summoned a &f🌩&#FEFD17speed storm"
     storm-group: "&#FEFD17🔮 &#B8FFFBYou have used group &f🌩&#FEFD17speed storm &#B8FFFBskill &7(radius {radius})"
     storm-cooldown: "&#FEFD17🔮 &#FFADADYour &f🌩&#FEFD17Speedy Storm &#FFADADskill is on cooldown for &#FEFD17{time}"
@@ -1215,9 +1215,9 @@ strength:
     nullify: "&#F10303🔮 &#B8FFFBYou have used &f🤺&#F10303Nullify &7(radius {radius})"
     nullify-affected: "&#F10303🔮 &#B8FFFBYou have been affected with &f🤺&#F10303Nullify &#B8FFFBby &#F10303{player}"
     nullify-cooldown: "&#F10303🔮 &cYour &f🤺&#F10303Nullify &cskill is on cooldown for &#F10303{time}"
-    chad: "&#F10303🔮 &#B8FFFBYou have activated &f⚔&#F10303Chad Strength"
-    chad-group: "&#F10303🔮 &#B8FFFBYou have used group &f⚔&#F10303Chad Strength &7(radius {radius})"
-    chad-cooldown: "&#F10303🔮 &cYour &f⚔&#F10303Chad Strength &cskill is on cooldown for &#F10303{time}"
+    chad: "&#F10303🔮 &#B8FFFBYou have activated &f👊&#F10303Chad Strength"
+    chad-group: "&#F10303🔮 &#B8FFFBYou have used group &f👊&#F10303Chad Strength &7(radius {radius})"
+    chad-cooldown: "&#F10303🔮 &cYour &f👊&#F10303Chad Strength &cskill is on cooldown for &#F10303{time}"
 
 puff: # Puff, as in Chapter 3. Cooldowns: cooldowns.bash (both Breezy Bashes share it), cooldowns.dash, cooldowns.doublejump
   clear-old-flight: true # once per player: turn off flight an older Puff left on (not for op, soulbound.flight.keep, essentials.fly)
@@ -1509,16 +1509,18 @@ supply-drops:
   despawn-minutes: 15 # gone this long after landing, loot and all
   opened-radius: 150 # who's told who opened it
   beam-height: 40
-  glow: true # the crate glows in its tier's colour
-  parachute-model: supply/parachute
-  tiers: # weight: how often (out of the total); items-min/max: how many pool entries go in a crate; model: the crate's item model (+ "_open" once opened); fullbright: lit at night
-    common: {name: "&#D9B27CSupply Drop", colour: "#D9B27C", weight: 60, items-min: 4, items-max: 7}
-    rare: {name: "&#4FE3F0Rare Supply Drop", colour: "#4FE3F0", weight: 30, items-min: 4, items-max: 7}
-    legendary: {name: "&#FFB12B&lLegendary Supply Drop", colour: "#FFB12B", weight: 10, items-min: 5, items-max: 8, fullbright: true}
-  messages: # "&" and "&#RRGGBB" work; {tier} {x} {z} {player} {time}
-    incoming: "&6📦 {tier} &eis falling near &f{x}, {z}&e!"
-    opened: "&6📦 &f{player} &ecracked open the {tier}&e!"
-    locked: "&c🔒 &7It unlocks in &f{time}"
-    label-locked: "&c🔒 &7Unlocks in &f{time}"
+  name: "&#FFB12B&lSupply Drop" # in chat, on the crate's label and as the chest's title
+  colour: "#FFB12B" # the glow, the beam and the falling trail
+  glow: true # the crate glows in that colour
+  fullbright: false # true: lit at full brightness at night
+  items-min: 4 # how many pool entries go in a crate (each at most once; /bliss supplydrop edit sets the pool)
+  items-max: 7
+  model: supply_drop # the pack's item models (assets/blissgems/items/)
+  parachute-model: supply_drop_parachute
+  messages: # "&" and "&#RRGGBB" work; {name} {x} {z} {player} {time}
+    incoming: "&6📦 {name} &eis falling near &f{x}, {z}&e!"
+    opened: "&6📦 &f{player} &ecracked open the {name}&e!"
+    locked: "&f🔒 &7It unlocks in &f{time}"
+    label-locked: "&f🔒 &7Unlocks in &f{time}"
     label-ready: "&a📦 &fRight-click to open"
     label-open: "&7Opened"

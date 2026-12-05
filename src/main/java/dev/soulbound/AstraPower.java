@@ -477,7 +477,7 @@ final class AstraPower implements Listener {
         if (gl().aimingAtEntity(p)) return; // B16: a hit on a player is Unbounded
         long left = gl().cooldownLeft(p, "daggers");
         if (left > 0) {
-            chat().cooldown(p, GEM, "daggers-cooldown", C + "🔮 " + G + "Phantom Daggers " + R + "are on cooldown for " + C + "{time}", left);
+            chat().cooldown(p, GEM, "daggers-cooldown", C + "🔮 " + "&f🔪" + G + "Phantom Daggers " + R + "are on cooldown for " + C + "{time}", left);
             return;
         }
         summon(p, energy);
@@ -509,7 +509,7 @@ final class AstraPower implements Listener {
         v.bar.addPlayer(p);
         volleys.put(p.getUniqueId(), v);
         Bukkit.getScheduler().runTaskLater(plugin, () -> follow(p, v, true), 1L);
-        chat().say(p, GEM, "daggers", C + "🔮 " + T + "You have used " + G + "Phantom Daggers");
+        chat().say(p, GEM, "daggers", C + "🔮 " + T + "You have used " + "&f🔪" + G + "Phantom Daggers");
         GemSounds.play(plugin, "astra.daggers-summon", p.getLocation());
     }
 
@@ -723,7 +723,7 @@ final class AstraPower implements Listener {
         if (gl().blurClones() != null && gl().blurClones().isClone(e.getEntity())) return;
         long left = gl().cooldownLeft(p, "daggers");
         if (left > 0) {
-            chat().cooldown(p, GEM, "unbounded-cooldown", C + "🔮 " + G + "Unbounded " + R + "is on cooldown for " + C + "{time}", left);
+            chat().cooldown(p, GEM, "unbounded-cooldown", C + "🔮 " + "&f🔪" + G + "Unbounded " + R + "is on cooldown for " + C + "{time}", left);
             return;
         }
         if (!(e.getEntity() instanceof Player host)) {
@@ -735,7 +735,7 @@ final class AstraPower implements Listener {
         if (plugin.inPantheonEvent(host)) { if (plugin.eventBlock() != null) plugin.eventBlock().say(p); return; } // never into an event
         if (plugin.astral() == null || !plugin.astral().startUnbounded(p, host)) return;
         e.setCancelled(true);
-        chat().say(p, GEM, "unbounded", C + "🔮 " + T + "You have used " + G + "Unbounded " + T + "on &2{player}", "player", chat().name(host));
+        chat().say(p, GEM, "unbounded", C + "🔮 " + T + "You have used " + "&f🔪" + G + "Unbounded " + T + "on &2{player}", "player", chat().name(host));
     }
 
     private boolean once(Player p) {
@@ -800,7 +800,7 @@ final class AstraPower implements Listener {
         if (plugin.astral() == null || !plugin.astral().startProjection(p)) return;
         endVolley(p.getUniqueId(), true, true);
         gl().cooldownStart(p, "projection", "projection", energy); // 3:45 while you're out; coming back sets its own
-        chat().say(p, GEM, "projection", C + "🔮 " + T + "You have activated &#c7c7c7Astral Projection");
+        chat().say(p, GEM, "projection", C + "🔮 " + T + "You have activated &f👻&#c7c7c7Astral Projection");
     }
 
     /** Back in the body (AstralSpectate): 2:00 for a left-click back, 2:30 after a Spook or a hit on your body. */
@@ -811,7 +811,7 @@ final class AstraPower implements Listener {
     private void astralVoid(Player p, Entity target, int energy) {
         if (gl().cooldownLeft(p, "projection") > 0) return; // shared with Projection; Chapter 3: silent
         gl().cooldownStart(p, "projection", "void", energy);
-        chat().say(p, GEM, "void", C + "🔮 " + T + "You have activated &7Astral Void");
+        chat().say(p, GEM, "void", C + "🔮 " + T + "You have activated &f👻&7Astral Void");
         GemSounds.play(plugin, "astra.astral-void", target.getLocation());
         voids.add(new VoidZone(p.getUniqueId(), target.getLocation().clone(), System.currentTimeMillis() + (long) (cfg("void.seconds", 120) * 1000)));
         pulse(voids.get(voids.size() - 1));

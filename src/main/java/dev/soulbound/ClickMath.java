@@ -21,6 +21,25 @@ final class ClickMath {
         return entityDistance != null && entityDistance > reach;
     }
 
+    /**
+     * The gems whose Tier 2 main-hand left-click is a power: Fire's Fireball, Wealth's Item Lock, Speed's Blur, Puff's
+     * group Breezy Bash, Astra's daggers, Life's Heart Drainer, Flux's beam (Strength's Nullify is routed before this).
+     * Any other gem's left-click is just a swing.
+     */
+    static boolean leftClickPower(GemType type) {
+        if (type == null) return false;
+        return switch (type) {
+            case STRENGTH, FIRE, WEALTH, SPEED, PUFF, ASTRA, LIFE, FLUX -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * One right-click on a mob can reach us twice (the entity click, then a right-click in the air in the same or the
+     * next tick): the second is the same click when it comes within {@link #SWING_WINDOW} ticks of the first.
+     */
+    static boolean sameClick(Integer lastTick, int tick) { return lastTick != null && tick - lastTick >= 0 && tick - lastTick <= SWING_WINDOW; }
+
     /** The player's attack reach: the entity interaction range attribute, or vanilla's 3 when there's none. */
     static double reach(Double attribute) { return attribute == null || attribute <= 0 ? 3.0 : attribute; }
 

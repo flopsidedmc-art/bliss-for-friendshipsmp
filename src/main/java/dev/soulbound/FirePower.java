@@ -253,7 +253,7 @@ final class FirePower implements Listener {
         double percent = c == null ? 0 : c.percent;
         stopCharge(p.getUniqueId());
         gl().cooldownStart(p, "fireball", "fireball", energy);
-        chat().say(p, GEM, "fireball", C + "🔮 &#B8FFFBYou have launched a " + C + "fireball!");
+        chat().say(p, GEM, "fireball", C + "🔮 &#B8FFFBYou have launched a &f🧨" + C + "fireball!");
         Vector dir = p.getEyeLocation().getDirection().normalize();
         LargeFireball fb = p.launchProjectile(LargeFireball.class, dir.clone().multiply(cfg("fireball.speed", 4)));
         fb.setDirection(dir.clone().multiply(0.1));
@@ -331,8 +331,8 @@ final class FirePower implements Listener {
             return;
         }
         gl().cooldownStart(p, "fireball", "meteor", energy);
-        if (v instanceof Player o) chat().say(o, GEM, "meteor-affected", C + "🔮 {player} &#B8FFFBis raining a " + C + "Meteor Shower &#B8FFFBon you!", "player", chat().name(p));
-        chat().say(p, GEM, "meteor", C + "🔮 &#B8FFFBYou have summoned a " + C + "Meteor Shower &#B8FFFBon {player}!", "player", chat().name(v));
+        if (v instanceof Player o) chat().say(o, GEM, "meteor-affected", C + "🔮 {player} &#B8FFFBis raining a &f🧨" + C + "Meteor Shower &#B8FFFBon you!", "player", chat().name(p));
+        chat().say(p, GEM, "meteor", C + "🔮 &#B8FFFBYou have summoned a &f🧨" + C + "Meteor Shower &#B8FFFBon {player}!", "player", chat().name(v));
         int count = Math.max(1, (int) cfg("meteor.count", 60));
         long gap = Math.max(1, Math.round(cfg("meteor.gap-seconds", 0.5) * 20));
         chat().tagDeath(v, p, plugin.getConfig().getString("fire.meteor.death-message", "%s was caught in %s's meteor shower"), count * gap * 50 + 5000);

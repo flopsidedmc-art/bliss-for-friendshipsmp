@@ -328,7 +328,7 @@ class FluxTest {
         int i = m.indexOf("if (type == GemType.FLUX) {");
         String lore = m.substring(i, m.indexOf("m.setLore(", i));
         for (String s : List.of("EVERYTHING IS A FLUCTUATION", "Flow State", "Shocking Chance", "Tireless", "Conduction", "Charged",
-                "Kinetic Burst", "☄ ENERGY BEAM", "☄ GROUND", "🌀 KINETIC OVERDRIVE"))
+                "Kinetic Burst", "☄ §bENERGY BEAM", "☄ §bGROUND", "🌀 §bKINETIC OVERDRIVE"))
             assertTrue(lore.contains(s), s);
         assertTrue(lore.contains("if (tier >= 2) lore.add(\"§7— Charged\");"), "Charged is Tier 2 only");
         assertFalse(lore.contains("OVERCHARGE"), "not a power of its own in Chapter 3");

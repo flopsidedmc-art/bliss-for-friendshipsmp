@@ -770,7 +770,7 @@ public class GemListener implements Listener {
             plugin.strength().chad(p, energy, targetedEntity(p, 5));
             return;
         }
-        if (left && type != GemType.FIRE && type != GemType.WEALTH && type != GemType.PUFF && type != GemType.ASTRA && type != GemType.LIFE && type != GemType.FLUX) return;
+        if (left && !ClickMath.leftClickPower(type)) return; // Speed is on the list: Blur is its left-click
 
         // Fire (Chapter 3, FirePower): Fireball [Left-click x2] + Cozy Campfire [Right-click a block], Tier 2
         if (type == GemType.FIRE) {
@@ -800,7 +800,7 @@ public class GemListener implements Listener {
                 if (right) plugin.chat().needTier2(p, "speed", "&#FEFD17");
                 return;
             }
-            if (left) { plugin.speed().armBlur(p, energy); return; }
+            if (left) { if (!aimingAtEntity(p)) plugin.speed().armBlur(p, energy); return; } // B16: a hit is the hit Blur lands on
             if (right) plugin.speed().storm(p, energy, targetedEntity(p, 5));
             return;
         }
@@ -838,9 +838,13 @@ public class GemListener implements Listener {
         }
 
         // Flux routing (Chapter 3): Energy Beam [Left-click] (T2). Ground is a hit (FluxPower), Kinetic Overdrive a
-        // right-click on an entity (onEntityInteract), Q charges (onDrop). Kinetic Burst (ability) is offhand-only.
+        // right-click on an entity (onEntityInteract, or here when one is under the crosshair), Q charges (onDrop). Kinetic Burst (ability) is offhand-only.
         if (type == GemType.FLUX) {
             if (tier >= 2 && left) fluxFire(p, energy);
+            else if (tier >= 2 && right) { // Kinetic Overdrive, when the entity click didn't come (FluxPower drops the double)
+                LivingEntity at = entityInReach(p);
+                if (at != null && plugin.flux() != null && !plugin.eventRefuses(p, "overdrive-speed")) plugin.flux().overdrive(p, at, energy);
+            }
             return;
         }
 

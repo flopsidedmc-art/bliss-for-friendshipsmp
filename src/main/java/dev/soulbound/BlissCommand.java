@@ -359,9 +359,7 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
                     : n == 3 && (a[1].equalsIgnoreCase("add") || a[1].equalsIgnoreCase("remove")) ? players(typed) : List.of();
             case "pedestal" -> n == 2 ? filter(List.of("activate", "deactivate"), typed) : List.of();
             case "supplydrop" -> n == 2 ? filter(SUPPLY_SUBS, typed)
-                    : n == 3 && (a[1].equalsIgnoreCase("call") || a[1].equalsIgnoreCase("edit")) && plugin.supply() != null
-                    ? filter(a[1].equalsIgnoreCase("call") ? concat(plugin.supply().tiers(), "random") : plugin.supply().tiers(), typed)
-                    : n == 4 && a[1].equalsIgnoreCase("call") ? filter(List.of("here"), typed) : List.of();
+                    : n == 3 && a[1].equalsIgnoreCase("call") ? filter(List.of("here"), typed) : List.of();
             case "landprotect" -> n == 2 ? filter(List.of("pos1", "pos2", "add", "remove", "list"), typed)
                     : n == 3 && a[1].equalsIgnoreCase("remove") && plugin.getConfig().isConfigurationSection("land.protected")
                     ? filter(new ArrayList<>(plugin.getConfig().getConfigurationSection("land.protected").getKeys(false)), typed) : List.of();
@@ -449,33 +447,31 @@ public class BlissCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(ChatColor.GOLD + "/bliss landprotect <pos1|pos2|add <name>|remove <name>|list>" + ChatColor.GRAY + " — boxes Crisp and Vortex leave alone");
         s.sendMessage(ChatColor.GOLD + "/bliss starter <give <player>|reset <player|all>>" + ChatColor.GRAY + " — starter gems");
         s.sendMessage(ChatColor.GOLD + "/bliss build <create <name> [size]|save <name>|paste <name>|list|exit>");
-        s.sendMessage(ChatColor.GOLD + "/bliss supplydrop <call [tier|random] [here]|edit <tier>|list|clear|next>" + ChatColor.GRAY + " — crates of gear");
+        s.sendMessage(ChatColor.GOLD + "/bliss supplydrop <call [here]|edit|list|clear|next>" + ChatColor.GRAY + " — crates of gear");
         s.sendMessage(ChatColor.GOLD + "/bliss flux <show|maxwatts|resetwatts|startcharging|stopcharging> [player]" + ChatColor.GRAY + " | "
                 + ChatColor.GOLD + "watts|charge <n> [player]" + ChatColor.GRAY + " | " + ChatColor.GOLD + "resetcharge <player|all>");
     }
 
     static final List<String> SUPPLY_SUBS = List.of("call", "edit", "list", "clear", "next");
 
-    /** /bliss supplydrop: send one in (random tier and spot, or a tier, or above you), edit a tier's gear, list, clear. */
+    /** /bliss supplydrop: send one in (a random spot, or above you), edit the gear, list, clear. */
     private void supplyDrop(CommandSender s, String[] a) {
         SupplyDrops sd = plugin.supply();
         String sub = a.length < 2 ? "" : a[1].toLowerCase();
         if (sd == null || !SUPPLY_SUBS.contains(sub)) {
-            s.sendMessage(ChatColor.YELLOW + "Usage: /bliss supplydrop <call [tier|random] [here]|edit <tier>|list|clear|next>");
+            s.sendMessage(ChatColor.YELLOW + "Usage: /bliss supplydrop <call [here]|edit|list|clear|next>");
             return;
         }
         switch (sub) {
             case "call" -> {
-                boolean here = a.length >= 4 && a[3].equalsIgnoreCase("here");
+                boolean here = a.length >= 3 && a[2].equalsIgnoreCase("here");
                 if (here && !(s instanceof Player)) { s.sendMessage("Players only for 'here'."); return; }
-                String why = sd.call(a.length >= 3 ? a[2] : null, here ? ((Player) s).getLocation() : null);
+                String why = sd.call(here ? ((Player) s).getLocation() : null);
                 s.sendMessage(why == null ? ChatColor.GREEN + "Supply drop on its way." : ChatColor.RED + why);
             }
             case "edit" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("Players only."); return; }
-                if (a.length < 3) { s.sendMessage(ChatColor.YELLOW + "Usage: /bliss supplydrop edit <" + String.join("|", sd.tiers()) + ">"); return; }
-                String why = sd.openEditor(p, a[2]);
-                if (why != null) s.sendMessage(ChatColor.RED + why);
+                sd.openEditor(p);
             }
             case "list" -> {
                 List<String> lines = sd.describe();

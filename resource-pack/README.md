@@ -6,18 +6,20 @@ pack is needed. It replaces the old `Relay-Temporal-Pack.zip` overlay and alread
 gems and the Prismatic Edge (`blissgems:prismatic_edge`: an iridescent greatsword, held bigger than a normal sword;
 the plugin sets it as the Edge's item model). The menu icon (`pack.png`) is the Prismatic Edge.
 
-Current SHA-1: `a55f49d6b86114177f973860d840ae437175ec0d`. The plugin doesn't send the pack, so nothing in it stores the
+Current SHA-1: `dae8da529e294cf4d7d124c136fbb87506aca8a1`. The plugin doesn't send the pack, so nothing in it stores the
 hash; if your `server.properties` sets `resource-pack-sha1`, put this value there.
 
 ## Chat emoji and supply drops
 
 | What | Files | Used as |
 |---|---|---|
-| Chat emoji | `assets/blissgems/textures/font/emoji/*.png` (16x16, shown 8 high), 28 bitmap providers at the front of `assets/minecraft/font/default.json` | 🔮 🔺 🤺 ☁ 🍀 💘 💖 🌩 🧨 ⚔ 💸 🔪 👻 ☄ 🥾 ⏫ 🌀 🎯 ⚡ ☠ ⛓ 🔒 ❌ ⭐ 🌟 📦 drawn as pixel art instead of the font's plain shapes; 🧑 and 🤼 use the existing solo and group icons. 🔮 🔺 💘 ☠ ⛓ ☄ 🌀 ⚡ are greys, so the text colour before them tints them (each gem's own 🔮); the rest keep their colours after `&f` |
-| Supply crates | `assets/blissgems/items/supply/crate_<tier>[_open].json`, `models/item/supply/`, `textures/item/supply/` | `blissgems:supply/crate_common`, `crate_rare`, `crate_legendary` and their `_open` versions (lid up, the inside showing). The legendary crate's rune pulses (animated) |
-| Parachute | `items/supply/parachute.json`, `models/item/supply/parachute.json`, `textures/item/supply/parachute.png`, `cord.png` | `blissgems:supply/parachute`, scaled x3 over a falling crate |
+| Gem crystals | `gems/icons/tier2.png`, `tier1.png` | 🔮 is the Tier 2 crystal and 🔺 the Tier 1 crystal. Both are grey, so the gem's colour written before them tints them. A chat line about your own power shows your gem's tier |
+| Power icons | the action bar's own icons in `gems/icons/` and `minecraft:font/lock.png` | 🤺 Frailer/Nullify (muscle), 👊 Chad Strength (giga), 🧨 Fireball/Meteor Shower, 🥾 Cozy Campfire/Crisp, 🍀 Unfortunate/Item Lock, 💸 Rich Rush/Amplification, 🎯 Blur (injection), 🌩 Speedy Storm (bolt), ☁ Breezy Bash (fist), ⏫ Dash (arrow), 🔪 Daggers/Unbounded, 👻 Projection/Void, 💘 Heart Drainer/Heart Lock, 💖 Life Circle/Precinct/Vortex (rose), ☄ Energy Beam/Ground, 🌀 Kinetic Overdrive (domain), 🔒 the padlock, 🧑 solo, 🤼 group. Written after `&f`, so they keep their colours |
+| Drawn emoji | `assets/blissgems/textures/font/emoji/*.png` | ☠ ⛓ ⚡ ⚔ ❌ ⭐ 🌟 📦: the pack has no art for these |
+| Supply drop | `items/supply_drop.json`, `supply_drop_parachute.json`, `textures/item/supply_drop/` | Your crate and parachute. The parachute sits on the crate's own spot and scale (its cords start at the crate's corners) |
 
-Rebuild with `tools/pack/chat_emoji.py <pack_dir>` and `tools/pack/supply_drop_assets.py <pack_dir>` on the unzipped pack, then zip it.
+The providers sit at the front of `assets/minecraft/font/default.json`, ahead of unifont. Rebuild them with
+`tools/pack/chat_emoji.py <pack_dir>` on the unzipped pack, then zip it.
 Not verified in a Minecraft client.
 
 The notes below describe the parts it took over from the overlay.

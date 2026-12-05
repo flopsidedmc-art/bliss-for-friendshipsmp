@@ -313,11 +313,11 @@ final class WealthPower implements Listener {
         }
         if (plugin.amplification() == null) return;
         gl().cooldownStart(p, "richrush", "amp", energy);
-        chat().say(p, GEM, "amplification", C + "🔮 &#B8FFFBYou have used " + C + "Amplification &#B8FFFBon " + C + "{player}", "player", chat().name(target));
+        chat().say(p, GEM, "amplification", C + "🔮 &#B8FFFBYou have used &f💸" + C + "Amplification &#B8FFFBon " + C + "{player}", "player", chat().name(target));
         Location at = target.getLocation();
         rings(at, false);
         for (Player o : plugin.amplification().cast(p, at, cfg("amplification.radius", 2.5), (int) cfg("amplification.seconds", 50)))
-            if (!o.equals(p)) chat().say(o, GEM, "amplification-affected", C + "🔮 &#B8FFFBYou have been affected with " + C + "Amplification &#B8FFFBby " + C + "{player}", "player", chat().name(p));
+            if (!o.equals(p)) chat().say(o, GEM, "amplification-affected", C + "🔮 &#B8FFFBYou have been affected with &f💸" + C + "Amplification &#B8FFFBby " + C + "{player}", "player", chat().name(p));
     }
 
     // ------------------------------------------------------------------ the look

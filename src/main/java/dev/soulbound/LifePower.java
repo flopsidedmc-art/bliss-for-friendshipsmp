@@ -180,12 +180,12 @@ final class LifePower implements Listener {
     void heartDrainer(Player p, int energy) {
         long left = gl().cooldownLeft(p, "heartdrainer");
         if (left > 0) {
-            chat().cooldown(p, GEM, "heart-drainer-cooldown", C + "🔮 &cYour &8💘" + C + "Heart Drainer &cskill is on cooldown for " + C + "{time}", left);
+            chat().cooldown(p, GEM, "heart-drainer-cooldown", C + "🔮 &cYour &f💘" + C + "Heart Drainer &cskill is on cooldown for " + C + "{time}", left);
             return;
         }
         gl().cooldownStart(p, "heartdrainer", "heartdrainer", energy);
         double r = LifeMath.drainerRadius(cfg("heart-drainer.radius", 3), energy);
-        chat().say(p, GEM, "heart-drainer", C + "🔮 " + T + "You used &8💘" + C + "Heart Drainer");
+        chat().say(p, GEM, "heart-drainer", C + "🔮 " + T + "You used &f💘" + C + "Heart Drainer");
         GemSounds.play(plugin, "life.heart-drainer", p.getLocation());
         rings(p.getLocation(), r);
         double amount = Math.max(0, cfg("heart-drainer.max-health", 4));
@@ -198,7 +198,7 @@ final class LifePower implements Listener {
             if (v instanceof Player o && (gl().isTrusted(p, o) || o.getGameMode() == GameMode.SPECTATOR)) continue; // Chapter 3: friends are skipped
             if (!apply(v, DRAIN, -amount, ms)) continue;
             if (v instanceof Player o)
-                chat().say(o, GEM, "heart-drainer-affected", C + "🔮 &0💘" + T + "Your heart count has been reduced by &e{hearts} hearts "
+                chat().say(o, GEM, "heart-drainer-affected", C + "🔮 &f💘" + T + "Your heart count has been reduced by &e{hearts} hearts "
                         + T + "for " + C + "{seconds} seconds " + T + "by " + C + "{player}", "hearts", hearts, "seconds", secs, "player", chat().name(p));
         }
     }
@@ -218,7 +218,7 @@ final class LifePower implements Listener {
         if (v instanceof Player o && gl().isTrusted(p, o)) { chat().ally(p, GEM); return; }
         long left = gl().cooldownLeft(p, "heartdrainer");
         if (left > 0) {
-            chat().cooldown(p, GEM, "heart-lock-cooldown", C + "🔮 &cYour &8💘" + C + "Heart Lock &cskill is on cooldown for " + C + "{time}", left);
+            chat().cooldown(p, GEM, "heart-lock-cooldown", C + "🔮 &cYour &f💘" + C + "Heart Lock &cskill is on cooldown for " + C + "{time}", left);
             return;
         }
         gl().cooldownStart(p, "heartdrainer", "heartlock", energy);
@@ -226,7 +226,7 @@ final class LifePower implements Listener {
         clear(v, CIRCLE); // a circle lets go of anyone locked (Chapter 3)
         a.removeModifier(key(LOCK)); // locked again: at what they have now
         apply(v, LOCK, LifeMath.lockAmount(v.getHealth(), a.getValue()), ms);
-        chat().say(p, GEM, "heart-lock", C + "🔮 " + T + "You used &8💘" + C + "Heart Lock " + T + "on " + C + "{player}", "player", chat().name(v));
+        chat().say(p, GEM, "heart-lock", C + "🔮 " + T + "You used &f💘" + C + "Heart Lock " + T + "on " + C + "{player}", "player", chat().name(v));
         if (v instanceof Player o)
             chat().say(o, GEM, "heart-lock-affected", C + "🔮 " + T + "Your heart count has been locked for " + C + "{seconds} seconds " + T + "by " + C + "{player}",
                     "seconds", String.valueOf(ms / 1000), "player", chat().name(p));

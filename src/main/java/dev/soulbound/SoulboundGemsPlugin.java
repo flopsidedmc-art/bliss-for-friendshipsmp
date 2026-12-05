@@ -402,6 +402,31 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         if (gold != null) gold.shutdown(); // every repurpose finishes, every ritual stops, gold.yml saved
     }
 
+    /** Migration 28: the messages that gained (or changed) a power icon, with the default they had before. */
+    static final String[][] ICON_MESSAGES_28 = {
+            {"fire.messages.fireball", "&#FE8120🔮 &#B8FFFBYou have launched a &#FE8120fireball!"},
+            {"fire.messages.meteor", "&#FE8120🔮 &#B8FFFBYou have summoned a &#FE8120Meteor Shower &#B8FFFBon {player}!"},
+            {"fire.messages.meteor-affected", "&#FE8120🔮 {player} &#B8FFFBis raining a &#FE8120Meteor Shower &#B8FFFBon you!"},
+            {"wealth.messages.amplification", "&#0EC912🔮 &#B8FFFBYou have used &#0EC912Amplification &#B8FFFBon &#0EC912{player}"},
+            {"wealth.messages.amplification-affected", "&#0EC912🔮 &#B8FFFBYou have been affected with &#0EC912Amplification &#B8FFFBby &#0EC912{player}"},
+            {"flux.messages.beam-cooldown", "&#03EAFF🔮 &#FF686FYour Energy Beam is on cooldown for &#0EC912{time}"},
+            {"flux.messages.ground-used", "&#03EAFF🔮 You have used Ground on &#0EC912{target}"},
+            {"flux.messages.ground-affected", "&#03EAFF🔮 You have been affected with Ground by &#0EC912&b{caster}"},
+            {"flux.messages.ground-cooldown", "&#03EAFF🔮 &#FF686FYour Ground is on cooldown for &#0EC912{time}"},
+            {"flux.messages.overdrive", "&#03EAFF🔮 You have activated Kinetic Overdrive!"},
+            {"flux.messages.overdrive-affected", "&#03EAFF🔮 You have been affected with {caster}'s Kinetic Overdrive! &7Radius {radius}"},
+            {"flux.messages.overdrive-cooldown", "&#03EAFF🔮 &#FF686FYour Kinetic Energy is on cooldown for &#0EC912{time}"},
+            {"speed.messages.blur-unarmed", "&#FEFD17Blur Unreadied, You took too long"},
+            {"speed.messages.blur-used", "&#FEFD17🔮 &#B8FFFBYou have used &#FEFD17Blur &#B8FFFBon &#FEFD17{player}"},
+            {"speed.messages.blur-affected", "&#FEFD17🔮 &#B8FFFBYou have been affected by &#FEFD17Blur &#B8FFFBby &#FEFD17{player}"},
+            {"speed.messages.blur-cooldown", "&#FEFD17🔮 &#FFADADYour &#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}"},
+            {"strength.messages.chad", "&#F10303🔮 &#B8FFFBYou have activated &f⚔&#F10303Chad Strength"},
+            {"strength.messages.chad-group", "&#F10303🔮 &#B8FFFBYou have used group &f⚔&#F10303Chad Strength &7(radius {radius})"},
+            {"strength.messages.chad-cooldown", "&#F10303🔮 &cYour &f⚔&#F10303Chad Strength &cskill is on cooldown for &#F10303{time}"},
+            {"supply-drops.messages.locked", "&c🔒 &7It unlocks in &f{time}"},
+            {"supply-drops.messages.label-locked", "&c🔒 &7Unlocks in &f{time}"},
+    };
+
     /**
      * Balance 2: ability hits pierce armour, and the Heretic's weakest numbers go up. A server still on the old
      * defaults gets the new ones once; numbers someone changed are left alone.
@@ -409,7 +434,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 27) return;
+        if (version >= 28) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -589,7 +614,13 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             }
             if (c.getDouble("energy.broken.max-damage", 0) == 40.0) c.set("energy.broken.max-damage", 0.0);
         }
-        c.set("balance-version", 27);
+        if (version < 28) { // the pack's own icons in chat: a message still on its old default gets the new one
+            int n = 0;
+            for (String[] m : ICON_MESSAGES_28)
+                if (m[1].equals(c.getString(m[0])) && c.getDefaults() != null && c.getDefaults().getString(m[0]) != null) { c.set(m[0], c.getDefaults().getString(m[0])); n++; }
+            if (n > 0) changed.add(n + " chat lines now show the pack's power icons");
+        }
+        c.set("balance-version", 28);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

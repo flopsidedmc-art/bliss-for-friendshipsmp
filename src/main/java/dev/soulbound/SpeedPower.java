@@ -201,7 +201,7 @@ final class SpeedPower implements Listener {
     /** Left-click with the Tier 2 gem in your main hand (not on an entity): your next hit within 5 s inflicts Blur. */
     void armBlur(Player p, int energy) {
         long left = gl().cooldownLeft(p, "blur");
-        if (left > 0) { chat().cooldown(p, GEM, "blur-cooldown", C + "🔮 &#FFADADYour &#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}", left); return; }
+        if (left > 0) { chat().cooldown(p, GEM, "blur-cooldown", C + "🔮 &#FFADADYour &f🎯&#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}", left); return; }
         if (plugin.eventRefuses(p, "blur")) return;
         long until = System.currentTimeMillis() + (long) (cfg("blur.armed-seconds", 5) * 1000);
         armedUntil.put(p.getUniqueId(), until);
@@ -211,7 +211,7 @@ final class SpeedPower implements Listener {
             Long u = armedUntil.get(p.getUniqueId());
             if (u == null || u != until) return; // used, or armed again
             armedUntil.remove(p.getUniqueId());
-            if (p.isOnline()) chat().say(p, GEM, "blur-unarmed", C + "Blur Unreadied, You took too long"); // B19: "Unredied"
+            if (p.isOnline()) chat().say(p, GEM, "blur-unarmed", "&f🎯" + C + "Blur Unreadied, You took too long"); // B19: "Unredied"
         }, Math.max(1, (long) (cfg("blur.armed-seconds", 5) * 20)));
     }
 
@@ -229,8 +229,8 @@ final class SpeedPower implements Listener {
         ItemStack hand = p.getInventory().getItemInMainHand();
         int energy = plugin.gems().isGem(hand) ? plugin.gems().getEnergy(hand) : 5;
         gl().cooldownStart(p, "blur", energy);
-        chat().say(v instanceof Player ? (Player) v : null, GEM, "blur-affected", C + "🔮 &#B8FFFBYou have been affected by " + C + "Blur &#B8FFFBby " + C + "{player}", "player", chat().name(p));
-        chat().say(p, GEM, "blur-used", C + "🔮 &#B8FFFBYou have used " + C + "Blur &#B8FFFBon " + C + "{player}", "player", chat().name(v));
+        chat().say(v instanceof Player ? (Player) v : null, GEM, "blur-affected", C + "🔮 &#B8FFFBYou have been affected by &f🎯" + C + "Blur &#B8FFFBby " + C + "{player}", "player", chat().name(p));
+        chat().say(p, GEM, "blur-used", C + "🔮 &#B8FFFBYou have used &f🎯" + C + "Blur &#B8FFFBon " + C + "{player}", "player", chat().name(v));
         blurring.add(v.getUniqueId());
         double[][] spots = SpeedMath.BLUR_SPOTS;
         double[] dmg = SpeedMath.blurDamage(plugin.getConfig().getDoubleList("speed.blur.damage"));

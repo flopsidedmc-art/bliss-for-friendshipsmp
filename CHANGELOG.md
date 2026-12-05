@@ -1,3 +1,115 @@
+# Blur and Kinetic Overdrive fixed, the pack's art in chat, and your supply drop
+
+## What changed
+
+### Blur works again
+- **The bug:** a left-click with a gem goes through a filter that lists the gems with a left-click power. When Blur became a left-click power (left-click to arm it, then hit), Speed was never added to that list. So every Speed left-click stopped there and Blur never armed.
+- **The fix:** the list is now one function (`ClickMath.leftClickPower`) and Speed is on it. Blur arms on a left-click that isn't on a mob or player in reach; the hit that follows is the Blur.
+- **Why the tests missed it:** they checked the arming line, not that a left-click could reach it. Both are checked now.
+
+### Kinetic Overdrive: a second way in
+- **What I found:** reading the code, the entity right-click routing looks right, and I couldn't find a definite cause.
+- **What I changed:** a right-click with the Tier 2 Flux gem while a mob or player is under your crosshair (within reach) now also fires Overdrive. Before, only the entity-click event could, so if that event never arrives Overdrive still fires. When both arrive for one click, the second is dropped (`ClickMath.sameClick`, one tick), so it never fires twice or shows "on cooldown" straight after.
+- **If it still doesn't work, please tell me:**
+  - whether you get the "You have activated Kinetic Overdrive!" line at all;
+  - the gem's tier and energy;
+  - whether you were right-clicking a player or a mob.
+
+### Chat emoji use the pack's own art
+- **The crystal is the gem:** 🔮 is now the pack's Tier 2 crystal (`gems/icons/tier2.png`) and 🔺 the Tier 1 crystal (`tier1.png`). Both are grey, so the gem colour before them tints them: a red crystal for Strength, cyan for Flux and so on.
+- **It follows your tier:** a line about your own power shows your gem's tier. With a Tier 1 Speed gem, Thunder Step's line shows 🔺. A line about someone else's power ("affected by Blur") keeps the Tier 2 crystal.
+- **Each power's icon is the action bar's icon:**
+
+  | Emoji | Power | Pack art |
+  |---|---|---|
+  | ⏫ | Dash | `puff_arrow.png` (there is no `dash.png`; this is the action bar's Dash icon) |
+  | ☁ | Breezy Bash | `puff_fist.png` |
+  | 🎯 | Blur | `speed_injection.png` |
+  | 🌩 | Speedy Storm | `speed_bolt.png` |
+  | 🤺 | Frailer, Nullify | `strength_muscle.png` |
+  | 👊 | Chad Strength | `strength_giga.png` |
+  | 🧨 | Fireball, Meteor Shower | `fire_fireball.png` |
+  | 🥾 | Cozy Campfire, Crisp | `firecampfire.png` |
+  | 🍀 | Unfortunate, Item Lock | `wealth_clover.png` |
+  | 💸 | Rich Rush, Amplification | `wealth_money.png` |
+  | 🔪 | Phantom Daggers, Unbounded | `astradagger.png` |
+  | 👻 | Astral Projection, Astral Void | `astraprojection.png` |
+  | 💘 | Heart Drainer, Heart Lock | `life_heart.png` |
+  | 💖 | Life Circle, Privilege Precinct, Vitality Vortex | `life_rose.png` |
+  | ☄ | Energy Beam, Ground | `flux_beam.png` |
+  | 🌀 | Kinetic Overdrive | `flux_domain.png` |
+  | 🔒 | the crate's lock | `minecraft:font/lock.png` |
+
+- **Lines that gained an icon:** Blur (used, affected, cooldown, unreadied), Energy Beam and Ground, Kinetic Overdrive, Fireball, Meteor Shower, Amplification, Phantom Daggers, Unbounded, Astral Projection and Astral Void.
+- **Abilities keep just the crystal:** the crystal is the ability's own icon on the action bar.
+- **Colour fixes:** Minecraft tints a glyph by its text colour, so the full-colour icons are written after `&f`:
+  - Heart Drainer's dark `&8💘` and `&0💘` are now `&f💘`;
+  - the lore's coloured 💘 💖 ☄ 🌀 moved their colour to after the icon;
+  - the crate's `&c🔒` is now `&f🔒`.
+- **Chad Strength:** its ⚔ is now 👊 (the giga fist), so ⚔ elsewhere (other plugins, chat) doesn't turn into a fist.
+- **Mythic lore:** Bloodsaws and Bloodlinking show the pack's own icons.
+- **Still drawn:** only ☠ ⛓ ⚡ ⚔ ❌ ⭐ 🌟 📦, which have no pack art. My other drawings are gone.
+- **Your config:** a message still on its old default is updated once (balance migration 28, 21 lines). A message you edited is left alone.
+
+### Supply drops: your art, one crate
+- **The pack is yours:** it's built from the pack you uploaded, so your `supply_drop` crate, `supply_drop_parachute`, the Prismatic Edge model and `pack.mcmeta` are all as you made them. My tiered crates and parachute are gone, and so is `tools/pack/supply_drop_assets.py`.
+- **The parachute sits on the crate:** your parachute's cords start at the crate's corners. It now spawns on the crate's own spot at scale 1, not 3× size and 2.4 blocks up. It sways a little less (0.06 rad) so the cords stay on the corners.
+- **No tiers:** one crate, one loot pool, one name and colour.
+  - `supply-drops.tiers` is replaced by `name`, `colour`, `fullbright`, `items-min` (4), `items-max` (7), `model` (`supply_drop`) and `parachute-model` (`supply_drop_parachute`).
+  - `{tier}` in the messages is now `{name}`.
+  - The crate keeps its model when opened (there's no open model).
+  - A small light rises from the lamp on the lid.
+- **Commands:** `/bliss supplydrop call [here]`, `/bliss supplydrop edit` (no tier), `list`, `clear`, `next`.
+- **Your saved gear:** a `supplydrops.yml` from the tiered version puts every tier's items into the one pool. If you never edited them, that's all three starter sets mixed; edit the pool to trim it.
+- **New starter pool** (only when there's no `supplydrops.yml` loot yet): enchanted diamond armour and tools, a netherite "Airdrop Cleaver", a totem, golden apples, pearls, XP, a Bottle of Energy and a Repair Kit.
+
+## Files
+- `ClickMath.java`: `leftClickPower` (the gems with a left-click power, Speed included) and `sameClick` (one right-click, two events).
+- `GemListener.java`: the left-click filter uses `leftClickPower`; Blur arms only off-target; Kinetic Overdrive also fires from a right-click with an entity under the crosshair.
+- `FluxPower.java`: Overdrive drops the second event of one click; the watts, Kinetic Burst and cooldown lines pick the tier crystal; the beam, Ground and Overdrive lines have their icons.
+- `GemChat.java`: `forTier`, `crystalTier` and `crystal`, so every gem line shows the reader's tier crystal.
+- `SpeedPower.java`, `FirePower.java`, `WealthPower.java`, `AstraPower.java`, `LifePower.java`, `StrengthPower.java`: the power icons in the default lines, `&f💘`, and 👊 for Chad Strength.
+- `GemManager.java`: lore icons written after `§f`; the pack's Bloodsaws and Bloodlinking icons.
+- `SoulboundGemsPlugin.java`: balance migration 28 (`ICON_MESSAGES_28`).
+- `SupplyDrops.java`: one crate (no tiers), your models, the parachute on the crate's spot, the merged pool from a tiered save, the new starter pool.
+- `SupplyMath.java`: `pickTier` removed.
+- `BlissCommand.java`: `supplydrop call [here]` and `edit` without a tier.
+- `config.yml`: the message icons; `supply-drops` without tiers.
+- `tools/pack/chat_emoji.py`: maps the emoji to the pack's art; draws only what has no art. `tools/pack/supply_drop_assets.py`: deleted.
+- `resource-pack/Solstice-SMP-Pack.zip`: your upload plus the new font providers and the eight drawn glyphs. SHA-1 `dae8da529e294cf4d7d124c136fbb87506aca8a1`.
+- `resource-pack/README.md`: the new SHA-1 and the emoji table.
+- Tests:
+  - `ChatIconTest.java` (new);
+  - `ClickTest.java`: Blur's filter, Overdrive's single fire;
+  - `SupplyDropTest.java`: one crate, your models, the pack's emoji;
+  - `SpeedTest.java`, `FluxTest.java` and `DamageParityTest.java`: updated for the new wording and migration 28.
+
+## Tested
+- `mvn -B -o clean package`: 450 tests, 0 failures.
+- The pack: every font provider points at a file that exists in the zip, and 🔮 comes before unifont.
+
+## Not tested
+- Nothing in game or in a Minecraft client.
+- **Kinetic Overdrive:** I didn't find a definite cause, so this is a second way in, not a proven fix.
+- The look of your parachute on the crate while falling, and the glyphs at chat size.
+
+## In-game test plan
+1. **Blur:**
+   - With a Tier 2 Speed gem in the main hand, left-click the air: "Your next hit will inflict Blur!".
+   - Hit a mob within 5 s: four clone strikes.
+2. **Kinetic Overdrive:**
+   - With a Tier 2 Flux gem in the main hand, right-click a mob: "🌀 You have activated Kinetic Overdrive!" once (not followed by "on cooldown"), and the rings.
+   - Try a player too.
+3. **The crystals:**
+   - Use Thunder Step with a Tier 1 Speed gem: the line starts with a yellow Tier 1 crystal.
+   - With Tier 2: a yellow Tier 2 crystal.
+   - Each gem's crystal should be in its own colour.
+4. **The icons:** Dash shows the arrow, Blur the injection, Overdrive the blue domain, and Heart Drainer a pink heart (not black).
+5. **Supply drop:**
+   - Run `/bliss supplydrop call here`. The parachute's cords should meet the crate's corners while it falls.
+   - It lands, counts down, and opens on a right-click.
+   - Run `/bliss supplydrop edit`, change the items, close, and call another.
+
 # Chat emoji textures, and supply drops
 
 ## What changed

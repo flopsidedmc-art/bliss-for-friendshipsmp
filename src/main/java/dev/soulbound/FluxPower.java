@@ -122,6 +122,7 @@ final class FluxPower implements Listener {
     private final Map<UUID, Integer> stunned = new HashMap<>(); // entity -> the tick its stun ends
     private final Map<UUID, DeathTag> deathTags = new HashMap<>();
     private final Map<UUID, Long> cdTold = new HashMap<>(); // cooldown messages: at most one a second
+    private final Map<UUID, Integer> overdriveTick = new HashMap<>(); // one right-click on a mob, two events (ClickMath.sameClick)
     private final Map<UUID, Integer> depositTick = new HashMap<>(); // one right-click deposit a tick (main and off hand both fire)
     private final Set<UUID> firing = new HashSet<>(); // a beam winding up or travelling
     private final Set<UUID> selfHurt = new HashSet<>();
@@ -232,12 +233,15 @@ final class FluxPower implements Listener {
 
     private boolean trustedPlayer(Player p, Entity e) { return e instanceof Player o && gl().isTrusted(p, o); }
 
+    /** 🔺 for 🔮 when the reader's Flux is Tier 1 (GemChat.forTier). */
+    private String tier(Player p, String key, String line) { return plugin.chat() == null ? line : plugin.chat().forTier(p, "flux", key, line); }
+
     private void cooldownMsg(Player p, String key, String def, long ms) {
         long now = System.currentTimeMillis();
         Long last = cdTold.get(p.getUniqueId());
         if (last != null && now - last < 1000) return;
         cdTold.put(p.getUniqueId(), now);
-        p.sendMessage(GemNames.tx(msg(key, def).replace("{time}", FluxMath.time(ms))));
+        p.sendMessage(tier(p, key, GemNames.tx(msg(key, def).replace("{time}", FluxMath.time(ms)))));
     }
 
     // ------------------------------------------------------------------ the watt bank
@@ -253,8 +257,8 @@ final class FluxPower implements Listener {
     }
 
     private void tellWatts(Player p, State s) {
-        p.sendMessage(msg("watts", "&f🔮 You now have {watts} watts, up to {percent}% charge.")
-                .replace("{watts}", FluxMath.fmt(Math.floor(s.watts))).replace("{percent}", FluxMath.fmt(FluxMath.bankPercent(s.watts, maxWatts()))));
+        p.sendMessage(tier(p, "watts", msg("watts", "&f🔮 You now have {watts} watts, up to {percent}% charge.")
+                .replace("{watts}", FluxMath.fmt(Math.floor(s.watts))).replace("{percent}", FluxMath.fmt(FluxMath.bankPercent(s.watts, maxWatts())))));
     }
 
     /** Right-click with a deposit item in your main hand and the Tier 2 gem in your off hand: one of it goes in. */
@@ -393,7 +397,7 @@ final class FluxPower implements Listener {
             case CHARGED -> GemSounds.playScaled(plugin, "flux.beam-charge", p.getLocation(), null, 0.4 + s.charge / 250, 0.8 + s.charge / 300);
             case RAN_OUT -> {
                 s.charging = false;
-                p.sendMessage(msg("ran-out", "&f🔮 You ran out of watts, your gem is charged at {charge}%").replace("{charge}", FluxMath.fmt(s.charge)));
+                p.sendMessage(tier(p, "ran-out", msg("ran-out", "&f🔮 You ran out of watts, your gem is charged at {charge}%").replace("{charge}", FluxMath.fmt(s.charge))));
                 if (s.charge > FluxMath.FULL) beginOvercharge(p, s);
             }
             case OVERCHARGE -> {
@@ -468,7 +472,7 @@ final class FluxPower implements Listener {
         State s = st(id);
         if (firing.contains(id) || System.currentTimeMillis() - s.qAt < 250) return; // a beam already, or the swing Q makes
         long left = gl().fluxCooldownLeft(p, "beam");
-        if (left > 0) { cooldownMsg(p, "beam-cooldown", "&#03EAFF🔮 &#FF686FYour Energy Beam is on cooldown for &#0EC912{time}", left); return; }
+        if (left > 0) { cooldownMsg(p, "beam-cooldown", "&#03EAFF🔮 &#FF686FYour &f☄&#FF686FEnergy Beam is on cooldown for &#0EC912{time}", left); return; }
         gl().fluxCooldownStart(p, "beam", energy);
         double c = s.charge;
         s.charge = 0;
@@ -623,10 +627,10 @@ final class FluxPower implements Listener {
         if (hand == null || gl().isGemDisabled(p)) return;
         if (!(v instanceof Player) && plugin.getConfig().getBoolean("flux.ground.players-only", true)) return;
         long left = gl().fluxCooldownLeft(p, "beam");
-        if (left > 0) { cooldownMsg(p, "ground-cooldown", "&#03EAFF🔮 &#FF686FYour Ground is on cooldown for &#0EC912{time}", left); return; }
+        if (left > 0) { cooldownMsg(p, "ground-cooldown", "&#03EAFF🔮 &#FF686FYour &f☄&#FF686FGround is on cooldown for &#0EC912{time}", left); return; }
         if (trustedPlayer(p, v)) { p.sendMessage(msg("ally", "&#FFD773🔮 &fYou cannot cast negative powers on allies!")); return; }
-        p.sendMessage(GemNames.tx(msg("ground-used", "&#03EAFF🔮 You have used Ground on &#0EC912{target}").replace("{target}", name(v))));
-        v.sendMessage(GemNames.tx(msg("ground-affected", "&#03EAFF🔮 You have been affected with Ground by &#0EC912&b{caster}").replace("{caster}", name(p))));
+        p.sendMessage(GemNames.tx(msg("ground-used", "&#03EAFF🔮 You have used &f☄&#03EAFFGround on &#0EC912{target}").replace("{target}", name(v))));
+        v.sendMessage(GemNames.tx(msg("ground-affected", "&#03EAFF🔮 You have been affected with &f☄&#03EAFFGround by &#0EC912&b{caster}").replace("{caster}", name(p))));
         gl().fluxCooldownStart(p, "beam", gems().getEnergy(hand));
         Bukkit.getScheduler().runTaskLater(plugin, () -> ground(p, v), Math.max(0, (long) cfg("ground.delay-ticks", 5)));
     }
@@ -709,7 +713,7 @@ final class FluxPower implements Listener {
         gl().fluxCooldownStart(p, "burst", energy);
         State s = st(p.getUniqueId());
         double bank = s.bank.total(System.currentTimeMillis());
-        p.sendMessage(GemNames.tx(msg("burst", "&#03EAFF🔮 You have activated &#FF686FKinetic Burst")));
+        p.sendMessage(tier(p, "burst", GemNames.tx(msg("burst", "&#03EAFF🔮 You have activated &#FF686FKinetic Burst"))));
         double r = cfg("burst.radius", 5), push = cfg("burst.push", 2.0), per = cfg("burst.percent-per-heart", 5);
         boolean toldAlly = false;
         for (Entity e : p.getNearbyEntities(r, r, r)) {
@@ -755,8 +759,10 @@ final class FluxPower implements Listener {
 
     /** Right-click an entity with the Tier 2 gem in your main hand (GemListener checked the gem and events). */
     void overdrive(Player p, LivingEntity target, int energy) {
+        int tick = Bukkit.getCurrentTick();
+        if (ClickMath.sameClick(overdriveTick.put(p.getUniqueId(), tick), tick)) return; // the entity click and the air click
         long left = gl().fluxCooldownLeft(p, "overdrive");
-        if (left > 0) { cooldownMsg(p, "overdrive-cooldown", "&#03EAFF🔮 &#FF686FYour Kinetic Energy is on cooldown for &#0EC912{time}", left); return; }
+        if (left > 0) { cooldownMsg(p, "overdrive-cooldown", "&#03EAFF🔮 &#FF686FYour &f🌀&#FF686FKinetic Energy is on cooldown for &#0EC912{time}", left); return; }
         gl().fluxCooldownStart(p, "overdrive", energy);
         State s = st(p.getUniqueId());
         long until = System.currentTimeMillis() + (long) (cfg("overdrive.seconds", 30) * 1000);
@@ -764,8 +770,8 @@ final class FluxPower implements Listener {
         s.attack = 0;
         s.mining = 0;
         double r = FluxMath.overdriveRadius(energy, cfg("overdrive.radius", 4.0), cfg("overdrive.radius-low", 3.0));
-        p.sendMessage(GemNames.tx(msg("overdrive", "&#03EAFF🔮 You have activated Kinetic Overdrive!")));
-        String affected = GemNames.tx(msg("overdrive-affected", "&#03EAFF🔮 You have been affected with {caster}'s Kinetic Overdrive! &7Radius {radius}")
+        p.sendMessage(GemNames.tx(msg("overdrive", "&#03EAFF🔮 You have activated &f🌀&#03EAFFKinetic Overdrive!")));
+        String affected = GemNames.tx(msg("overdrive-affected", "&#03EAFF🔮 You have been affected with {caster}'s &f🌀&#03EAFFKinetic Overdrive! &7Radius {radius}")
                 .replace("{caster}", name(p)).replace("{radius}", FluxMath.fmt(r)));
         marks.put(target.getUniqueId(), new Mark(p.getUniqueId(), until));
         target.sendMessage(affected);
@@ -1040,6 +1046,7 @@ final class FluxPower implements Listener {
         firing.remove(p.getUniqueId());
         cdTold.remove(p.getUniqueId());
         depositTick.remove(p.getUniqueId());
+        overdriveTick.remove(p.getUniqueId());
         if (dirty) save();
     }
 

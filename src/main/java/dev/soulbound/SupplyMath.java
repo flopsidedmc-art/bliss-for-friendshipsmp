@@ -3,28 +3,11 @@ package dev.soulbound;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 /** Supply drops (SupplyDrops), the parts that need no server (SupplyDropTest). */
 final class SupplyMath {
     private SupplyMath() {}
-
-    /** A tier by weight: {@code weights} in order, a weight of 0 or less never comes up. Null when none can. */
-    static String pickTier(Map<String, Double> weights, Random rnd) {
-        double total = 0;
-        for (double w : weights.values()) if (w > 0) total += w;
-        if (total <= 0) return null;
-        double roll = rnd.nextDouble() * total;
-        String last = null;
-        for (Map.Entry<String, Double> e : weights.entrySet()) {
-            if (e.getValue() <= 0) continue;
-            last = e.getKey();
-            roll -= e.getValue();
-            if (roll < 0) return e.getKey();
-        }
-        return last;
-    }
 
     /** How many items a crate holds: between min and max (either way round), never more than the pool or the crate. */
     static int rolls(int min, int max, int pool, int slots, Random rnd) {

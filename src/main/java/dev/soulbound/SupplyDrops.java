@@ -59,11 +59,12 @@ import java.util.UUID;
 /**
  * Supply drops (supply-drops: in config.yml; the loot and the crates out right now in supplydrops.yml). A crate
  * parachutes down somewhere round the world's centre, announced to everyone with rough coordinates. It lands with a
- * thud, a beam of its tier's colour stands over it, and after a short countdown anyone can right-click it: a shared
- * chest of gear rolled from its tier's pool. Emptied, it falls apart; untouched, it's gone after despawn-minutes.
+ * thud, a beam stands over it, and after a short countdown anyone can right-click it: a shared chest of gear rolled
+ * from the loot pool. Emptied, it falls apart; untouched, it's gone after despawn-minutes. The crate and its parachute
+ * are the pack's supply_drop and supply_drop_parachute models (one crate, no tiers).
  *
- * Admins edit each tier's pool in game (/bliss supplydrop edit <tier>): put in exactly the items you want, enchanted,
- * named, any amount; close to save. Every item is one entry; put one in twice and it comes up twice as often.
+ * Admins edit the pool in game (/bliss supplydrop edit): put in exactly the items you want, enchanted, named, any
+ * amount; close to save. Every item is one entry; put one in twice and it comes up twice as often.
  */
 final class SupplyDrops implements Listener {
     private static final int SIZE = 27;
@@ -76,7 +77,7 @@ final class SupplyDrops implements Listener {
     private final NamespacedKey key;
     private final File file;
     private final Random rnd = new Random();
-    private final Map<String, List<ItemStack>> loot = new LinkedHashMap<>();
+    private List<ItemStack> loot = new ArrayList<>();
     private final Map<UUID, Drop> drops = new LinkedHashMap<>();
     private BukkitTask task;
     private long ticks, nextAuto;
@@ -85,7 +86,7 @@ final class SupplyDrops implements Listener {
     /** One crate: falling (landedAt 0), then on the ground. Its entities are only there while its chunk is loaded. */
     static final class Drop {
         final UUID id;
-        final String tier, world;
+        final String world;
         final int x, z;
         int ground; // the block the crate stands in
         double top, y;
@@ -94,7 +95,7 @@ final class SupplyDrops implements Listener {
         final Crate holder = new Crate(this);
         UUID crate, chute, hit, label;
 
-        Drop(UUID id, String tier, String world, int x, int z) { this.id = id; this.tier = tier; this.world = world; this.x = x; this.z = z; }
+        Drop(UUID id, String world, int x, int z) { this.id = id; this.world = world; this.x = x; this.z = z; }
     }
 
     /** The crate's chest: one inventory everyone shares. */
@@ -107,12 +108,9 @@ final class SupplyDrops implements Listener {
         @Override public Inventory getInventory() { return inv; }
     }
 
-    /** /bliss supplydrop edit: a tier's pool, saved on close. */
+    /** /bliss supplydrop edit: the pool, saved on close. */
     static final class Editor implements InventoryHolder {
-        final String tier;
         Inventory inv;
-
-        Editor(String tier) { this.tier = tier; }
 
         @Override public Inventory getInventory() { return inv; }
     }
@@ -147,21 +145,13 @@ final class SupplyDrops implements Listener {
         return c != null ? c : plugin.getConfig().createSection("supply-drops");
     }
 
-    List<String> tiers() {
-        ConfigurationSection t = cfg().getConfigurationSection("tiers");
-        return t == null ? List.of() : new ArrayList<>(t.getKeys(false));
-    }
+    /** The crate's name with its colour codes (supply-drops.name). */
+    private String name() { return FluxMath.colour(cfg().getString("name", "&#FFB12B&lSupply Drop")); }
 
-    private String tierString(String tier, String path, String def) { return cfg().getString("tiers." + tier + "." + path, def); }
-
-    private double tierNumber(String tier, String path, double def) { return cfg().getDouble("tiers." + tier + "." + path, def); }
-
-    /** The tier's name with its colour codes, e.g. "&6&lLegendary Supply Drop". */
-    private String tierName(String tier) { return FluxMath.colour(tierString(tier, "name", "&f" + tier + " Supply Drop")); }
-
-    private Color tierColour(String tier) {
-        TextColor c = TextColor.fromHexString(tierString(tier, "colour", "#C8A060"));
-        return Color.fromRGB(c == null ? 0xC8A060 : c.value());
+    /** The glow, the beam and the trail (supply-drops.colour). */
+    private Color colour() {
+        TextColor c = TextColor.fromHexString(cfg().getString("colour", "#FFB12B"));
+        return Color.fromRGB(c == null ? 0xFFB12B : c.value());
     }
 
     private static Component legacy(String s) { return LegacyComponentSerializer.legacySection().deserialize(s); }
@@ -175,20 +165,10 @@ final class SupplyDrops implements Listener {
     // ------------------------------------------------------------------ calling one in
 
     /**
-     * Sends a crate: {@code tier} null or "random" picks one by weight; {@code at} null picks a spot between min- and
-     * max-distance from the centre (not in water or lava, not on protected land, inside the border). Null when it went,
-     * else why not.
+     * Sends a crate: {@code at} null picks a spot between min- and max-distance from the centre (not in water or lava,
+     * not on protected land, inside the border). Null when it went, else why not.
      */
-    String call(String tier, Location at) {
-        if (tier == null || tier.equalsIgnoreCase("random")) {
-            Map<String, Double> w = new LinkedHashMap<>();
-            for (String t : tiers()) w.put(t, tierNumber(t, "weight", 1));
-            tier = SupplyMath.pickTier(w, rnd);
-            if (tier == null) return "No tier has a weight above 0 (supply-drops.tiers).";
-        } else if (!tiers().contains(tier.toLowerCase())) {
-            return "No tier called '" + tier + "'. Tiers: " + String.join(", ", tiers());
-        }
-        tier = tier.toLowerCase();
+    String call(Location at) {
         World w;
         int x, z;
         if (at != null) {
@@ -205,13 +185,13 @@ final class SupplyDrops implements Listener {
             z = spot[1];
         }
         int ground = w.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES) + 1;
-        Drop d = new Drop(UUID.randomUUID(), tier, w.getName(), x, z);
+        Drop d = new Drop(UUID.randomUUID(), w.getName(), x, z);
         d.ground = ground;
         d.top = d.y = ground + Math.max(10, cfg().getDouble("fall-height", 80));
         drops.put(d.id, d);
         dirty = true;
         int step = cfg().getInt("announce-rounding", 25);
-        String msg = message("incoming", "&6📦 {tier} &eis falling near &f{x}, {z}&e!", "tier", tierName(tier),
+        String msg = message("incoming", "&6📦 {name} &eis falling near &f{x}, {z}&e!", "name", name(),
                 "x", String.valueOf(SupplyMath.rounded(x, step)), "z", String.valueOf(SupplyMath.rounded(z, step)));
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.sendMessage(msg + (p.getWorld().equals(w) ? "" : FluxMath.colour(" &7(" + w.getName() + ")")));
@@ -280,7 +260,7 @@ final class SupplyDrops implements Listener {
         dirty = true;
         if (Bukkit.getOnlinePlayers().size() < cfg().getInt("auto.min-players", 2)) return;
         if (drops.size() >= cfg().getInt("auto.max-out", 2)) return;
-        String why = call(null, null);
+        String why = call(null);
         if (why != null) plugin.getLogger().info("Supply drop skipped: " + why);
     }
 
@@ -310,11 +290,11 @@ final class SupplyDrops implements Listener {
         GemSounds.play(plugin, "supply.land", c);
     }
 
-    /** Rolls the crate's chest from its tier's pool. */
+    /** Rolls the crate's chest from the pool. */
     private void fill(Drop d) {
-        List<ItemStack> pool = loot.getOrDefault(d.tier, List.of());
-        int n = SupplyMath.rolls((int) tierNumber(d.tier, "items-min", 3), (int) tierNumber(d.tier, "items-max", 6), pool.size(), SIZE, rnd);
-        Inventory inv = Bukkit.createInventory(d.holder, SIZE, legacy(tierName(d.tier)));
+        List<ItemStack> pool = loot;
+        int n = SupplyMath.rolls(cfg().getInt("items-min", 4), cfg().getInt("items-max", 7), pool.size(), SIZE, rnd);
+        Inventory inv = Bukkit.createInventory(d.holder, SIZE, legacy(name()));
         List<Integer> picks = SupplyMath.pick(pool.size(), n, rnd), slots = SupplyMath.slots(SIZE, n, rnd);
         for (int i = 0; i < picks.size(); i++) inv.setItem(slots.get(i), pool.get(picks.get(i)).clone());
         d.holder.inv = inv;
@@ -350,11 +330,6 @@ final class SupplyDrops implements Listener {
         return it;
     }
 
-    private String crateModel(Drop d) {
-        String base = tierString(d.tier, "model", "supply/crate_" + d.tier);
-        return d.opened ? base + "_open" : base;
-    }
-
     private void tag(Entity en, Drop d) {
         en.setPersistent(false); // never saved with the chunk: rebuilt from supplydrops.yml, never doubled
         en.getPersistentDataContainer().set(key, PersistentDataType.STRING, d.id.toString());
@@ -367,21 +342,22 @@ final class SupplyDrops implements Listener {
         Location c = crateAt(w, d);
         if (!up(d.crate)) d.crate = w.spawn(c, ItemDisplay.class, it -> {
             tag(it, d);
-            it.setItemStack(model(crateModel(d)));
+            it.setItemStack(model(cfg().getString("model", "supply_drop")));
             it.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             it.setTeleportDuration(2);
             it.setViewRange(4f);
-            if (cfg().getBoolean("glow", true)) { it.setGlowing(true); it.setGlowColorOverride(tierColour(d.tier)); }
-            if (tierString(d.tier, "fullbright", "false").equalsIgnoreCase("true")) it.setBrightness(new Display.Brightness(15, 15));
+            if (cfg().getBoolean("glow", true)) { it.setGlowing(true); it.setGlowColorOverride(colour()); }
+            if (cfg().getBoolean("fullbright", false)) it.setBrightness(new Display.Brightness(15, 15));
         }).getUniqueId();
         if (d.landedAt == 0) {
-            if (!up(d.chute)) d.chute = w.spawn(c.clone().add(0, 2.4, 0), ItemDisplay.class, it -> {
+            // The pack's parachute is modelled round the crate (its cords start at the crate's corners), so it sits on the
+            // crate's own spot and scale.
+            if (!up(d.chute)) d.chute = w.spawn(c, ItemDisplay.class, it -> {
                 tag(it, d);
-                it.setItemStack(model(cfg().getString("parachute-model", "supply/parachute")));
+                it.setItemStack(model(cfg().getString("parachute-model", "supply_drop_parachute")));
                 it.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
                 it.setTeleportDuration(2);
                 it.setViewRange(4f);
-                it.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(3f, 3f, 3f), new Quaternionf()));
             }).getUniqueId();
             return;
         }
@@ -407,20 +383,20 @@ final class SupplyDrops implements Listener {
         Location c = crateAt(w, d);
         if (Bukkit.getEntity(d.crate) instanceof ItemDisplay crate) crate.teleport(c);
         if (d.chute != null && Bukkit.getEntity(d.chute) instanceof ItemDisplay chute) {
-            chute.teleport(c.clone().add(0, 2.4, 0));
-            float sway = (float) (0.12 * Math.sin(ticks / 9.0));
+            chute.teleport(c);
+            float sway = (float) (0.06 * Math.sin(ticks / 9.0)); // small: the cords stay on the crate's corners
             chute.setInterpolationDelay(0);
             chute.setInterpolationDuration(2);
             chute.setTransformation(new Transformation(new Vector3f(), new Quaternionf().rotateZ(sway).rotateX(sway * 0.6f),
-                    new Vector3f(3f, 3f, 3f), new Quaternionf()));
+                    new Vector3f(1f, 1f, 1f), new Quaternionf()));
         }
     }
 
-    /** Falling: smoke and a flare of its tier's colour behind it. */
+    /** Falling: smoke and a flare of its colour behind it. */
     private void trail(Drop d, World w) {
         Location c = crateAt(w, d);
         w.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, c.clone().add(0, -0.4, 0), 1, 0.1, 0, 0.1, 0.01, null, true);
-        w.spawnParticle(Particle.DUST, c.clone().add(0, -0.6, 0), 3, 0.15, 0.1, 0.15, 0, new Particle.DustOptions(tierColour(d.tier), 1.4f), true);
+        w.spawnParticle(Particle.DUST, c.clone().add(0, -0.6, 0), 3, 0.15, 0.1, 0.15, 0, new Particle.DustOptions(colour(), 1.4f), true);
         if (ticks % 10 == 0) w.spawnParticle(Particle.FIREWORK, c.clone().add(0, -0.6, 0), 2, 0.1, 0.1, 0.1, 0.02, null, true);
     }
 
@@ -428,18 +404,18 @@ final class SupplyDrops implements Listener {
     private void landed(Drop d, World w, long now) {
         if (ticks % 10 == 0 && Bukkit.getEntity(d.label) instanceof TextDisplay t) {
             String text = now < d.unlockAt
-                    ? message("label-locked", "&c🔒 &7Unlocks in &f{time}", "time", SupplyMath.clock(d.unlockAt - now))
+                    ? message("label-locked", "&f🔒 &7Unlocks in &f{time}", "time", SupplyMath.clock(d.unlockAt - now))
                     : d.opened ? message("label-open", "&7Opened")
                     : message("label-ready", "&a📦 &fRight-click to open");
-            t.text(legacy(tierName(d.tier) + "\n" + text));
+            t.text(legacy(name() + "\n" + text));
         }
         if (d.emptied || ticks % 4 != 0) return;
-        Particle.DustOptions beam = new Particle.DustOptions(tierColour(d.tier), 2.0f);
+        Particle.DustOptions beam = new Particle.DustOptions(colour(), 2.0f);
         double height = cfg().getDouble("beam-height", 40);
         for (double h = 1.5; h < height; h += 2.5)
             w.spawnParticle(Particle.DUST, d.x + 0.5, d.ground + h, d.z + 0.5, 1, 0.05, 0.6, 0.05, 0, beam, true);
-        if (tierString(d.tier, "fullbright", "false").equalsIgnoreCase("true"))
-            w.spawnParticle(Particle.END_ROD, d.x + 0.5, d.ground + 1.1, d.z + 0.5, 1, 0.35, 0.2, 0.35, 0.01);
+        if (ticks % 20 == 0) // the lamp on the lid
+            w.spawnParticle(Particle.END_ROD, d.x + 0.5, d.ground + 1.15, d.z + 0.5, 1, 0.02, 0.02, 0.02, 0.005);
     }
 
     private void poof(Drop d, World w) {
@@ -468,7 +444,7 @@ final class SupplyDrops implements Listener {
         if (d == null || d.landedAt == 0 || d.emptied) return;
         long now = System.currentTimeMillis();
         if (now < d.unlockAt) {
-            p.sendActionBar(legacy(message("locked", "&c🔒 &7It unlocks in &f{time}", "time", SupplyMath.clock(d.unlockAt - now))));
+            p.sendActionBar(legacy(message("locked", "&f🔒 &7It unlocks in &f{time}", "time", SupplyMath.clock(d.unlockAt - now))));
             GemSounds.playTo(plugin, "supply.locked", p);
             return;
         }
@@ -476,8 +452,7 @@ final class SupplyDrops implements Listener {
         if (!d.opened) {
             d.opened = true;
             dirty = true;
-            if (Bukkit.getEntity(d.crate) instanceof ItemDisplay crate) crate.setItemStack(model(crateModel(d)));
-            String msg = message("opened", "&6📦 &f{player} &ecracked open the {tier}&e!", "player", p.getName(), "tier", tierName(d.tier));
+            String msg = message("opened", "&6📦 &f{player} &ecracked open the {name}&e!", "player", p.getName(), "name", name());
             double r = cfg().getDouble("opened-radius", 150);
             for (Player o : p.getWorld().getPlayers()) if (o.getLocation().distanceSquared(p.getLocation()) <= r * r) o.sendMessage(msg);
             Location c = new Location(p.getWorld(), d.x + 0.5, d.ground + 1, d.z + 0.5);
@@ -527,27 +502,22 @@ final class SupplyDrops implements Listener {
 
     // ------------------------------------------------------------------ admin
 
-    /** /bliss supplydrop edit <tier>: the pool in a double chest. */
-    String openEditor(Player p, String tier) {
-        tier = tier.toLowerCase();
-        if (!tiers().contains(tier)) return "No tier called '" + tier + "'. Tiers: " + String.join(", ", tiers());
-        Editor ed = new Editor(tier);
-        Inventory inv = Bukkit.createInventory(ed, 54, legacy(FluxMath.colour("&8Supply loot: ") + tierName(tier)));
-        List<ItemStack> pool = loot.getOrDefault(tier, List.of());
-        for (int i = 0; i < pool.size() && i < 54; i++) inv.setItem(i, pool.get(i).clone());
+    /** /bliss supplydrop edit: the pool in a double chest. */
+    void openEditor(Player p) {
+        Editor ed = new Editor();
+        Inventory inv = Bukkit.createInventory(ed, 54, legacy(FluxMath.colour("&8Supply loot: ") + name()));
+        for (int i = 0; i < loot.size() && i < 54; i++) inv.setItem(i, loot.get(i).clone());
         ed.inv = inv;
         p.openInventory(inv);
-        p.sendMessage(Component.text("Put in the gear this tier can drop (an item twice: twice as likely), then close to save.", NamedTextColor.GRAY));
-        return null;
+        p.sendMessage(Component.text("Put in the gear a supply drop can hold (an item twice: twice as likely), then close to save.", NamedTextColor.GRAY));
     }
 
     private void saveEditor(Player p, Editor ed) {
         List<ItemStack> pool = new ArrayList<>();
         for (ItemStack it : ed.inv.getContents()) if (it != null && !it.getType().isAir()) pool.add(it.clone());
-        loot.put(ed.tier, pool);
+        loot = pool;
         save();
-        p.sendMessage(Component.text("Saved " + pool.size() + " item" + (pool.size() == 1 ? "" : "s") + " for ", NamedTextColor.GREEN)
-                .append(legacy(tierName(ed.tier))).append(Component.text(".", NamedTextColor.GREEN)));
+        p.sendMessage(Component.text("Saved " + pool.size() + " item" + (pool.size() == 1 ? "" : "s") + " for the supply drops.", NamedTextColor.GREEN));
     }
 
     /** /bliss supplydrop list: each crate out now. */
@@ -558,7 +528,7 @@ final class SupplyDrops implements Listener {
             String state = d.landedAt == 0 ? "falling (" + (int) (d.y - d.ground) + " blocks up)"
                     : d.emptied ? "emptied" : now < d.unlockAt ? "locked " + SupplyMath.clock(d.unlockAt - now)
                     : (d.opened ? "open, " : "ready, ") + "gone in " + SupplyMath.clock(d.expireAt - now);
-            out.add(tierName(d.tier) + FluxMath.colour(" &7at &f" + d.x + ", " + d.ground + ", " + d.z + " &7(" + d.world + "): " + state));
+            out.add(name() + FluxMath.colour(" &7at &f" + d.x + ", " + d.ground + ", " + d.z + " &7(" + d.world + "): " + state));
         }
         return out;
     }
@@ -577,10 +547,9 @@ final class SupplyDrops implements Listener {
     private void save() {
         dirty = false;
         YamlConfiguration y = new YamlConfiguration();
-        for (Map.Entry<String, List<ItemStack>> e : loot.entrySet()) y.set("loot." + e.getKey(), e.getValue());
+        y.set("loot", loot);
         for (Drop d : drops.values()) {
             String b = "active." + d.id + ".";
-            y.set(b + "tier", d.tier);
             y.set(b + "world", d.world);
             y.set(b + "x", d.x);
             y.set(b + "z", d.z);
@@ -598,21 +567,27 @@ final class SupplyDrops implements Listener {
         try { y.save(file); } catch (IOException ex) { plugin.getLogger().warning("Couldn't save supplydrops.yml: " + ex.getMessage()); }
     }
 
-    /** The pools (a tier with none yet gets the starter gear) and the crates that were out at the last stop. */
+    /**
+     * The pool (none yet: the starter gear) and the crates that were out at the last stop. A file from the tiered
+     * version keeps its gear: every tier's pool goes into the one pool.
+     */
     private void load() {
         YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
-        for (String t : tiers()) {
-            List<?> raw = y.getList("loot." + t);
-            List<ItemStack> pool = new ArrayList<>();
-            if (raw != null) for (Object o : raw) if (o instanceof ItemStack it) pool.add(it);
-            loot.put(t, raw == null ? starter(t) : pool);
+        List<?> raw = y.getList("loot");
+        if (raw == null && y.isConfigurationSection("loot")) { // the tiered version: common, rare, legendary
+            List<Object> all = new ArrayList<>();
+            for (String t : y.getConfigurationSection("loot").getKeys(false)) { List<?> l = y.getList("loot." + t); if (l != null) all.addAll(l); }
+            raw = all;
         }
+        loot = new ArrayList<>();
+        if (raw != null) for (Object o : raw) if (o instanceof ItemStack it) loot.add(it);
+        if (raw == null) loot = starter();
         ConfigurationSection act = y.getConfigurationSection("active");
         if (act != null) for (String id : act.getKeys(false)) {
             ConfigurationSection s = act.getConfigurationSection(id);
-            if (s == null || !tiers().contains(s.getString("tier", ""))) continue;
+            if (s == null) continue;
             Drop d;
-            try { d = new Drop(UUID.fromString(id), s.getString("tier"), s.getString("world", "world"), s.getInt("x"), s.getInt("z")); }
+            try { d = new Drop(UUID.fromString(id), s.getString("world", "world"), s.getInt("x"), s.getInt("z")); }
             catch (IllegalArgumentException ex) { continue; }
             d.ground = s.getInt("ground");
             d.landedAt = s.getLong("landed-at");
@@ -621,7 +596,7 @@ final class SupplyDrops implements Listener {
             d.opened = s.getBoolean("opened");
             d.top = d.y = d.ground; // one still falling at the stop lands straight away
             if (d.landedAt != 0) {
-                Inventory inv = Bukkit.createInventory(d.holder, SIZE, legacy(tierName(d.tier)));
+                Inventory inv = Bukkit.createInventory(d.holder, SIZE, legacy(name()));
                 ConfigurationSection items = s.getConfigurationSection("items");
                 if (items != null) for (String slot : items.getKeys(false)) {
                     ItemStack it = items.getItemStack(slot);
@@ -655,37 +630,20 @@ final class SupplyDrops implements Listener {
         return it;
     }
 
-    /** Gear for a tier nobody has edited yet: common (iron), rare (enchanted diamond), legendary (netherite). */
-    private List<ItemStack> starter(String tier) {
+    /** Gear until someone edits the pool: good enchanted diamond, a little netherite, food, pearls and gem items. */
+    private List<ItemStack> starter() {
         GemManager gems = plugin.gems();
         Enchantment prot = Enchantment.PROTECTION, sharp = Enchantment.SHARPNESS, unb = Enchantment.UNBREAKING;
         List<ItemStack> l = new ArrayList<>();
-        switch (tier) {
-            case "common" -> {
-                l.add(item(Material.IRON_HELMET, 1)); l.add(item(Material.IRON_CHESTPLATE, 1)); l.add(item(Material.IRON_LEGGINGS, 1));
-                l.add(item(Material.IRON_BOOTS, 1)); l.add(item(Material.IRON_SWORD, 1)); l.add(item(Material.IRON_AXE, 1));
-                l.add(item(Material.BOW, 1)); l.add(item(Material.ARROW, 32)); l.add(item(Material.SHIELD, 1));
-                l.add(item(Material.COOKED_BEEF, 16)); l.add(item(Material.GOLDEN_APPLE, 2)); l.add(item(Material.ENDER_PEARL, 4));
-                l.add(item(Material.EXPERIENCE_BOTTLE, 16)); l.add(item(Material.OAK_LOG, 32));
-            }
-            case "rare" -> {
-                l.add(enchanted(Material.DIAMOND_HELMET, prot, 2)); l.add(enchanted(Material.DIAMOND_CHESTPLATE, prot, 2));
-                l.add(enchanted(Material.DIAMOND_LEGGINGS, prot, 2)); l.add(enchanted(Material.DIAMOND_BOOTS, prot, 2, Enchantment.FEATHER_FALLING, 3));
-                l.add(enchanted(Material.DIAMOND_SWORD, sharp, 3)); l.add(enchanted(Material.DIAMOND_AXE, sharp, 2));
-                l.add(enchanted(Material.CROSSBOW, Enchantment.QUICK_CHARGE, 2)); l.add(item(Material.GOLDEN_APPLE, 6));
-                l.add(item(Material.ENDER_PEARL, 8)); l.add(item(Material.EXPERIENCE_BOTTLE, 32));
-                if (gems != null) l.add(gems.createEnergyBottle());
-            }
-            case "legendary" -> {
-                l.add(enchanted(Material.NETHERITE_HELMET, prot, 4, unb, 3)); l.add(enchanted(Material.NETHERITE_CHESTPLATE, prot, 4, unb, 3));
-                l.add(enchanted(Material.NETHERITE_LEGGINGS, prot, 4, unb, 3)); l.add(enchanted(Material.NETHERITE_BOOTS, prot, 4, unb, 3));
-                l.add(named(enchanted(Material.NETHERITE_SWORD, sharp, 5, unb, 3, Enchantment.LOOTING, 3), "Airdrop Cleaver", TextColor.color(0xFFB12B)));
-                l.add(item(Material.ENCHANTED_GOLDEN_APPLE, 1)); l.add(item(Material.TOTEM_OF_UNDYING, 1));
-                l.add(item(Material.GOLDEN_APPLE, 12)); l.add(item(Material.ENDER_PEARL, 16));
-                if (gems != null) { l.add(gems.createEnergyBottle()); l.add(gems.createEnergyBottle()); l.add(gems.createRepairKit()); }
-            }
-            default -> { l.add(item(Material.BREAD, 16)); l.add(item(Material.IRON_INGOT, 16)); }
-        }
+        l.add(enchanted(Material.DIAMOND_HELMET, prot, 3, unb, 3)); l.add(enchanted(Material.DIAMOND_CHESTPLATE, prot, 3, unb, 3));
+        l.add(enchanted(Material.DIAMOND_LEGGINGS, prot, 3, unb, 3)); l.add(enchanted(Material.DIAMOND_BOOTS, prot, 3, Enchantment.FEATHER_FALLING, 4));
+        l.add(enchanted(Material.DIAMOND_SWORD, sharp, 4, unb, 3)); l.add(enchanted(Material.DIAMOND_AXE, sharp, 3, unb, 3));
+        l.add(enchanted(Material.BOW, Enchantment.POWER, 4)); l.add(item(Material.ARROW, 32));
+        l.add(named(enchanted(Material.NETHERITE_SWORD, sharp, 5, unb, 3, Enchantment.LOOTING, 3), "Airdrop Cleaver", TextColor.color(0xFFB12B)));
+        l.add(item(Material.NETHERITE_INGOT, 1)); l.add(item(Material.TOTEM_OF_UNDYING, 1));
+        l.add(item(Material.GOLDEN_APPLE, 8)); l.add(item(Material.ENDER_PEARL, 8)); l.add(item(Material.EXPERIENCE_BOTTLE, 32));
+        l.add(item(Material.COOKED_BEEF, 24));
+        if (gems != null) { l.add(gems.createEnergyBottle()); l.add(gems.createRepairKit()); }
         return l;
     }
 }

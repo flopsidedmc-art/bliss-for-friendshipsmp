@@ -260,7 +260,7 @@ final class StrengthPower implements Listener {
         if (last != null && now - last < 150) return; // one click can reach here twice (on an entity, then in the air)
         long left = gl().cooldownLeft(p, "chad");
         if (left > 0) {
-            chat().cooldown(p, GEM, "chad-cooldown", C + "🔮 &cYour &f⚔" + C + "Chad Strength &cskill is on cooldown for " + C + "{time}", left);
+            chat().cooldown(p, GEM, "chad-cooldown", C + "🔮 &cYour &f👊" + C + "Chad Strength &cskill is on cooldown for " + C + "{time}", left);
             return;
         }
         gl().cooldownStart(p, "chad", "chad", energy);
@@ -268,14 +268,14 @@ final class StrengthPower implements Listener {
         GemSounds.play(plugin, "strength.chad-strength", p.getLocation());
         if (target == null) {
             solo.put(p.getUniqueId(), new StrengthMath.Chad(until, (int) cfg("chad.crits", 3)));
-            chat().say(p, GEM, "chad", C + "🔮 &#B8FFFBYou have activated &f⚔" + C + "Chad Strength");
+            chat().say(p, GEM, "chad", C + "🔮 &#B8FFFBYou have activated &f👊" + C + "Chad Strength");
             Location head = p.getLocation().add(0, 1, 0);
             p.getWorld().spawnParticle(Particle.DUST, head, 5, 0.3, 0.4, 0.3, 0, new Particle.DustOptions(RED, 1f), true);
             p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, head, 5, 0.3, 0.4, 0.3, 0, null, true);
             return;
         }
         double r = cfg("chad.group-radius", 4);
-        chat().say(p, GEM, "chad-group", C + "🔮 &#B8FFFBYou have used group &f⚔" + C + "Chad Strength &7(radius {radius})", "radius", FluxMath.fmt(r));
+        chat().say(p, GEM, "chad-group", C + "🔮 &#B8FFFBYou have used group &f👊" + C + "Chad Strength &7(radius {radius})", "radius", FluxMath.fmt(r));
         Location at = target.getLocation();
         rings(at, 3.5, true);
         int need = (int) cfg("chad.group-crits", 8);
