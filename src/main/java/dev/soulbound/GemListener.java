@@ -472,8 +472,6 @@ public class GemListener implements Listener {
             ItemStack held = heldGem(p);
             if (held != null && !plugin.hudHeld(p)) { // a one-off message (1.5 s) or a Pantheon event's own HUD has the bar
                 if (plugin.revenant() == null || !plugin.revenant().hudActive(p)) sendActionbar(p, held); // the Revenant HUD has the bar
-                if (type == GemType.STRENGTH && (plugin.bounty() == null || !plugin.bounty().hunting(p)))
-                    proximityHint(p, energy); // a hunt shows its own time instead (BountyHunt)
             }
         }
     }
@@ -509,12 +507,6 @@ public class GemListener implements Listener {
 
     private void sendActionbar(Player p, ItemStack gem) {
         if (plugin.gold() != null && plugin.gold().hud(p, gem)) return; // the Gold Gem's own bar (GOLD mode, or the gem you just switched to)
-        // Tracking alerts replace the cooldown bar for 3s.
-        Long alert = trackAlertUntil.get(p.getUniqueId());
-        if (alert != null) {
-            if (alert > System.currentTimeMillis()) return;
-            trackAlertUntil.remove(p.getUniqueId());
-        }
         GemType type = gems.getType(gem);
         int tier = gems.getTier(gem);
         UUID id = p.getUniqueId();
@@ -637,29 +629,6 @@ public class GemListener implements Listener {
                 plugin.getConfig().getString("actionbar.icons." + type.name() + ".ability-tier2", ""));
     }
 
-    /** Holding Strength with no hunt running: the nearest player within 50 blocks, in pure red, over the cooldown bar for 3s. */
-    private void proximityHint(Player p, int energy) {
-        if (!EnergyStage.allowsPowers(energy)) return;
-        long alertUntil = System.currentTimeMillis() + 3000L;
-        Player nearest = null;
-        double best = 100 * 100;
-        for (Entity e : p.getNearbyEntities(100, 60, 100)) {
-            if (e instanceof Player o && !o.getUniqueId().equals(p.getUniqueId())) {
-                double d = p.getLocation().distanceSquared(o.getLocation());
-                if (d < best) {
-                    best = d;
-                    nearest = o;
-                }
-            }
-        }
-        if (nearest != null && best < 50 * 50) {
-            p.sendActionBar(Component.text("§cYou feel your victim nearby... (" + (int) Math.sqrt(best) + "m)"));
-            nearest.sendActionBar(Component.text("§cSomeone is watching you…"));
-            trackAlertUntil.put(p.getUniqueId(), alertUntil);
-            trackAlertUntil.put(nearest.getUniqueId(), alertUntil);
-        }
-    }
-
     public boolean isTrusted(Player owner, Player other) {
         if (owner.getUniqueId().equals(other.getUniqueId())) return true;
         Set<UUID> s = trusted.get(owner.getUniqueId());
@@ -685,8 +654,6 @@ public class GemListener implements Listener {
 
     // ---------- Bounty Hunter (the board, the offering and the hunts are in BountyHunt) ----------
 
-    private final Map<UUID, Long> trackAlertUntil = new HashMap<>();
-
     /** A hunt began (BountyHunt): the Bounty Hunter cooldown starts now, with its sound. */
     void bountyBegan(Player p) {
         ItemStack bountyGem = findGem(p);
@@ -702,7 +669,6 @@ public class GemListener implements Listener {
     public void onLeave(PlayerQuitEvent e) {
         Player p = e.getPlayer();
         if (blurClones != null) blurClones.removeOwner(p.getUniqueId()); // no clones left behind
-        trackAlertUntil.remove(p.getUniqueId());
         plugin.forgetHold(p.getUniqueId());
         if (plugin.eventBlock() != null) plugin.eventBlock().forget(p.getUniqueId());
     }

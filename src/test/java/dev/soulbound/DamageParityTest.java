@@ -43,6 +43,14 @@ class DamageParityTest {
     }
 
     @Test
+    void strengthTracksNobodyByItself() throws Exception {
+        String g = read("GemListener.java");
+        assertFalse(g.contains("proximityHint"), "holding Strength never finds the nearest player (only a Bounty Hunter hunt tracks)");
+        assertFalse(g.contains("victim nearby") || g.contains("Someone is watching"));
+        assertFalse(g.contains("trackAlertUntil"), "nobody's action bar is hidden for it");
+    }
+
+    @Test
     void oldServersGetTheNewNumbersOnce() throws Exception {
         String s = read("SoulboundGemsPlugin.java");
         assertTrue(s.contains("if (version >= 27) return;") && s.contains("c.set(\"balance-version\", 27);"));

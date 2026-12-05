@@ -1,3 +1,34 @@
+# Strength no longer tracks whoever is nearby
+
+## What changed
+- **The bug:** holding Strength found the nearest player within 50 blocks on every HUD tick.
+  - You saw "You feel your victim nearby... (Xm)".
+  - They saw "Someone is watching you…".
+  - Both of your gem action bars were hidden for 3 s each time.
+- **Where it came from:** leftover code from before Strength matched Chapter 3. Chapter 3 has nothing like it.
+- **The fix:** it's removed.
+- **Bounty Hunter is unchanged.** It is now the only thing that tracks anyone. It needs:
+  - the gem in your off hand and a right-click;
+  - picking a player on the board;
+  - offering items stolen from or given by them.
+
+## Files
+- `GemListener.java`: removed `proximityHint`, the `trackAlertUntil` map, the action-bar hiding it caused and its quit cleanup.
+- `DamageParityTest.java`: a check that it stays gone.
+
+## Tested
+- `mvn -B -o clean package`: 438 tests, 0 failures.
+
+## Not tested
+- Nothing was tested in game.
+
+## In-game test plan
+1. **Strength alone:** hold Strength near another player. There should be no "victim nearby" message on your screen, no "Someone is watching you" on theirs, and both gem action bars should stay up.
+2. **Bounty Hunter:**
+   - Gem in your off hand, then right-click.
+   - Pick them, offer an item they gave you, and close the menu.
+   - You should see the thread to them and the hunt timer.
+
 # Chapter 3's damage numbers, and the Heretic's Spore on a double-fire
 
 ## What changed
