@@ -24,7 +24,7 @@ Phase 2 runs one gem at a time: Flux, Speed, Strength, Fire, Wealth, Puff, Astra
 - **Damage.**
   - "true" means C3 sets health directly: it ignores armour, Protection and Resistance.
   - "vanilla" means a normal damage event, so armour counts.
-  - Per the KEEP rule, original damage values are final, with **no ×3 ability multiplier** on ported powers.
+  - Every damage number is Chapter 3's (the old KEEP rule on damage was lifted in the damage-heretic batch), with **no ×3 ability multiplier** on ported powers.
 - **Hearts vs HP.** 1 heart = 2 HP. C3 writes "damage by 1.5 hearts" (3 HP) in some places and raw HP in others. Every figure below is converted to HP.
 - **Triggers.**
   - Off-hand abilities: C3 uses a double right-click with the gem in the off hand, mostly with a sword, an axe or an empty main hand. Mine keeps the **hold** (`abilities.hold-ticks`, 0.75 s), as instructed.

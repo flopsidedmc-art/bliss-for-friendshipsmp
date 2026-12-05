@@ -160,7 +160,7 @@ final class PuffPower implements Listener {
         p.setVelocity(new Vector(v[0], v[1], v[2]));
         chat().say(p, GEM, "dash", C + "🔮 &#B8FFFBYou have activated &f⏫" + C + "Dash &#B8FFFBskill");
         GemSounds.play(plugin, "puff.dash", at);
-        double reach = cfg("dash.reach", 2.5), players = cfg("dash.player-damage", 2), mobs = cfg("dash.mob-damage", 2.5);
+        double reach = cfg("dash.reach", 2.5), players = cfg("dash.player-damage", 4), mobs = cfg("dash.mob-damage", 5);
         int ticks = Math.max(1, (int) cfg("dash.contact-ticks", 40));
         Set<UUID> hit = new HashSet<>();
         final boolean[] allyTold = {false};

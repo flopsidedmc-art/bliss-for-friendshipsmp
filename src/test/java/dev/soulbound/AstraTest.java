@@ -167,7 +167,7 @@ class AstraTest {
         assertEquals(150, c.getInt("cooldowns.void"));
         assertEquals(40, c.getInt("cooldowns.drift"));
         assertEquals(35, c.getInt("cooldowns.drift-early"));
-        assertEquals(2.5, c.getDouble("astra.daggers.damage"));
+        assertEquals(5.0, c.getDouble("astra.daggers.damage"));
         assertEquals(10, c.getInt("astra.daggers.disable-seconds"));
         assertEquals(50, c.getInt("astra.daggers.unused-seconds"));
         assertEquals(15, c.getInt("astra.unbounded.seconds"));

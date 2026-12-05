@@ -73,8 +73,8 @@ class PuffTest {
         assertEquals(5, c.getInt("cooldowns.doublejump"));
         assertEquals(3.5, c.getDouble("puff.dash.speed"));
         assertEquals(40, c.getInt("puff.dash.contact-ticks"));
-        assertEquals(2, c.getInt("puff.dash.player-damage"));
-        assertEquals(2.5, c.getDouble("puff.dash.mob-damage"));
+        assertEquals(4, c.getInt("puff.dash.player-damage"));
+        assertEquals(5, c.getDouble("puff.dash.mob-damage"));
         assertEquals(6, c.getInt("puff.breezy-bash.up"));
         assertEquals(9, c.getInt("puff.breezy-bash.down"));
         assertEquals(4, c.getInt("puff.breezy-bash.radius"));

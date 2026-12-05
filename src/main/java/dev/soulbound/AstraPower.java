@@ -677,7 +677,7 @@ final class AstraPower implements Listener {
         if (v instanceof Player o && gl().isTrusted(shooter, o)) { chat().ally(shooter, GEM); return; }
         if (v instanceof Player o)
             chat().tagDeath(o, shooter, plugin.getConfig().getString("astra.messages.death-pierced", "%s was pierced by %s"), 10_000, true);
-        double dmg = cfg("daggers.damage", 2.5);
+        double dmg = cfg("daggers.damage", 5.0);
         if (plugin.flux() != null) gl().asAbility(false, () -> plugin.flux().trueHit(v, dmg, shooter));
         v.setNoDamageTicks(0);
         if (push.lengthSquared() > 1e-6 && v.isValid() && !v.isDead())

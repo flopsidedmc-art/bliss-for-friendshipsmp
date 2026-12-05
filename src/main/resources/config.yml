@@ -10,10 +10,11 @@ energy:
   # if killer is at max (10), victim drops a bottle instead of killer gaining
   drop-bottle-at-max: true
   glint-at-max: true # a gem at 10 (Pristine +5) shimmers with an enchantment glint (looks only: no enchantment, no power)
-  broken: # a player whose gem is Broken (0): "ʙʀᴏᴋᴇɴ" on the action bar, and gem abilities hurt them more
-    ability-damage-multiplier: 2.0 # every gem ability's damage on them, after the ability multiplier and cap; melee and arrows stay 1x
-    include-mythics: true # also the mythics' abilities (Auratus, Heretic, Revenant, the Gold Gem's Golden Drill)
-    max-damage: 40.0 # the most one doubled hit can reach, in HP before armour (0 = no ceiling); a hit already above it stays as it was
+  broken: # a player whose gem is Broken (0): "ʙʀᴏᴋᴇɴ" on the action bar, and everything hurts them more
+    damage-multiplier: 1.5 # Chapter 3: a gem at 0 in your inventory and every hit on you does half as much again
+    all-damage: true # Chapter 3: every hit (melee, arrows, falls, fire, anything); false = only gem abilities (and the mythics')
+    include-mythics: true # with all-damage false: the mythics' abilities count too (Auratus, Heretic, Revenant, the Golden Drill)
+    max-damage: 0 # the most one raised hit can reach, in HP before armour (0 = no ceiling, as in Chapter 3)
 
 cooldowns-seconds:
   # Fallbacks only — real values are per-ability in GemListener#cooldownMs.
@@ -253,7 +254,7 @@ mythics:
       hit-radius: 0.8
       spawn-spacing: 0.55
       max-bounces: -1 # -1 = true reflection, unlimited
-      spore-window-ms: 650
+      double-fire-ticks: 3 # a second throw within this many ticks (0.15 s) spends both charges on the Spore at your feet; no saw flies
     spore:
       radius: 4.0
       duration-ms: 8000
@@ -737,7 +738,7 @@ astra:
     jump-forward: 2.5
   daggers: # Phantom Daggers (A2): five in a fan in front of you, one thrown per left-click
     speed: 3.0 # blocks per tick
-    damage: 2.5 # HP, true damage (armour ignored), each dagger that hits
+    damage: 5.0 # HP, true damage (armour ignored), each dagger that hits (Chapter 3's daggerDMG: 2.5 hearts)
     knockback: 0.4
     disable-seconds: 10 # added to their gem's disable, each hit (it stacks)
     throw-gap-ticks: 7
@@ -1227,8 +1228,8 @@ puff: # Puff, as in Chapter 3. Cooldowns: cooldowns.bash (both Breezy Bashes sha
     speed: 3.5
     reach: 2.5 # for contact-ticks after it, everyone not trusted this close is hit once
     contact-ticks: 40
-    player-damage: 2 # true damage
-    mob-damage: 2.5
+    player-damage: 4 # HP, true damage (Chapter 3: 2 hearts; at 2 hearts or less it kills, a totem still saves them)
+    mob-damage: 5 # HP (Chapter 3: 2.5 hearts)
   messages: # Chapter 3's lines ("Breazy" spelling fixed); "&#RRGGBB" works; {time}, {player}, {radius}, {seconds}
     double-jump: "&#EFEFEF🔮 &#B8FFFBYou have used &#EFEFEFDouble Jump&f! &#B8FFFBNow on cooldown for &#EFEFEF{seconds} seconds"
     bash: "&#EFEFEF🔮 &#B8FFFBYou have activated &f☁&#EFEFEFBreezy Bash &#B8FFFBskill on &#EFEFEF{player}"
@@ -1340,7 +1341,7 @@ prismatic-edge:
     gap-ms: 1000 # the anti-spam gap between two slashes
     length: 10 # blocks along the curve, half each side of the block you clicked
     thickness: 3 # blocks thick, across the swing plane (1 = the old thin cut)
-    damage: 10.0 # HP before armour, once per slash per target (an ability hit: the cap and Broken x2 apply)
+    damage: 10.0 # HP before armour, once per slash per target (an ability hit: the cap applies; Broken x1.5)
     hit-trusted: false
   parry: # Parry: right-click
     window-ms: 500 # the first melee or projectile hit in this is negated
@@ -1353,7 +1354,7 @@ prismatic-edge:
     distance: 20 # blocks at most
     tunnel-size: 5 # the tunnel's width and height (odd: 3 = 3x3, 5 = 5x5)
     radius: 2.5 # anyone this close to the path is pulled in and hit once
-    damage: 10.0 # HP before armour (an ability hit: the cap and Broken x2 apply)
+    damage: 10.0 # HP before armour (an ability hit: the cap applies; Broken x1.5)
     hit-trusted: false
 
 # Shadow Stalker (/stalker <player>): a red trail toward a player. Same defaults as before, now visible here.

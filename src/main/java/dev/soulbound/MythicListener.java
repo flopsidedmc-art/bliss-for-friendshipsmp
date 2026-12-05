@@ -62,8 +62,8 @@ public final class MythicListener implements Listener {
     private final Map<UUID, long[]> bloodsawSlots = new HashMap<>(); // two independent 5s charges: [A ready-at, B ready-at]
     private final Map<UUID, Long> hereticBloodlinkCooldown = new HashMap<>();
     private final Map<UUID, Long> bleedUntil = new HashMap<>();
-    private final Map<UUID, Integer> bloodSawHits = new HashMap<>();
-    private final Map<UUID, Long> bloodSawComboUntil = new HashMap<>();
+    /** A Bloodsaw clicked but not yet thrown: it waits double-fire-ticks for a second click (that makes the Spore instead). */
+    private final Map<UUID, BukkitTask> pendingSaw = new HashMap<>();
 
     private final Map<UUID, BloodlinkState> bloodlinks = new HashMap<>();
     private final Map<UUID, Integer> bloodlinkSlamCounts = new HashMap<>();
@@ -164,21 +164,37 @@ public final class MythicListener implements Listener {
         return Math.max(0L, map.getOrDefault(id, 0L) - now());
     }
 
+    /**
+     * Two independent charges (slots A and B), each recharging on its own timer. A click takes a charge and the saw
+     * flies after mythics.heretic.bloodsaws.double-fire-ticks (3, 0.15 s). A second click inside that wait, with the
+     * other charge ready, takes it too: no saw flies, and the Spore's blood fountain rises at your feet instead.
+     */
     private void useBloodsaws(Player p) {
-        // Two independent charges (slots A and B), each recharging on its own timer.
         long n = now();
         long recharge = plugin.getConfig().getLong("mythics.heretic.bloodsaws.recharge-ms", 5000L);
         long[] slots = bloodsawSlots.computeIfAbsent(p.getUniqueId(), k -> new long[2]);
         int slot = -1;
         if (slots[0] <= n) slot = 0;
         else if (slots[1] <= n) slot = 1;
-        if (slot < 0) {
-            long wait = Math.max(slots[0], slots[1]) - n;
-            // Silenced — no chat spam
+        BukkitTask waiting = pendingSaw.get(p.getUniqueId());
+        if (!HereticSaws.fountain(waiting != null, slot >= 0)) {
+            if (slot < 0 || waiting != null) return; // no charge (silenced), or the one waiting is still on its way
+            slots[slot] = n + recharge;
+            final int s0 = slot;
+            int wait = Math.max(0, plugin.getConfig().getInt("mythics.heretic.bloodsaws.double-fire-ticks", 3));
+            pendingSaw.put(p.getUniqueId(), Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                pendingSaw.remove(p.getUniqueId());
+                if (p.isOnline() && !p.isDead()) throwBloodsaw(p, s0);
+            }, wait));
             return;
         }
+        waiting.cancel(); // both charges go into the Spore: neither saw flies
+        pendingSaw.remove(p.getUniqueId());
         slots[slot] = n + recharge;
+        spawnSpore(p.getUniqueId(), p.getLocation());
+    }
 
+    private void throwBloodsaw(Player p, int slot) {
         Location eye = p.getEyeLocation();
         Vector forward = eye.getDirection().normalize();
         Vector right = new Vector(-forward.getZ(), 0, forward.getX());
@@ -363,22 +379,6 @@ public final class MythicListener implements Listener {
             Player source = Bukkit.getPlayer(s.owner);
             plugin.listener().pierceHit(le, damage, source); // skips armour points (ability-damage.pierce-armor)
             applyBleed(le);
-            registerBloodsawHit(s.owner, loc);
-        }
-    }
-
-    private void registerBloodsawHit(UUID owner, Location loc) {
-        int hits = bloodSawHits.getOrDefault(owner, 0) + 1;
-        long window = plugin.getConfig().getLong("mythics.heretic.bloodsaws.spore-window-ms", 650L);
-        long until = bloodSawComboUntil.getOrDefault(owner, 0L);
-        if (until < now()) {
-            hits = 1;
-        }
-        bloodSawHits.put(owner, Math.min(hits, 2));
-        bloodSawComboUntil.put(owner, now() + window);
-        if (hits >= 2) {
-            bloodSawHits.put(owner, 0);
-            spawnSpore(owner, loc);
         }
     }
 
@@ -685,6 +685,8 @@ public final class MythicListener implements Listener {
         bloodlinkSlamCounts.remove(id);
         bloodlinkTransferTargets.remove(id);
         bloodsawSlots.remove(id);
+        BukkitTask waiting = pendingSaw.remove(id);
+        if (waiting != null) waiting.cancel();
         bloodsaws.values().removeIf(s -> {
             if (id.equals(s.owner)) {
                 removeSaw(s);
@@ -772,7 +774,7 @@ public final class MythicListener implements Listener {
             new MythicSetting("mythics.heretic.bloodsaws.hit-radius", Material.STICK, "Saw Hit Radius", SettingKind.DOUBLE, 0.1, 0.5, 0.2, 5.0, null),
             new MythicSetting("mythics.heretic.bloodsaws.max-bounces", Material.SLIME_BALL, "Saw Max Bounces (-1=inf)", SettingKind.INT, 1, 5, -1, 20, null),
             new MythicSetting("mythics.heretic.bloodsaws.drag-ticks", Material.LEAD, "Saw Drag Ticks", SettingKind.INT, 5, 20, 0, 100, null),
-            new MythicSetting("mythics.heretic.bloodsaws.spore-window-ms", Material.SPORE_BLOSSOM, GemNames.tx("Spore Combo Window"), SettingKind.LONG, 50, 250, 0, 10000, null),
+            new MythicSetting("mythics.heretic.bloodsaws.double-fire-ticks", Material.SPORE_BLOSSOM, GemNames.tx("Spore Double-Fire Window"), SettingKind.INT, 1, 5, 0, 40, null),
             // Heretic spore + link
             new MythicSetting("mythics.heretic.spore.radius", Material.CRIMSON_FUNGUS, GemNames.tx("Spore Radius"), SettingKind.DOUBLE, 0.5, 2.0, 1.0, 12.0, null),
             new MythicSetting("mythics.heretic.spore.duration-ms", Material.REDSTONE_TORCH, GemNames.tx("Spore Duration"), SettingKind.LONG, 1000, 5000, 0, 60000, null),

@@ -14,7 +14,7 @@ final class BrokenMath {
     }
 
     /**
-     * Ability damage on a Broken player: {@code base} (already through the ability multiplier and cap) times
+     * Damage on a Broken player: {@code base} (already through the ability multiplier and cap) times
      * {@code multiplier}, but never above {@code ceiling} (0 = no ceiling), and never below the hit as it was.
      */
     static double damage(double base, double multiplier, double ceiling) {

@@ -160,9 +160,11 @@ class AuditDecisionsTest {
         assertEquals(90.0, BrokenMath.damage(90, 2.0, 40), 1e-9, "a hit already over it stays as it was (never lowered)");
         assertEquals(180.0, BrokenMath.damage(90, 2.0, 0), 1e-9, "0: no ceiling");
         YamlConfiguration c = config();
-        assertEquals(2.0, c.getDouble("energy.broken.ability-damage-multiplier"));
+        assertEquals(1.5, c.getDouble("energy.broken.damage-multiplier"), "Chapter 3: add damage / 2");
+        assertTrue(c.getBoolean("energy.broken.all-damage"), "Chapter 3: every hit");
         assertTrue(c.getBoolean("energy.broken.include-mythics"));
-        assertEquals(40.0, c.getDouble("energy.broken.max-damage"));
+        assertEquals(0.0, c.getDouble("energy.broken.max-damage"), "no ceiling");
+        assertEquals(15.0, BrokenMath.damage(10, 1.5, 0), 1e-9);
         String g = read("GemListener.java");
         assertTrue(g.contains("@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)\n    public void onBrokenVictim("), "after the cap (HIGH)");
         assertTrue(g.contains("if (!plugin.hudHeld(p)) p.sendActionBar(BROKEN_BAR);"));

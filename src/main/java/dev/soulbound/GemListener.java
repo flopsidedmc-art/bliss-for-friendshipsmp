@@ -202,7 +202,7 @@ public class GemListener implements Listener {
     /** Above zero only while abilityDamage is dealing its hit, so the cap applies to that hit alone. */
     private int abilityHits;
     private int uncappedHits; // the Energy Beam: an ability hit past the cap (Overcharge reaches flux.overcharge.max-damage)
-    /** Above zero while gem (standard) or mythic ability damage is being dealt: a Broken victim takes it doubled (D11). */
+    /** Above zero while gem (standard) or mythic ability damage is being dealt: a Broken victim takes it x1.5 (D11; every hit with energy.broken.all-damage). */
     private int gemAbilityHits, mythicAbilityHits;
     private static final Component BROKEN_BAR = LegacyComponentSerializer.legacySection().deserialize("§c§l" + SmallCaps.of("Broken"));
     static final org.bukkit.NamespacedKey ABILITY_PROJECTILE = new org.bukkit.NamespacedKey("soulboundgems", "ability_projectile");
@@ -313,14 +313,20 @@ public class GemListener implements Listener {
     }
 
     /**
-     * A Broken player takes energy.broken.ability-damage-multiplier (2x) from every gem ability, and from the mythics'
-     * abilities with energy.broken.include-mythics, from any player. After the ability multiplier and cap (HIGH), so it
-     * doubles hits past the cap too, up to energy.broken.max-damage (never below the hit as it was). Melee and arrows
-     * stay as they are.
+     * A Broken player takes energy.broken.damage-multiplier (1.5x, Chapter 3's "add damage / 2") from every hit with
+     * energy.broken.all-damage; without it, only from gem abilities (and the mythics' with energy.broken.include-mythics).
+     * After the ability cap (HIGH), so it raises hits past the cap too, up to energy.broken.max-damage (0 = none; never
+     * below the hit as it was).
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBrokenVictim(EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player v)) return;
+        double mult = plugin.getConfig().getDouble("energy.broken.damage-multiplier", 1.5);
+        double ceiling = plugin.getConfig().getDouble("energy.broken.max-damage", 0.0);
+        if (plugin.getConfig().getBoolean("energy.broken.all-damage", true)) {
+            if (isBroken(v)) e.setDamage(BrokenMath.damage(e.getDamage(), mult, ceiling));
+            return;
+        }
         boolean std = gemAbilityHits > 0, mythic = mythicAbilityHits > 0;
         if (e instanceof EntityDamageByEntityEvent by) {
             if (by.getDamager().getPersistentDataContainer().has(ABILITY_PROJECTILE, org.bukkit.persistence.PersistentDataType.BYTE)) std = true;
@@ -330,8 +336,7 @@ public class GemListener implements Listener {
         if (mythic && !plugin.getConfig().getBoolean("energy.broken.include-mythics", true)) mythic = false;
         if (!std && !mythic) return;
         if (!isBroken(v)) return;
-        e.setDamage(BrokenMath.damage(e.getDamage(), plugin.getConfig().getDouble("energy.broken.ability-damage-multiplier", 2.0),
-                plugin.getConfig().getDouble("energy.broken.max-damage", 40.0)));
+        e.setDamage(BrokenMath.damage(e.getDamage(), mult, ceiling));
     }
 
     /** Runs after onHit (NORMAL) has applied the holder's bonuses. */

@@ -1,3 +1,112 @@
+# Chapter 3's damage numbers, and the Heretic's Spore on a double-fire
+
+## What changed
+
+### Damage (Chapter 3 counted hearts; these are HP, ×2)
+I checked every gem's damage against Chapter 3. Most already matched from the parity batches. Three were still my guesses:
+
+| What | Was | Now | Chapter 3 |
+|---|---|---|---|
+| **Puff Dash, players** | 2 HP | **4 HP** true | `remove 2 from health` (2 hearts) |
+| **Puff Dash, mobs** | 2.5 HP | **5 HP** true | 2.5 hearts |
+| **Astra Phantom Daggers** | 2.5 HP | **5 HP** true, each | `daggerDMG(2.5, ...)` (2.5 hearts) |
+| **Broken (a gem at 0)** | ×2 on gem abilities only, up to 40 HP | **×1.5 on every hit**, no ceiling | `add damage / 2 to damage` on any damage |
+
+Already Chapter 3's, so unchanged:
+- **Fire:**
+  - the fireball's true damage is 1.5–5.5 hearts, so 3–11 HP;
+  - Meteor force is 1.85;
+  - Crisp does 3 HP to mobs.
+- **Flux:**
+  - Flow hit bonus is 1.6–3.0 HP;
+  - Shocking Chance does 1 HP;
+  - Overcharge does 2 HP a step and 10 HP at the jump;
+  - Conduction banks ÷3;
+  - the beam and Ground deal % of health.
+- **Speed:**
+  - Blur deals 2, 2, 3 and 2 HP;
+  - Speedy Storm is real lightning.
+- **Strength:** Chad doubles the hit after 3 crits (8 in the group version).
+- **Life:** Radiant does ×2 or ×1.5 to the undead.
+- **Breezy Bash:** the fall does the damage.
+- **Wealth:** deals no damage.
+
+Not touched:
+- The mythics (Heretic, Auratus, Relay, Revenant) and the Gold Gem are not in Chapter 3.
+- The old ×3 ability multiplier now only feeds the Gold Gem's drill. No standard gem uses it any more.
+
+**Broken details:**
+- **Who counts:** you're Broken when every standard gem you carry is at 0. That is your D11 rule, kept. Chapter 3 checks for any gem at 0.
+- **New settings:**
+  - `energy.broken.damage-multiplier: 1.5`;
+  - `energy.broken.all-damage: true`; false goes back to abilities only.
+- **Old setting:** `ability-damage-multiplier` is gone.
+
+**Existing servers (balance 27):**
+- Dash, the daggers and Broken move to the new numbers once, if they were still on the old defaults.
+- A Broken multiplier you had changed is kept, and stays on abilities only.
+
+### Heretic: the Spore is a double-fire
+- **A Bloodsaw click:** it takes a charge, and the saw flies **3 ticks (0.15 s) later**.
+- **A second click in that window, with the other charge ready:**
+  - both charges are spent;
+  - **no saw flies**;
+  - the Spore's blood fountain rises **at your feet**.
+- **Saw hits no longer make the Spore.** The old "two hits within 650 ms" combo is gone.
+- **Settings:**
+  - the setting is now `mythics.heretic.bloodsaws.double-fire-ticks: 3`, which replaces `spore-window-ms`;
+  - in the menu it is "Spore Double-Fire Window".
+- **Costs:** a single throw now leaves 0.15 s later than before. That wait is what lets the second click catch it.
+
+## Files
+- `MythicListener.java`:
+  - the double-fire in `useBloodsaws`;
+  - the throw is split out into `throwBloodsaw`;
+  - the hit combo (`registerBloodsawHit`) is removed;
+  - a quit cancels a waiting saw;
+  - the menu setting is updated.
+- `HereticSaws.java` (new): the double-fire rule, kept apart so it can be tested.
+- `GemType.java`: the Heretic, Puff and Astra descriptions now give the new behaviour and numbers.
+- `PuffPower.java`: the Dash defaults are 4 and 5.
+- `AstraPower.java`: the dagger default is 5.
+- `GemListener.java`: Broken is ×1.5 on every hit, controlled by `all-damage`.
+- `BrokenMath.java`: a comment.
+- `SoulboundGemsPlugin.java`: the balance-27 migration.
+- `config.yml`: the Dash, dagger and Broken numbers, and `double-fire-ticks`.
+- `GEM-PARITY.md`: the KEEP-damage rule is marked as lifted.
+- Tests:
+  - new: `HereticSawTest`, `DamageParityTest`;
+  - updated: `PuffTest`, `AstraTest`, `BalanceConfigTest`, `AuditDecisionsTest`, `LifeTest`.
+
+## Tested
+- `mvn -B -o clean package`: 437 tests, 0 failures.
+- **Double-fire rule:** a fountain only when a saw is waiting and the other charge is ready.
+- **Wiring:** the saw combo is gone, and a waiting saw is cancelled on a fountain or a quit.
+- **Config values:** every Chapter 3 damage number checked above is in the config.
+- **Broken maths:** ×1.5, with no ceiling.
+- **Migration:** it changes only old defaults.
+
+## Not tested
+- **Nothing was tested in game.**
+- The 0.15 s window as it feels to play.
+- Whether ×1.5 on every hit (fall, fire, mobs too) feels right for Broken players.
+- Totems against the 4 HP Dash and the 5 HP daggers.
+
+## In-game test plan
+1. **Heretic, one click:** one saw flies, slightly later than before. Recharge: one charge.
+2. **Heretic, two quick clicks:** no saw. The blood fountain appears at your feet, and both charges are on recharge.
+3. **Heretic, two slow clicks (more than 0.15 s apart):** two saws, no fountain.
+4. **Heretic, saw hits:** hit someone twice with saws. No Spore.
+5. **Dash:**
+   - through a player at full health: they lose 2 hearts;
+   - through a zombie: it loses 2.5 hearts;
+   - each target is hit once.
+6. **Daggers:** a dagger hit takes 2.5 hearts, through any armour.
+7. **Broken:**
+   - set your only gem to 0 and take a punch, a fall and an arrow; each does 1.5× what it would otherwise;
+   - set it back to 1: normal damage.
+8. **An existing server's `config.yml`:** after the first boot, the console logs "Balance update: Dash 2 -> 4 HP ..., Broken: x2 on abilities -> x1.5 on every hit".
+
 # Every click input checked, and every particle as Chapter 3 draws it
 
 ## What changed

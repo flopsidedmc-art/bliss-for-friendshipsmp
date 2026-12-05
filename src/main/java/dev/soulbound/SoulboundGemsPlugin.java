@@ -403,7 +403,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 26) return;
+        if (version >= 27) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -571,7 +571,19 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("cooldowns.circle", 180) == 120) { c.set("cooldowns.circle", 180); changed.add("Life Circle cooldown 120 -> 180"); }
             c.set("sounds.life.siphon", null);
         }
-        c.set("balance-version", 26);
+        if (version < 27) { // Chapter 3's damage: Dash, the daggers and Broken (numbers someone changed stay)
+            if (c.getDouble("puff.dash.player-damage", 4) == 2) { c.set("puff.dash.player-damage", 4); changed.add("Dash 2 -> 4 HP to players"); }
+            if (c.getDouble("puff.dash.mob-damage", 5) == 2.5) { c.set("puff.dash.mob-damage", 5); changed.add("Dash 2.5 -> 5 HP to mobs"); }
+            if (c.getDouble("astra.daggers.damage", 5) == 2.5) { c.set("astra.daggers.damage", 5.0); changed.add("Astra daggers 2.5 -> 5 HP"); }
+            if (c.contains("energy.broken.ability-damage-multiplier", true)) {
+                double old = c.getDouble("energy.broken.ability-damage-multiplier");
+                c.set("energy.broken.ability-damage-multiplier", null);
+                if (old != 2.0) { c.set("energy.broken.damage-multiplier", old); c.set("energy.broken.all-damage", false); }
+                else changed.add("Broken: x2 on abilities -> x1.5 on every hit");
+            }
+            if (c.getDouble("energy.broken.max-damage", 0) == 40.0) c.set("energy.broken.max-damage", 0.0);
+        }
+        c.set("balance-version", 27);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

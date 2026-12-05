@@ -203,7 +203,7 @@ class LifeTest {
 
     @Test void theMigrationKeepsYourVortexAndTheLoreIsRebuilt() throws Exception {
         String s = read("SoulboundGemsPlugin.java");
-        assertTrue(s.contains("if (version < 26) {") && s.contains("c.set(\"balance-version\", 26);") && s.contains("if (version >= 26) return;"));
+        assertTrue(s.contains("if (version < 26) {"));
         assertTrue(s.contains("c.set(\"life.vitality-vortex.\" + en.getKey(), en.getValue());"), "your Vortex settings stay");
         String gm = read("GemManager.java");
         assertTrue(gm.contains("LORE_VERSION = 23;"));
