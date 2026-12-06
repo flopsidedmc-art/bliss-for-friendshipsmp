@@ -111,6 +111,20 @@ class SpeedTest {
         assertTrue(bent, "jagged, not straight");
     }
 
+    @Test void blurThunder() throws Exception {
+        assertEquals("victim", SpeedMath.thunderMode(null), "a bolt on the target by default");
+        assertEquals("victim", SpeedMath.thunderMode("nonsense"));
+        assertEquals("replicas", SpeedMath.thunderMode(" Replicas "));
+        assertEquals("off", SpeedMath.thunderMode("off"));
+        assertEquals("off", SpeedMath.thunderMode("false"), "YAML's false reads as off");
+        assertEquals("victim", config().getString("speed.blur.thunder"));
+        String sp = read("SpeedPower.java");
+        String t = section(sp, "private void thunder(LivingEntity v, Location[] spots) {", "/** The yellow electric bolt");
+        assertTrue(t.contains("strikeLightningEffect(v.getLocation())") && t.contains("strikeLightningEffect(at)"), "on the target, or on each replica");
+        assertFalse(t.contains("strikeLightning("), "for show: never a real, damaging bolt");
+        assertTrue(section(sp, "private void strike(Player p, LivingEntity v, int n, double damage) {", "private void thunder(").contains("thunder(v, spots);"), "with every hit");
+    }
+
     @Test void blurArmsThenScalesUntilYoureHitBack() throws Exception {
         String sp = read("SpeedPower.java");
         String arm = section(sp, "void armBlur(Player p, int energy) {", "boolean blurArmed(");

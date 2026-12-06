@@ -1,3 +1,34 @@
+# Blur: thunder with each hit
+
+## What changed
+- **Every Blur hit brings a lightning bolt down on the target**, with the thunderclap.
+  - It strikes when the replicas strike, so on hit 1, hit 2, hit 3 and so on.
+  - It is for show only: it does no damage, lights no fire and sets nobody alight. The replicas' hits are still the only damage.
+- **Setting:** `speed.blur.thunder`.
+  - `victim` (the default): one bolt on the target each hit.
+  - `replicas`: one bolt on every replica. This gets loud on a long combo.
+  - `off`: no thunder. `false` also counts as off.
+- A server with an older config gets `victim` without any change to its config, since that is the default.
+
+## Files
+- `SpeedPower.java`: new `thunder()`, called from `strike()` with the replicas' hits.
+- `SpeedMath.java`: new `thunderMode()`, which reads the setting and falls back to `victim` for anything it doesn't know.
+- `config.yml`: new `speed.blur.thunder`.
+- `SpeedTest.java`: new `blurThunder` test.
+
+## Tested
+- `mvn -B -o clean package`: 455 tests, 0 failures.
+- The new test checks the setting's values, and that the bolt is the show-only kind (`strikeLightningEffect`, never `strikeLightning`).
+
+## Not tested
+- Nothing in game.
+- Vanilla thunder can be heard far away (it is a weather sound), so everyone nearby hears each Blur hit. Players can lower the Weather volume, or the server can use `replicas` or `off`.
+
+## In-game test plan
+1. **One bolt per hit:** arm Blur and hit a player. A lightning bolt strikes them with a thunderclap, they take no lightning damage, and nothing catches fire. On each later hit, another bolt comes with the replicas.
+2. **Replicas mode:** set `speed.blur.thunder: replicas` and run `/bliss reload`. Each replica gets its own bolt.
+3. **Off:** set `off`. No bolts.
+
 # Blur becomes a replica combo; webs are traps again
 
 ## What changed

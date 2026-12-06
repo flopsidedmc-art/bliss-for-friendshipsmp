@@ -29,6 +29,12 @@ final class SpeedMath {
         return max > 0 ? Math.min(n, max) : n;
     }
 
+    /** speed.blur.thunder: "victim" (one bolt on the target each hit, the default), "replicas" (one on every replica), or "off". */
+    static String thunderMode(String configured) {
+        String t = configured == null ? "victim" : configured.trim().toLowerCase(java.util.Locale.ROOT);
+        return t.equals("replicas") || t.equals("off") || t.equals("false") ? (t.equals("false") ? "off" : t) : "victim";
+    }
+
     /**
      * Blur's {@code n} replicas round the victim, {@code distance} out at its height, spaced evenly round it with the
      * caster's own side left clear (the caster is the gap); each turned to face the victim.

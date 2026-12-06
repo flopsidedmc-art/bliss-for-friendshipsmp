@@ -1172,7 +1172,8 @@ speed:
     target-range: 20 # blocks
     push: 1.5 # the push with nothing to swap with
   # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds. That hit brings one replica
-  # of you round the target, joined to you by a yellow electric bolt, striking it for exactly your hit's damage; your
+  # of you round the target, joined to you by a yellow electric bolt, striking it for exactly your hit's damage, with a
+  # thunderbolt (speed.blur.thunder); your
   # next uninterrupted hit on it brings two, then three, and so on. It ends, and only then does the cooldown start, when
   # the target hits you back, when you go combo-gap-seconds without hitting it, or when either of you dies or leaves.
   blur:
@@ -1184,6 +1185,9 @@ speed:
     clone-ticks: 8 # how long each replica stays
     bolt-ticks: 4 # how long each bolt crackles
     bolt-jag: 0.35 # how far the bolt zigzags off the straight line, in blocks
+    # Thunder with each hit: a lightning bolt with its thunderclap, for show only (no damage, no fire). victim: one on the
+    # target each hit; replicas: one on every replica (loud on a long combo); off.
+    thunder: victim
     death-message: "%s couldn't keep up with %s"
   storm: # Tier 2, right-click: Speedy Storm; right-click a player or mob: the group version
     seconds: 20 # one real lightning bolt a second round you (no fires; never hurts you or your trusted players)

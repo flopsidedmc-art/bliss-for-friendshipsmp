@@ -319,8 +319,21 @@ final class SpeedPower implements Listener {
             }
             v.setNoDamageTicks(0);
             if (!v.isDead()) v.setVelocity(keep);
+            thunder(v, spots);
             GemSounds.play(plugin, "speed.blur", v.getLocation());
         }, Math.max(1, cfgI("blur.strike-delay-ticks", 2)));
+    }
+
+    /**
+     * The thunder with each Blur hit (speed.blur.thunder): a lightning bolt, the look and the thunderclap only (no
+     * damage, no fire, nobody set alight), on the target or on every replica.
+     */
+    private void thunder(LivingEntity v, Location[] spots) {
+        switch (SpeedMath.thunderMode(plugin.getConfig().getString("speed.blur.thunder", "victim"))) {
+            case "victim" -> v.getWorld().strikeLightningEffect(v.getLocation());
+            case "replicas" -> { for (Location at : spots) v.getWorld().strikeLightningEffect(at); }
+            default -> { }
+        }
     }
 
     /** The yellow electric bolt: a fresh jagged line every tick, yellow dust along it and a spark at each kink. */
