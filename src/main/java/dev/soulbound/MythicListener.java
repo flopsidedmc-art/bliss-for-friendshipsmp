@@ -429,7 +429,6 @@ public final class MythicListener implements Listener {
         long cd = secondsToMs("mythics.heretic.bloodlinking.cooldown-seconds", 100_000L);
         hereticBloodlinkCooldown.put(p.getUniqueId(), now() + cd);
         p.setVelocity(new Vector(0, plugin.getConfig().getDouble("mythics.heretic.bloodlinking.launch-y", 1.9), 0));
-        plugin.listener().throughWebs(p, true);
         bloodlinks.put(p.getUniqueId(), new BloodlinkState(new HashSet<>(), now() + 10_000L));
         bloodlinkSlamCounts.put(p.getUniqueId(), 0);
         bloodlinkFallGrace.put(p.getUniqueId(), Long.MAX_VALUE); // no fall damage while it lasts
@@ -522,7 +521,6 @@ public final class MythicListener implements Listener {
         double speed = plugin.getConfig().getDouble("mythics.heretic.bloodlinking.dive-speed", 2.0);
         double down = plugin.getConfig().getDouble("mythics.heretic.bloodlinking.dive-min-down", 0.35);
         p.setVelocity(HereticMath.diveDirection(p.getLocation().getDirection(), down).multiply(speed));
-        plugin.listener().throughWebs(p, true);
     }
 
     /**

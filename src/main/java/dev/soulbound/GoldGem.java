@@ -1154,7 +1154,6 @@ final class GoldGem implements Listener {
         double mult = Math.max(0, plugin.getConfig().getDouble("ability-damage.multiplier", 3.0));
         Vector dir = p.getLocation().getDirection().normalize();
         p.setVelocity(dir.clone().multiply(cfgD("drill.speed", 3.0)));
-        plugin.listener().throughWebs(p, true);
         drillingUntil.put(p.getUniqueId(), now + 1500); // its riptide hit is ability damage (Broken victims, D11)
         p.startRiptideAttack(20, (float) (cfgD("drill.damage", 8.0) * mult), null); // the spin: the first one you hit takes it, with knockback
         noFallUntil.put(p.getUniqueId(), now + 3000); // the launch, then 2 s

@@ -1,3 +1,71 @@
+# Blur becomes a replica combo; webs are traps again
+
+## What changed
+
+### 1. Blur: one more replica every uninterrupted hit
+- **Arming is the same:** left-click with the Tier 2 Speed gem in your main hand (not at a mob or player). You then have 5 s to land the first hit, with your sword or anything else.
+- **Hit 1:** one replica of you appears round the target and strikes it. A crackling yellow electric bolt joins you to it.
+- **Hit 2, 3, 4…:** each uninterrupted hit on the same target brings one more replica: two, then three, and so on. Every replica strikes for **exactly the damage your hit just did**. Your hit's raw damage is copied, including Sharpness and crits, and armour counts for the replica the same way it counted for you.
+- **Where they stand:** spread evenly round the target, 2 blocks out, facing it, with your own side left clear.
+- **The bolt:** a yellow dust line from your chest to each replica, a spark at every kink. It is redrawn with a fresh zigzag every tick for 4 ticks.
+- **What ends it:**
+  - the target hits you back, with a hit, an arrow or a power (not Thorns);
+  - 3 s pass without you hitting it;
+  - either of you dies, leaves, or changes world.
+- **The cooldown (1:30) starts only when it ends,** at the energy you armed it at. You're told how far it got: "Blur was broken by X (5 hits)" or "Blur ended (5 hits)".
+- **So the combo keeps going:** the replicas' hits add no extra knockback and leave no invulnerability frames, so your next hit lands in full. Hitting someone else doesn't count and doesn't break the combo.
+- **Unchanged:** the death message ("couldn't keep up with"), the strike sound, the HUD (Blur shows as active while armed or running), the Citizens clones with the armour-stand fallback, and no Blur on trusted players.
+- **Settings, under `speed.blur`:**
+  - `armed-seconds` (5);
+  - `combo-gap-seconds` (3);
+  - `max-replicas` (0, meaning no cap);
+  - `replica-distance` (2);
+  - `strike-delay-ticks` (2);
+  - `clone-ticks` (8);
+  - `bolt-ticks` (4);
+  - `bolt-jag` (0.35).
+- **New messages:** `speed.messages.blur-interrupted` and `blur-ended`.
+- **Removed:** the Chapter 3 four-strike pattern and its `damage` and `strike-gap-ticks` settings.
+
+### 2. Cobwebs are a trap again
+- No power breaks webs any more. Dash, Double Jump, Thunder Step and the other launches are held by a web, as in vanilla.
+- **Kept:** clicks still reach a mob or player behind the web (`abilities.through-webs`), so hit powers and right-click powers still fire from inside one.
+- `abilities.cut-webs` and `abilities.web-blocks` are gone.
+
+### Config migration (balance version 29)
+On the next start, a server's existing config is updated once:
+- `speed.blur.damage`, `speed.blur.strike-gap-ticks`, `abilities.cut-webs` and `abilities.web-blocks` are removed;
+- `speed.blur.clone-ticks` goes from 5 to 8, unless someone changed it.
+
+## Files
+- `SpeedPower.java`: Blur rewritten.
+  - Changed: arming (now remembers your energy) and `onBlurHit` (starts or grows the combo).
+  - New: `onBlurHitBack` (hit back ends it), `endBlur` (cooldown plus message), `blurTick` (pauses and deaths, every 5 ticks), `strike` (the replicas and their hits) and `bolt` (the jagged yellow line).
+  - The quit handler ends a running Blur.
+- `SpeedMath.java`: `replicas`, `replicaSpots` and `jagged` are new. The old `BLUR_SPOTS`, `blurDamage` and `around` are removed.
+- `GemListener.java`: `throughWebs` removed.
+- `PuffPower`, `SpeedPower`, `AstraPower`, `FluxPower`, `MythicListener`, `AuratusGem`, `GoldGem`, `EdgeMoves`, `RevenantMace`: the web-breaking call after each launch removed.
+- `SoulboundGemsPlugin.java`: balance migration 29.
+- `config.yml`: the `speed.blur` section, two messages, and the web settings removed.
+- Tests: `SpeedTest` (Blur tests rewritten), `WebTest` (webs stay), `DamageParityTest`, `BalanceConfigTest`.
+
+## Tested
+- `mvn -B -o clean package`: 454 tests, 0 failures.
+- New tests cover the replica count, the ring (distance, facing, your side clear), the bolt (exact ends, kinks within `bolt-jag`), the end conditions, the cooldown starting at the end, and that no power calls the web breaker.
+
+## Not tested
+- Nothing in game.
+  - I haven't seen the bolt, the replicas' positions or how many Citizens NPCs a long combo spawns.
+  - I haven't checked the replicas' damage against a real hit.
+
+## In-game test plan
+1. **The first hit:** with a Tier 2 Speed gem, left-click the air ("Your next hit will inflict Blur!"). Switch to a sword and hit a player: one replica appears across from you, a yellow bolt joins you to it, and it hits for the same damage as your hit.
+2. **Scaling:** keep hitting without being hit. The second hit brings 2 replicas, the third 3. Each one does your hit's damage, and the target isn't flung away.
+3. **Hit back:** let the target hit you. You get "Blur was broken by … (N hits)", the cooldown starts (the HUD shows it), and the next hit brings no replica.
+4. **A pause:** stop hitting for 3 s: "Blur ended (N hits)", and the cooldown starts.
+5. **Cobwebs:** Dash, Double Jump or Thunder Step inside a web: the web stays and holds you. Left-clicking a mob through the web still hits it.
+6. **Migration:** on an existing server's config, check that `abilities.cut-webs` is gone after the restart.
+
 # Powers work from inside a cobweb
 
 ## What changed

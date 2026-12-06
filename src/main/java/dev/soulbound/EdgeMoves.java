@@ -110,7 +110,6 @@ final class EdgeMoves implements Listener {
         Vector impulse = new Vector(d[0] * edge.cfg("dash.horizontal-speed", 1.0), edge.cfg("dash.vertical-speed", 0.62), d[1] * edge.cfg("dash.horizontal-speed", 1.0));
         p.setFallDistance(0); // a dash never adds to fall damage
         p.setVelocity(impulse);
-        plugin.listener().throughWebs(p, true);
         GemSounds.playScaled(plugin, "prismatic-edge.dash", p.getLocation(), null, 1.0, 1.0 + (Math.random() - 0.5) * 0.3);
         watch(p, impulse);
     }

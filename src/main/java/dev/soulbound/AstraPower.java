@@ -437,7 +437,6 @@ final class AstraPower implements Listener {
             Vector fwd = p.getLocation().getDirection().setY(0);
             if (fwd.lengthSquared() > 1e-6) fwd.normalize();
             p.setVelocity(p.getVelocity().add(new Vector(0, cfg("drift.jump-up", 1.5), 0)).add(fwd.multiply(cfg("drift.jump-forward", 2.5))));
-            gl().throughWebs(p, true);
             Bukkit.getScheduler().runTaskLater(plugin, () -> d.jumping = false, 20L);
         }, 3L);
     }

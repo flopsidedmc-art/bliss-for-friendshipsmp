@@ -3,9 +3,11 @@ package dev.soulbound;
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
-/** Speed as in Chapter 3: the passives' levels by energy and Blur's four clone spots. Pure, for SpeedTest. */
+/** Speed: the passives' levels by energy (Chapter 3), and Blur's replicas and bolts. Pure, for SpeedTest. */
 final class SpeedMath {
     private SpeedMath() {}
 
@@ -21,31 +23,48 @@ final class SpeedMath {
         return energy > 2 ? 1 : 0;
     }
 
-    /**
-     * Blur's clones, by the victim's facing: {right, up, forward, knockback, knock up}. Chapter 3: 3 left; 3 right and 1
-     * up; 3 in front and 2 right; 3 behind, 1 left and 1 up.
-     */
-    static final double[][] BLUR_SPOTS = {
-            {-3, 0, 0, 0.4, 0.6},
-            {3, 1, 0, 0.4, 0},
-            {2, 0, 3, 0.6, 0.3},
-            {-1, 1, -3, 0.4, 0}};
-
-    /** The four strikes' damage in HP: Chapter 3's 1, 1, 1.5 and 1 hearts (speed.blur.damage). */
-    static double[] blurDamage(List<Double> configured) {
-        double[] d = {2, 2, 3, 2};
-        if (configured != null) for (int i = 0; i < Math.min(4, configured.size()); i++) d[i] = Math.max(0, configured.get(i));
-        return d;
+    /** How many replicas the {@code hit}-th uninterrupted hit of a Blur brings: one more each hit, up to {@code max} (0: no cap). */
+    static int replicas(int hit, int max) {
+        int n = Math.max(1, hit);
+        return max > 0 ? Math.min(n, max) : n;
     }
 
-    /** A spot round {@code victim} by its facing (right, up, forward), turned to face it. */
-    static Location around(Location victim, double[] spot) {
-        Vector fwd = victim.getDirection().setY(0);
-        if (fwd.lengthSquared() < 1e-6) fwd = new Vector(0, 0, 1);
-        fwd.normalize();
-        Vector right = new Vector(-fwd.getZ(), 0, fwd.getX());
-        Location at = victim.clone().add(right.multiply(spot[0])).add(0, spot[1], 0).add(fwd.clone().multiply(spot[2]));
-        at.setDirection(victim.toVector().subtract(at.toVector()));
-        return at;
+    /**
+     * Blur's {@code n} replicas round the victim, {@code distance} out at its height, spaced evenly round it with the
+     * caster's own side left clear (the caster is the gap); each turned to face the victim.
+     */
+    static Location[] replicaSpots(Location victim, Location caster, int n, double distance) {
+        Vector toCaster = caster.toVector().subtract(victim.toVector()).setY(0);
+        double base = toCaster.lengthSquared() < 1e-6 ? 0 : Math.atan2(toCaster.getZ(), toCaster.getX());
+        Location[] out = new Location[Math.max(0, n)];
+        for (int i = 0; i < out.length; i++) {
+            double a = base + 2 * Math.PI * (i + 1) / (out.length + 1);
+            Location at = victim.clone().add(Math.cos(a) * distance, 0, Math.sin(a) * distance);
+            at.setDirection(victim.toVector().subtract(at.toVector()));
+            out[i] = at;
+        }
+        return out;
+    }
+
+    /**
+     * The yellow bolt from the caster to a replica: the ends exact, every point between (one each {@code segment}
+     * blocks) pushed off the straight line by up to {@code jag}, in a random direction across it.
+     */
+    static List<Vector> jagged(Vector a, Vector b, double segment, double jag, Random r) {
+        Vector d = b.clone().subtract(a);
+        double len = d.length();
+        int n = Math.max(2, (int) Math.ceil(len / Math.max(0.1, segment)));
+        Vector dir = len < 1e-6 ? new Vector(0, 1, 0) : d.clone().multiply(1 / len);
+        Vector p1 = (Math.abs(dir.getY()) > 0.9 ? new Vector(1, 0, 0) : new Vector(0, 1, 0)).crossProduct(dir).normalize();
+        Vector p2 = dir.clone().crossProduct(p1).normalize();
+        List<Vector> pts = new ArrayList<>();
+        pts.add(a.clone());
+        for (int i = 1; i < n; i++) {
+            double t = r.nextDouble() * 2 * Math.PI, m = jag * (0.4 + 0.6 * r.nextDouble());
+            pts.add(a.clone().add(d.clone().multiply((double) i / n))
+                    .add(p1.clone().multiply(Math.cos(t) * m)).add(p2.clone().multiply(Math.sin(t) * m)));
+        }
+        pts.add(b.clone());
+        return pts;
     }
 }

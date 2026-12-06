@@ -33,12 +33,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * Speed as in Chapter 3 (speed.sk, decisions SP1-SP4, S2, S3, S5): the passives by energy, Thunder Step, the armed
- * four-clone Blur and both Speedy Storms (20 s of real lightning, or 30 s of attack speed for your side).
+ * Speed as in Chapter 3 (speed.sk, decisions SP1-SP4, S2, S3, S5): the passives by energy, Thunder Step and both Speedy
+ * Storms (20 s of real lightning, or 30 s of attack speed for your side); Blur is the server's own replica combo.
  */
 final class SpeedPower implements Listener {
     private static final Color YELLOW = Color.fromRGB(254, 253, 23);
@@ -47,8 +46,9 @@ final class SpeedPower implements Listener {
     private final NamespacedKey attackKey;
     private final Random random = new Random();
 
-    private final Map<UUID, Long> armedUntil = new HashMap<>();   // Blur: your next hit inflicts it
-    private final Set<UUID> blurring = new HashSet<>();           // victims mid-Blur
+    private final Map<UUID, Long> armedUntil = new HashMap<>();   // Blur: your next hit starts it
+    private final Map<UUID, Integer> armedEnergy = new HashMap<>(); // ...at the energy it was armed at
+    private final Map<UUID, Chain> chains = new HashMap<>();      // caster -> their Blur under way
     private final Map<UUID, Storm> storms = new HashMap<>();      // caster -> their storm
     private final Map<UUID, UUID> bolts = new HashMap<>();        // a storm's lightning -> its caster
     private final Map<UUID, Long> attackUntil = new HashMap<>();  // the group storm's attack speed
@@ -66,7 +66,10 @@ final class SpeedPower implements Listener {
     private double cfg(String path, double def) { return plugin.getConfig().getDouble("speed." + path, def); }
     private int cfgI(String path, int def) { return plugin.getConfig().getInt("speed." + path, def); }
 
-    void start() { Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L); }
+    void start() {
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::blurTick, 5L, 5L);
+    }
 
     void shutdown() {
         for (UUID id : new HashSet<>(attackUntil.keySet())) { Player p = Bukkit.getPlayer(id); if (p != null) attack(p, false); }
@@ -141,7 +144,6 @@ final class SpeedPower implements Listener {
             }, 2L);
         } else {
             p.setVelocity(p.getLocation().getDirection().normalize().multiply(cfg("thunder-step.push", 1.5)));
-            gl().throughWebs(p, true);
         }
         cloudRing(p);
         GemSounds.play(plugin, "speed.thunderstep", p.getLocation());
@@ -197,66 +199,146 @@ final class SpeedPower implements Listener {
             a.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, at, 2, 0, 0, 0, 0.001, null, true);
     }
 
-    // ------------------------------------------------------------------ Blur (SP1)
+    // ------------------------------------------------------------------ Blur
 
-    /** Left-click with the Tier 2 gem in your main hand (not on an entity): your next hit within 5 s inflicts Blur. */
+    /** A Blur under way: its victim, the energy it was armed at, how many uninterrupted hits so far and the last one. */
+    private static final class Chain {
+        final UUID victim;
+        final int energy;
+        int hits;
+        long lastHit;
+        Chain(UUID victim, int energy) { this.victim = victim; this.energy = energy; }
+    }
+
+    /** Left-click with the Tier 2 gem in your main hand (not on an entity): your next hit within 5 s starts Blur. */
     void armBlur(Player p, int energy) {
+        if (chains.containsKey(p.getUniqueId())) return; // already blurring: it runs until it's broken
         long left = gl().cooldownLeft(p, "blur");
         if (left > 0) { chat().cooldown(p, GEM, "blur-cooldown", C + "🔮 &#FFADADYour &f🎯&#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}", left); return; }
         if (plugin.eventRefuses(p, "blur")) return;
         long until = System.currentTimeMillis() + (long) (cfg("blur.armed-seconds", 5) * 1000);
         armedUntil.put(p.getUniqueId(), until);
+        armedEnergy.put(p.getUniqueId(), energy);
         p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 1, 0), 5, 0.5, 0.5, 0.5, 0.00001, null, true);
         chat().say(p, GEM, "blur-armed", C + "Your next hit will inflict Blur!");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             Long u = armedUntil.get(p.getUniqueId());
             if (u == null || u != until) return; // used, or armed again
             armedUntil.remove(p.getUniqueId());
+            armedEnergy.remove(p.getUniqueId());
             if (p.isOnline()) chat().say(p, GEM, "blur-unarmed", "&f🎯" + C + "Blur Unreadied, You took too long"); // B19: "Unredied"
         }, Math.max(1, (long) (cfg("blur.armed-seconds", 5) * 20)));
     }
 
     boolean blurArmed(Player p) { Long u = armedUntil.get(p.getUniqueId()); return u != null && u > System.currentTimeMillis(); }
 
-    boolean blurring(UUID owner) { return gl().blurClones().count(owner) > 0; }
+    /** A Blur of this caster's is under way (the HUD shows it as active; the cooldown waits for it to end). */
+    boolean blurring(UUID owner) { return chains.containsKey(owner); }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /**
+     * Your hit while armed starts Blur on that target; every uninterrupted hit on it after brings one replica more
+     * (1, 2, 3...), each striking it for exactly your hit's damage. Read at MONITOR, so the damage is the hit as it
+     * finally lands; other targets don't count and don't break it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlurHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity v)) return;
-        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || gl().abilityHitting() || !blurArmed(p)) return;
-        if (blurring.contains(v.getUniqueId()) || gl().blurClones().isClone(v)) return;
-        if (v instanceof Player o && gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed
-        armedUntil.remove(p.getUniqueId());
-        ItemStack hand = p.getInventory().getItemInMainHand();
-        int energy = plugin.gems().isGem(hand) ? plugin.gems().getEnergy(hand) : 5;
-        gl().cooldownStart(p, "blur", energy);
-        chat().say(v instanceof Player ? (Player) v : null, GEM, "blur-affected", C + "🔮 &#B8FFFBYou have been affected by &f🎯" + C + "Blur &#B8FFFBby " + C + "{player}", "player", chat().name(p));
-        chat().say(p, GEM, "blur-used", C + "🔮 &#B8FFFBYou have used &f🎯" + C + "Blur &#B8FFFBon " + C + "{player}", "player", chat().name(v));
-        blurring.add(v.getUniqueId());
-        double[][] spots = SpeedMath.BLUR_SPOTS;
-        double[] dmg = SpeedMath.blurDamage(plugin.getConfig().getDoubleList("speed.blur.damage"));
-        Location[] last = {null};
-        for (int i = 0; i < spots.length; i++) {
-            final int k = i;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || v.isDead() || !v.getWorld().equals(p.getWorld())) return;
-                Location at = SpeedMath.around(v.getLocation(), spots[k]);
-                gl().blurClones().strikeAt(p, v, at, Math.max(2, cfgI("blur.clone-ticks", 5)));
-                Location spark = at.clone().add(0, 2, 0); // Chapter 3: 1 above the spot, and blurPart lifts it 1 more
-                if (last[0] != null) sparkLine(last[0], spark);
-                last[0] = spark;
-                chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
-                v.setNoDamageTicks(0);
-                gl().beamHit(v, dmg[k], p); // Chapter 3's 1, 1, 1.5, 1 hearts; armour counts
-                v.setNoDamageTicks(0);
-                Vector push = v.getLocation().toVector().subtract(at.toVector()).setY(0);
-                if (push.lengthSquared() > 1e-6) push.normalize().multiply(spots[k][3]); else push = new Vector();
-                v.setVelocity(v.getVelocity().add(push).add(new Vector(0, spots[k][4], 0)));
-                GemSounds.play(plugin, "speed.blur", v.getLocation());
-            }, (long) i * Math.max(1, cfgI("blur.strike-gap-ticks", 5)));
+        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || gl().abilityHitting() || gl().blurClones().isClone(v)) return;
+        UUID id = p.getUniqueId();
+        Chain c = chains.get(id);
+        if (c == null) {
+            if (!blurArmed(p)) return;
+            if (v instanceof Player o && gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed
+            armedUntil.remove(id);
+            Integer energy = armedEnergy.remove(id);
+            c = new Chain(v.getUniqueId(), energy == null ? 5 : energy);
+            chains.put(id, c);
+            chat().say(v instanceof Player ? (Player) v : null, GEM, "blur-affected", C + "🔮 &#B8FFFBYou have been affected by &f🎯" + C + "Blur &#B8FFFBby " + C + "{player}", "player", chat().name(p));
+            chat().say(p, GEM, "blur-used", C + "🔮 &#B8FFFBYou have used &f🎯" + C + "Blur &#B8FFFBon " + C + "{player}", "player", chat().name(v));
+        } else if (!c.victim.equals(v.getUniqueId())) return;
+        c.hits++;
+        c.lastHit = System.currentTimeMillis();
+        strike(p, v, SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0)), e.getDamage());
+    }
+
+    /** Hit back by Blur's target (a hit, its arrow, its power; never Thorns): Blur ends and the cooldown starts. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlurHitBack(EntityDamageByEntityEvent e) {
+        Chain c = chains.get(e.getEntity().getUniqueId());
+        if (c == null || e.getCause() == EntityDamageEvent.DamageCause.THORNS) return;
+        Entity by = e.getDamager() instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Entity s ? s : e.getDamager();
+        if (!c.victim.equals(by.getUniqueId())) return;
+        endBlur(e.getEntity().getUniqueId(), "blur-interrupted",
+                C + "🔮 &f🎯" + C + "Blur &#FFADADwas broken by " + C + "{player} &7({hits} hits)", chat().name(by));
+    }
+
+    /** Blur is over: the cooldown starts now (at the energy it was armed at) and you're told how far it got. */
+    private void endBlur(UUID id, String key, String line, String by) {
+        Chain c = chains.remove(id);
+        if (c == null) return;
+        Player p = Bukkit.getPlayer(id);
+        if (p == null) return;
+        gl().cooldownStart(p, "blur", c.energy);
+        chat().say(p, GEM, key, line, "player", by == null ? "" : by, "hits", String.valueOf(c.hits));
+    }
+
+    /** Every 5 ticks: a Blur ends when you stop hitting for combo-gap-seconds, or either of you dies, leaves or changes world. */
+    private void blurTick() {
+        if (chains.isEmpty()) return;
+        long gap = (long) (cfg("blur.combo-gap-seconds", 3) * 1000), now = System.currentTimeMillis();
+        for (Map.Entry<UUID, Chain> en : new java.util.ArrayList<>(chains.entrySet())) {
+            Player p = Bukkit.getPlayer(en.getKey());
+            Entity v = Bukkit.getEntity(en.getValue().victim);
+            boolean gone = p == null || p.isDead() || v == null || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld());
+            if (gone || now - en.getValue().lastHit > gap)
+                endBlur(en.getKey(), "blur-ended", C + "🔮 &f🎯" + C + "Blur &#B8FFFBended &7({hits} hits)", null);
         }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> blurring.remove(v.getUniqueId()),
-                (long) spots.length * Math.max(1, cfgI("blur.strike-gap-ticks", 5)) + 5);
+    }
+
+    /**
+     * One hit's replicas: {@code n} of you round the target (BlurClones: Citizens NPCs, armour stand fallback), each
+     * joined to you by a crackling yellow bolt, each swinging and dealing {@code damage} (armour counts, as it did on
+     * your hit). Their hits don't knock the target about or leave it invulnerable, so your next hit lands in full.
+     */
+    private void strike(Player p, LivingEntity v, int n, double damage) {
+        Location[] spots = SpeedMath.replicaSpots(v.getLocation(), p.getLocation(), n, cfg("blur.replica-distance", 2.0));
+        int life = Math.max(3, cfgI("blur.clone-ticks", 8));
+        for (Location at : spots) gl().blurClones().strikeAt(p, v, at, life);
+        for (int t = 0, bolt = Math.max(1, cfgI("blur.bolt-ticks", 4)); t < bolt; t++)
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline() || !p.getWorld().equals(spots[0].getWorld())) return;
+                for (Location at : spots) bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));
+            }, t);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline() || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
+            chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
+            Vector keep = v.getVelocity();
+            for (int i = 0; i < n && !v.isDead(); i++) {
+                v.setNoDamageTicks(0);
+                gl().beamHit(v, damage, p); // raw HP, armour counts: what your hit did
+            }
+            v.setNoDamageTicks(0);
+            if (!v.isDead()) v.setVelocity(keep);
+            GemSounds.play(plugin, "speed.blur", v.getLocation());
+        }, Math.max(1, cfgI("blur.strike-delay-ticks", 2)));
+    }
+
+    /** The yellow electric bolt: a fresh jagged line every tick, yellow dust along it and a spark at each kink. */
+    private void bolt(Location a, Location b) {
+        if (a.getWorld() == null || !a.getWorld().equals(b.getWorld())) return;
+        java.util.List<Vector> pts = SpeedMath.jagged(a.toVector(), b.toVector(), 0.7, cfg("blur.bolt-jag", 0.35), random);
+        Particle.DustOptions dust = new Particle.DustOptions(YELLOW, 0.7f);
+        double spacing = 0.15 / Math.min(1, budget());
+        for (int i = 1; i < pts.size(); i++) {
+            Vector from = pts.get(i - 1), step = pts.get(i).clone().subtract(from);
+            double len = step.length();
+            if (len < 1e-6) continue;
+            step.multiply(spacing / len);
+            Vector at = from.clone();
+            for (int k = 0, m = (int) Math.ceil(len / spacing); k < m; k++, at.add(step))
+                a.getWorld().spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0, dust, true);
+            if (i < pts.size() - 1) a.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, from.getX(), from.getY(), from.getZ(), 1, 0, 0, 0, 0, null, true);
+        }
     }
 
     // ------------------------------------------------------------------ Speedy Storm (SP4)
@@ -378,6 +460,8 @@ final class SpeedPower implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         armedUntil.remove(id);
+        armedEnergy.remove(id);
+        endBlur(id, "blur-ended", C + "🔮 &f🎯" + C + "Blur &#B8FFFBended &7({hits} hits)", null); // the cooldown still starts
         lastStormClick.remove(id);
         if (attackUntil.remove(id) != null) attack(e.getPlayer(), false);
     }

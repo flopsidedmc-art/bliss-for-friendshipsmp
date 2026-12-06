@@ -26,7 +26,7 @@ class DamageParityTest {
         assertEquals(10.0, c.getDouble("flux.overcharge.full-damage"));
         assertEquals(3.0, c.getDouble("fire.crisp.mob-damage"), "1.5 hearts");
         assertEquals(1.85, c.getDouble("fire.meteor.power"));
-        assertEquals(java.util.List.of(2.0, 2.0, 3.0, 2.0), c.getDoubleList("speed.blur.damage"), "Blur: 1, 1, 1.5, 1 hearts");
+        assertFalse(c.contains("speed.blur.damage"), "Blur's replicas deal what your hit dealt");
         assertEquals(3, c.getInt("strength.chad.crits"));
         assertEquals(8, c.getInt("strength.chad.group-crits"));
         assertEquals(3.0, FireMath.trueDamage(0), 1e-9, "the fireball: 1.5 hearts at the least");
@@ -53,7 +53,7 @@ class DamageParityTest {
     @Test
     void oldServersGetTheNewNumbersOnce() throws Exception {
         String s = read("SoulboundGemsPlugin.java");
-        assertTrue(s.contains("if (version >= 28) return;") && s.contains("c.set(\"balance-version\", 28);"));
+        assertTrue(s.contains("if (version >= 29) return;") && s.contains("c.set(\"balance-version\", 29);"));
         assertTrue(s.contains("if (c.getDouble(\"puff.dash.player-damage\", 4) == 2)"), "only the old default changes");
         assertTrue(s.contains("if (c.getDouble(\"astra.daggers.damage\", 5) == 2.5)"));
         assertTrue(s.contains("c.set(\"energy.broken.ability-damage-multiplier\", null);"));

@@ -10,7 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Powers work from inside a cobweb: clicks reach the mob or player behind it, and launches tear the web down. */
+/** Powers work from inside a cobweb: clicks reach the mob or player behind it. Webs still hold you: nothing breaks them. */
 class WebTest {
     private static String read(String f) throws Exception { return Files.readString(Path.of("src/main/java/dev/soulbound/" + f)); }
 
@@ -29,23 +29,17 @@ class WebTest {
     }
 
     @Test
-    void everyLaunchTearsThroughWebs() throws Exception {
-        for (String f : List.of("PuffPower.java", "SpeedPower.java", "AstraPower.java", "FluxPower.java"))
-            assertTrue(read(f).contains("gl().throughWebs(p, true)"), f);
-        for (String f : List.of("MythicListener.java", "AuratusGem.java", "GoldGem.java", "EdgeMoves.java", "RevenantMace.java"))
-            assertTrue(read(f).contains("plugin.listener().throughWebs(p, "), f);
-        assertEquals(2, read("PuffPower.java").split("throughWebs\\(p, true\\)", -1).length - 1, "Dash and Double Jump");
-        String gl = read("GemListener.java");
-        assertTrue(gl.contains("if (plugin.inPantheonEvent(p) || plugin.isInSoulboundEvent(p)) return false;"), "never in an event");
-        assertTrue(gl.contains("plugin.land().protectedSpot(b)"), "never on protected land");
-        assertTrue(gl.contains("p.setVelocity(v); }, 1L);"), "the launch again on the first tick without the web");
+    void websStayATrap() throws Exception {
+        for (String f : List.of("PuffPower.java", "SpeedPower.java", "AstraPower.java", "FluxPower.java", "MythicListener.java",
+                "AuratusGem.java", "GoldGem.java", "EdgeMoves.java", "RevenantMace.java", "GemListener.java"))
+            assertFalse(read(f).contains("throughWebs("), f + ": no power breaks a web");
     }
 
     @Test
     void config() {
         YamlConfiguration c = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
         assertTrue(c.getBoolean("abilities.through-webs"));
-        assertTrue(c.getBoolean("abilities.cut-webs"));
-        assertEquals(List.of("COBWEB"), c.getStringList("abilities.web-blocks"));
+        assertFalse(c.contains("abilities.cut-webs"));
+        assertFalse(c.contains("abilities.web-blocks"));
     }
 }

@@ -714,12 +714,8 @@ abilities:
   # mob or player in reach behind it is the hit or the entity click it was meant to be, so hit powers and "right-click
   # an entity" powers work from inside a web.
   through-webs: true
-  # A cobweb wipes your speed every tick. With this on, a power that launches you (Dash, Double Jump, Thunder Step,
-  # Drift, the beam's kick, Bloodlinking, the dives, the Edge's dash, the Gold drill) tears down the webs you're in.
-  # Never on protected land (/bliss landprotect) or in an event.
-  cut-webs: true
-  web-blocks: [COBWEB] # what counts as a web; e.g. add SWEET_BERRY_BUSH
-  blur: # Speed gem, Blur (the strikes themselves are under speed.blur)
+  # Webs stay a trap: no power breaks them, and a launch (Dash, Double Jump, Thunder Step...) is held by the web as usual.
+  blur: # Speed gem, Blur (the combo itself is under speed.blur)
     # What the clone is: citizens (a Citizens player NPC with your skin; without Citizens installed and enabled, the
     # armour stand, with one warning at startup), fallback (an armour stand with arms and your head), or mannequin (a
     # Mannequin with your skin: suspected of getting players kicked through ViaVersion on newer clients). A clone that
@@ -1175,11 +1171,19 @@ speed:
   thunder-step: # off hand, held: swap places with whatever you look at, or a push forward if nothing's there
     target-range: 20 # blocks
     push: 1.5 # the push with nothing to swap with
-  blur: # Tier 2, left-click: your next hit (within armed-seconds) brings four clone strikes round the target
+  # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds. That hit brings one replica
+  # of you round the target, joined to you by a yellow electric bolt, striking it for exactly your hit's damage; your
+  # next uninterrupted hit on it brings two, then three, and so on. It ends, and only then does the cooldown start, when
+  # the target hits you back, when you go combo-gap-seconds without hitting it, or when either of you dies or leaves.
+  blur:
     armed-seconds: 5
-    damage: [2.0, 2.0, 3.0, 2.0] # HP per strike, final (no ability-damage multiplier); armour counts
-    strike-gap-ticks: 5
-    clone-ticks: 5 # how long each clone stays
+    combo-gap-seconds: 3
+    max-replicas: 0 # 0: no cap (one more every hit)
+    replica-distance: 2.0 # blocks from the target; the replicas spread round it, leaving your side clear
+    strike-delay-ticks: 2 # the replicas strike this long after your hit
+    clone-ticks: 8 # how long each replica stays
+    bolt-ticks: 4 # how long each bolt crackles
+    bolt-jag: 0.35 # how far the bolt zigzags off the straight line, in blocks
     death-message: "%s couldn't keep up with %s"
   storm: # Tier 2, right-click: Speedy Storm; right-click a player or mob: the group version
     seconds: 20 # one real lightning bolt a second round you (no fires; never hurts you or your trusted players)
@@ -1198,6 +1202,8 @@ speed:
     blur-used: "&#FEFD17🔮 &#B8FFFBYou have used &f🎯&#FEFD17Blur &#B8FFFBon &#FEFD17{player}"
     blur-affected: "&#FEFD17🔮 &#B8FFFBYou have been affected by &f🎯&#FEFD17Blur &#B8FFFBby &#FEFD17{player}"
     blur-cooldown: "&#FEFD17🔮 &#FFADADYour &f🎯&#FEFD17Blur &#FFADADskill is on cooldown for &#FEFD17{time}"
+    blur-interrupted: "&#FEFD17🔮 &f🎯&#FEFD17Blur &#FFADADwas broken by &#FEFD17{player} &7({hits} hits)"
+    blur-ended: "&#FEFD17🔮 &f🎯&#FEFD17Blur &#B8FFFBended &7({hits} hits)"
     storm: "&#FEFD17🔮 &#B8FFFBYou summoned a &f🌩&#FEFD17speed storm"
     storm-group: "&#FEFD17🔮 &#B8FFFBYou have used group &f🌩&#FEFD17speed storm &#B8FFFBskill &7(radius {radius})"
     storm-cooldown: "&#FEFD17🔮 &#FFADADYour &f🌩&#FEFD17Speedy Storm &#FFADADskill is on cooldown for &#FEFD17{time}"

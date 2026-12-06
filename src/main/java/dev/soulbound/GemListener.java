@@ -1343,42 +1343,6 @@ public class GemListener implements Listener {
         return true;
     }
 
-    /**
-     * A cobweb wipes your speed every tick, so a power that launches you (Dash, Double Jump, Thunder Step, Drift, the
-     * beam's kick, Bloodlinking...) would go nowhere inside one. Called right after the launch: the webs you're in are
-     * torn down (not on protected land or in an event; abilities.cut-webs, abilities.web-blocks) and, with
-     * {@code reapply}, the same speed is given again next tick, the first tick the client moves without the web.
-     * True when a web went.
-     */
-    boolean throughWebs(Player p, boolean reapply) {
-        if (!plugin.getConfig().getBoolean("abilities.cut-webs", true)) return false;
-        if (plugin.inPantheonEvent(p) || plugin.isInSoulboundEvent(p)) return false;
-        java.util.Set<Material> kinds = java.util.EnumSet.noneOf(Material.class);
-        for (String n : plugin.getConfig().getStringList("abilities.web-blocks")) {
-            Material m = Material.matchMaterial(n);
-            if (m != null) kinds.add(m);
-        }
-        if (kinds.isEmpty()) return false;
-        org.bukkit.util.BoundingBox box = p.getBoundingBox();
-        boolean cut = false;
-        for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX() - 1e-6); x++)
-            for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY() - 1e-6); y++)
-                for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ() - 1e-6); z++) {
-                    Block b = p.getWorld().getBlockAt(x, y, z);
-                    if (!kinds.contains(b.getType()) || plugin.land() != null && plugin.land().protectedSpot(b)) continue;
-                    p.getWorld().spawnParticle(Particle.BLOCK, b.getLocation().add(0.5, 0.5, 0.5), 12, 0.3, 0.3, 0.3, 0, b.getBlockData());
-                    b.setType(Material.AIR);
-                    cut = true;
-                }
-        if (!cut) return false;
-        p.getWorld().playSound(p.getLocation(), org.bukkit.Sound.BLOCK_WOOL_BREAK, 0.8f, 1.2f);
-        if (reapply) {
-            Vector v = p.getVelocity().clone();
-            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && !p.isDead()) p.setVelocity(v); }, 1L);
-        }
-        return true;
-    }
-
     // ---------- combat tweaks ----------
 
     @EventHandler

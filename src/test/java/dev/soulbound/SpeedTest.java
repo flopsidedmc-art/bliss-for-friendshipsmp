@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Speed as in Chapter 3 (SP1-SP4): the passives by energy, Thunder Step, Blur's four strikes, both Speedy Storms. */
+/** Speed (SP1-SP4): the passives by energy, Thunder Step, the Blur replica combo, both Speedy Storms. */
 class SpeedTest {
     private static String read(String f) throws Exception { return Files.readString(Path.of("src/main/java/dev/soulbound/" + f)); }
     private static YamlConfiguration config() { return YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml")); }
@@ -66,52 +66,96 @@ class SpeedTest {
         assertTrue(read("GemListener.java").contains("plugin.speed().thunderStep(p, energy)"), "the off hand's held right-click");
     }
 
-    // ------------------------------------------------------------------ Blur (SP1)
+    // ------------------------------------------------------------------ Blur (the replica combo)
 
-    @Test void blurSpotsAreChapterThrees() {
-        Location v = new Location(null, 0, 64, 0, 0, 0); // facing south (+z)
-        Location left = SpeedMath.around(v, SpeedMath.BLUR_SPOTS[0]);
-        assertEquals(3, left.getX(), 1e-9, "facing south, 3 to the left is +x");
-        assertEquals(0, left.getZ(), 1e-9);
-        Location front = SpeedMath.around(v, SpeedMath.BLUR_SPOTS[2]);
-        assertEquals(3, front.getZ(), 1e-9, "3 in front");
-        assertEquals(-2, front.getX(), 1e-9, "and 2 to the right");
-        Location behind = SpeedMath.around(v, SpeedMath.BLUR_SPOTS[3]);
-        assertEquals(-3, behind.getZ(), 1e-9);
-        assertEquals(65, behind.getY(), 1e-9, "1 up");
-        for (double[] spot : SpeedMath.BLUR_SPOTS) {
-            Location at = SpeedMath.around(v, spot);
-            org.bukkit.util.Vector look = at.getDirection(), to = v.toVector().subtract(at.toVector()).normalize();
-            assertEquals(1.0, look.dot(to), 1e-6, "each clone faces the target");
+    @Test void oneMoreReplicaEveryHit() {
+        assertEquals(1, SpeedMath.replicas(1, 0), "the first hit: one replica");
+        assertEquals(2, SpeedMath.replicas(2, 0));
+        assertEquals(12, SpeedMath.replicas(12, 0), "no cap by default");
+        assertEquals(4, SpeedMath.replicas(9, 4), "max-replicas caps it");
+        assertEquals(1, SpeedMath.replicas(0, 0));
+        assertEquals(0, config().getInt("speed.blur.max-replicas"));
+    }
+
+    @Test void replicasRingTheTargetFacingItAndLeaveYourSideClear() {
+        Location v = new Location(null, 0, 64, 0), you = new Location(null, 3, 64, 0);
+        for (int n = 1; n <= 6; n++) {
+            Location[] spots = SpeedMath.replicaSpots(v, you, n, 2.0);
+            assertEquals(n, spots.length);
+            for (Location at : spots) {
+                assertEquals(2.0, Math.hypot(at.getX(), at.getZ()), 1e-9, "2 blocks out");
+                assertEquals(64, at.getY(), 1e-9, "at its height");
+                org.bukkit.util.Vector to = v.toVector().subtract(at.toVector()).normalize();
+                assertEquals(1.0, at.getDirection().dot(to), 1e-6, "facing the target");
+                assertTrue(at.getX() < 1.99, "never on your side, between you and it");
+            }
         }
+        Location[] one = SpeedMath.replicaSpots(v, you, 1, 2.0);
+        assertEquals(-2, one[0].getX(), 1e-9, "one replica: straight across from you");
+        Location[] three = SpeedMath.replicaSpots(v, you, 3, 2.0);
+        assertEquals(0, three[1].getX() + 2, 1e-9, "three: evenly round, the middle one across from you");
     }
 
-    @Test void blurDamageIsFinal() {
-        assertArrayEquals(new double[] {2, 2, 3, 2}, SpeedMath.blurDamage(null), 1e-9, "1, 1, 1.5 and 1 hearts");
-        assertArrayEquals(new double[] {4, 2, 3, 2}, SpeedMath.blurDamage(List.of(4.0)), 1e-9);
-        assertArrayEquals(new double[] {0, 2, 3, 2}, SpeedMath.blurDamage(List.of(-1.0)), 1e-9, "never negative");
-        assertEquals(List.of(2.0, 2.0, 3.0, 2.0), config().getDoubleList("speed.blur.damage"));
+    @Test void theBoltIsJaggedButJoinsYouToTheReplica() {
+        org.bukkit.util.Vector a = new org.bukkit.util.Vector(0, 65, 0), b = new org.bukkit.util.Vector(5, 65, 0);
+        List<org.bukkit.util.Vector> pts = SpeedMath.jagged(a, b, 0.7, 0.35, new java.util.Random(7));
+        assertEquals(a, pts.get(0));
+        assertEquals(b, pts.get(pts.size() - 1));
+        assertEquals(9, pts.size(), "a kink every 0.7 blocks");
+        boolean bent = false;
+        for (org.bukkit.util.Vector p : pts) {
+            double off = Math.hypot(p.getY() - 65, p.getZ());
+            assertTrue(off <= 0.35 + 1e-9, "never more than bolt-jag off the line");
+            if (off > 0.05) bent = true;
+        }
+        assertTrue(bent, "jagged, not straight");
     }
 
-    @Test void blurArmsThenStrikesFourTimes() throws Exception {
+    @Test void blurArmsThenScalesUntilYoureHitBack() throws Exception {
         String sp = read("SpeedPower.java");
         String arm = section(sp, "void armBlur(Player p, int energy) {", "boolean blurArmed(");
         assertTrue(arm.contains("cfg(\"blur.armed-seconds\", 5)") && arm.contains("\"blur-unarmed\""), "armed 5 s, then told it's gone");
-        String hit = section(sp, "public void onBlurHit(EntityDamageByEntityEvent e) {", "// ------------------------------------------------------------------ Speedy Storm");
-        assertTrue(hit.contains("EntityDamageEvent.DamageCause.ENTITY_ATTACK") && hit.contains("gl().abilityHitting()"), "a real melee hit only");
+        assertTrue(arm.contains("if (chains.containsKey(p.getUniqueId())) return;"), "no re-arming mid-combo");
+        assertFalse(arm.contains("cooldownStart"), "arming doesn't start the cooldown");
+        String hit = section(sp, "public void onBlurHit(EntityDamageByEntityEvent e) {", "/** Hit back by Blur's target");
+        assertTrue(hit.contains("EntityDamageEvent.DamageCause.ENTITY_ATTACK") && hit.contains("gl().abilityHitting()"), "a real melee hit only (the replicas' own hits don't count)");
         assertTrue(hit.contains("gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed"), "never on an ally");
-        assertTrue(hit.contains("gl().cooldownStart(p, \"blur\", energy)"), "the cooldown starts on the hit");
-        assertTrue(hit.contains("gl().blurClones().strikeAt(p, v, at,"), "a clone per strike (Citizens, armour stand fallback)");
-        assertTrue(hit.contains("gl().beamHit(v, dmg[k], p)"), "final damage, credited to you");
-        assertTrue(hit.contains("chat().tagDeath(v, p,"), "the death message");
+        assertTrue(hit.contains("} else if (!c.victim.equals(v.getUniqueId())) return;"), "only its target counts");
+        assertTrue(hit.contains("c.hits++;") && hit.contains("strike(p, v, SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 0)), e.getDamage());"),
+                "one more replica each hit, each dealing your hit's damage");
+        assertFalse(hit.contains("cooldownStart"), "no cooldown while it runs");
+        assertTrue(sp.contains("@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)\n    public void onBlurHit("), "the hit as it finally lands");
+        String back = section(sp, "public void onBlurHitBack(EntityDamageByEntityEvent e) {", "/** Blur is over");
+        assertTrue(back.contains("DamageCause.THORNS") && back.contains("pr.getShooter()") && back.contains("\"blur-interrupted\""), "hit back (arrows too, not Thorns): it ends");
+        String end = section(sp, "private void endBlur(", "/** Every 5 ticks");
+        assertTrue(end.contains("gl().cooldownStart(p, \"blur\", c.energy);"), "the cooldown starts when it ends, at the armed energy");
+        String tick = section(sp, "private void blurTick() {", "/**\n     * One hit's replicas");
+        assertTrue(tick.contains("cfg(\"blur.combo-gap-seconds\", 3)") && tick.contains("v.isDead()") && tick.contains("p.isDead()"), "a pause or a death ends it too");
+        assertTrue(sp.contains("runTaskTimer(plugin, this::blurTick, 5L, 5L)"));
+        assertTrue(section(sp, "public void onQuit(PlayerQuitEvent e) {", "/** /bliss info").contains("endBlur(id, \"blur-ended\""), "leaving ends it, cooldown and all");
+        String strike = section(sp, "private void strike(Player p, LivingEntity v, int n, double damage) {", "/** The yellow electric bolt");
+        assertTrue(strike.contains("gl().blurClones().strikeAt(p, v, at, life)"), "a replica each (Citizens, armour stand fallback)");
+        assertTrue(strike.contains("bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0))"), "a bolt from you to each");
+        assertTrue(strike.contains("v.setNoDamageTicks(0);\n                gl().beamHit(v, damage, p);"), "each replica's hit lands in full");
+        assertTrue(strike.contains("v.setVelocity(keep)"), "no extra knockback: you can keep hitting");
+        assertTrue(strike.contains("chat().tagDeath(v, p,"), "the death message");
+        String bolt = section(sp, "private void bolt(Location a, Location b) {", "// ------------------------------------------------------------------ Speedy Storm");
+        assertTrue(bolt.contains("SpeedMath.jagged(") && bolt.contains("new Particle.DustOptions(YELLOW") && bolt.contains("Particle.ELECTRIC_SPARK"), "yellow and electric");
         {
             String g = read("GemListener.java");
             assertTrue(g.contains("if (left) { if (!aimingAtEntity(p)) plugin.speed().armBlur(p, energy); return; }"), "left-click arms it");
             assertTrue(ClickMath.leftClickPower(GemType.SPEED), "and the left-click filter lets Speed through (ClickTest)");
-            assertFalse(g.contains("useBlur("), "the old clone-per-hit Blur is gone");
+            assertTrue(g.contains("plugin.speed().blurring(id)"), "the HUD shows it running");
         }
-        assertEquals(90, config().getInt("cooldowns.blur"));
-        assertEquals(5, config().getInt("speed.blur.armed-seconds"));
+        YamlConfiguration c = config();
+        assertEquals(90, c.getInt("cooldowns.blur"));
+        assertEquals(5, c.getInt("speed.blur.armed-seconds"));
+        assertEquals(3.0, c.getDouble("speed.blur.combo-gap-seconds"), 1e-9);
+        assertEquals(8, c.getInt("speed.blur.clone-ticks"));
+        assertFalse(c.contains("speed.blur.strike-gap-ticks"));
+        for (String k : List.of("blur-interrupted", "blur-ended")) assertTrue(c.getString("speed.messages." + k).contains("{hits}"), k);
+        String mig = read("SoulboundGemsPlugin.java");
+        assertTrue(mig.contains("\"speed.blur.damage\", \"speed.blur.strike-gap-ticks\", \"abilities.cut-webs\", \"abilities.web-blocks\"}) c.set(k, null);"), "old keys go");
     }
 
     @Test void theClonesAreOnlyAnEffectAndNeverLinger() throws Exception {

@@ -434,7 +434,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 28) return;
+        if (version >= 29) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -620,7 +620,12 @@ public class SoulboundGemsPlugin extends JavaPlugin {
                 if (m[1].equals(c.getString(m[0])) && c.getDefaults() != null && c.getDefaults().getString(m[0]) != null) { c.set(m[0], c.getDefaults().getString(m[0])); n++; }
             if (n > 0) changed.add(n + " chat lines now show the pack's power icons");
         }
-        c.set("balance-version", 28);
+        if (version < 29) { // Blur is a replica combo now; webs are traps again
+            for (String k : new String[] {"speed.blur.damage", "speed.blur.strike-gap-ticks", "abilities.cut-webs", "abilities.web-blocks"}) c.set(k, null);
+            if (c.getInt("speed.blur.clone-ticks", 8) == 5) c.set("speed.blur.clone-ticks", 8);
+            changed.add("Blur: one more replica of you every uninterrupted hit; powers no longer break cobwebs");
+        }
+        c.set("balance-version", 29);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

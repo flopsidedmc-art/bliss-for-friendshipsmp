@@ -19,7 +19,7 @@ class BalanceConfigTest {
         assertEquals(7.0, CFG.getDouble("mythics.heretic.bloodsaws.damage"));
         assertEquals(11.0, CFG.getDouble("mythics.heretic.bloodlinking.damage"));
         assertEquals(5.0, CFG.getDouble("astra.daggers.damage")); // true damage (Chapter 3: 2.5 hearts)
-        assertEquals(List.of(2.0, 2.0, 3.0, 2.0), CFG.getDoubleList("speed.blur.damage")); // Chapter 3's Blur strikes
+        assertFalse(CFG.contains("speed.blur.damage")); // Blur's replicas copy your hit
         assertFalse(CFG.contains("balance-version"), "the migration writes this; shipping it would skip the migration");
     }
 

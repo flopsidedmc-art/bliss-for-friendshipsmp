@@ -513,7 +513,6 @@ final class FluxPower implements Listener {
             Vector back = dir.clone().setY(0);
             if (back.lengthSquared() < 1e-6) back = new Vector(0, 0, 0); else back.normalize();
             p.setVelocity(p.getVelocity().add(new Vector(0, cfg("beam.full.launch-up", 2.0), 0)).add(back.multiply(-cfg("beam.full.launch-back", 4.0))));
-            gl().throughWebs(p, true);
             GemSounds.play(plugin, "flux.beam-max", p.getLocation());
         }
         if (band != FluxMath.Band.EMPTY) GemSounds.play(plugin, "flux.energy-beam", p.getLocation());
