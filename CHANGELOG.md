@@ -1,3 +1,58 @@
+# Powers work from inside a cobweb
+
+## What changed
+Inside a cobweb two vanilla things stopped powers. Neither was a check in the plugin.
+
+### 1. Clicks reach whoever is behind the web
+- **The problem:** when your head is in a web, the client's crosshair stops at the web itself (it also stops at grass or a flower in front of you). So you couldn't hit or right-click the player next to you. Every hit power (Blur, Frailer, Meteor Shower, Unfortunate, Heart Lock, Unbounded, Ground, Breezy Bash's hit) and every "right-click an entity" power (Amplification, group Chad Strength, group Speedy Storm, Kinetic Overdrive, Privilege Precinct, Astral Void) never got its click.
+- **The fix:** a gem click (standard or mythic) on a block you can walk through, with a mob or player in your reach behind it, is now the click it was meant to be:
+  - **Left-click:** your real melee hit (`Player#attack`), so the hit powers land, with the normal attack cooldown, crits and armour.
+  - **Right-click:** the entity click, through the same code as clicking them directly.
+- **The web isn't mined** by that click; the event is cancelled, so the Relay and Auratus handlers skip it too.
+- **Solid blocks still stop it:** the server's ray passes through webs and plants only.
+- **Setting:** `abilities.through-webs` (true).
+
+### 2. Launches tear through the web
+- **The problem:** a web wipes your speed every tick, so a power that throws you went nowhere.
+- **The fix:** right after the launch, the webs your body is in are torn down (crack particles and a sound). On the next tick the launch is given again, since that's the first tick the client moves without the web.
+- **Powers covered:**
+  - Dash and Double Jump;
+  - Thunder Step's push;
+  - Dimensional Drift's jump;
+  - the full Energy Beam's kick;
+  - Bloodlinking's launch and dive;
+  - Auratus' slam dive and the Revenant's plunge (every tick of the dive);
+  - the Gold Gem's drill and the Prismatic Edge's air dash.
+- **Never cut:** on protected land (`/bliss landprotect`) or in an event (Pantheon events, the Heretic's Games, the Finale, the Revenant fight).
+- **Settings:** `abilities.cut-webs` (true); `abilities.web-blocks` (`[COBWEB]`, add `SWEET_BERRY_BUSH` and so on if you like).
+
+### Not changed
+- **Powers that need no target** (Nullify, Fireball, Rich Rush, Speedy Storm, Astral Projection and so on) were already working inside a web: a click on the web is still a click.
+- **A plain sword (not a gem) in a web:** still can't hit through it, as in vanilla.
+
+## Files
+- `GemListener.java`: `throughPassable` (a web click becomes the hit or the entity click) and `throughWebs` (tear down the webs, launch again next tick).
+- `ClickMath.java`: `seeThrough` (passable, not air).
+- `PuffPower`, `SpeedPower`, `AstraPower`, `FluxPower`, `MythicListener`, `AuratusGem`, `GoldGem`, `EdgeMoves`, `RevenantMace`: `throughWebs` after each launch.
+- `config.yml`: `abilities.through-webs`, `cut-webs`, `web-blocks`.
+- `WebTest.java` (new).
+
+## Tested
+- `mvn -B -o clean package`: 453 tests, 0 failures.
+
+## Not tested
+- Nothing in game. The relaunch timing (one tick after the web goes) follows how the client handles webs, but I haven't seen it.
+
+## In-game test plan
+1. **A hit through the web:**
+   - Stand in a cobweb with a Tier 2 Speed gem, next to a mob.
+   - Left-click the air to arm Blur, then left-click the mob through the web: the four strikes land, and the web isn't broken.
+2. **A right-click through the web:** with a Tier 2 Flux gem in a web, right-click a mob: Kinetic Overdrive fires once.
+3. **A launch out of the web:**
+   - With Puff, Dash or Double Jump inside a web: the web breaks and you fly the full distance.
+   - Inside a `/bliss landprotect` area the web stays.
+4. **Solid blocks:** with a block (not a web) between you and the mob, nothing changes.
+
 # Blur and Kinetic Overdrive fixed, the pack's art in chat, and your supply drop
 
 ## What changed

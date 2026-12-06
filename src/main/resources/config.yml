@@ -710,6 +710,15 @@ abilities:
   hold-ticks-per-gem: {} # e.g. {fire: 20, puff: 8}
   hold-release-ticks: 6 # the client repeats a held click about every 4 ticks: no click for longer than this is a let-go
   hold-cancel-on-hit: false # true: taking a hit cancels a hold in progress
+  # Inside a cobweb (or behind grass, a flower) your crosshair stops at that block. With this on, a gem click on it with a
+  # mob or player in reach behind it is the hit or the entity click it was meant to be, so hit powers and "right-click
+  # an entity" powers work from inside a web.
+  through-webs: true
+  # A cobweb wipes your speed every tick. With this on, a power that launches you (Dash, Double Jump, Thunder Step,
+  # Drift, the beam's kick, Bloodlinking, the dives, the Edge's dash, the Gold drill) tears down the webs you're in.
+  # Never on protected land (/bliss landprotect) or in an event.
+  cut-webs: true
+  web-blocks: [COBWEB] # what counts as a web; e.g. add SWEET_BERRY_BUSH
   blur: # Speed gem, Blur (the strikes themselves are under speed.blur)
     # What the clone is: citizens (a Citizens player NPC with your skin; without Citizens installed and enabled, the
     # armour stand, with one warning at startup), fallback (an armour stand with arms and your head), or mannequin (a

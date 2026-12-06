@@ -350,6 +350,7 @@ final class RevenantMace implements Listener, CommandExecutor, TabCompleter {
         double up = RevenantMath.leapSpeedFor(cfgD("plunge.leap-height", 12));
         // Inside a Time Dilate field the leap starts slow, then the field's own slowed gravity takes over.
         p.setVelocity(forward.setY(up).multiply(scale));
+        plugin.listener().throughWebs(p, true);
         p.setFallDistance(0);
         Plunge run = new Plunge();
         run.target = target;
@@ -411,6 +412,7 @@ final class RevenantMace implements Listener, CommandExecutor, TabCompleter {
         if (landed || !p.getWorld().equals(run.target.getWorld())) { land(p); return; }
         // Slam towards the target, slowed by Time Dilate like Auratus' dives (the field's own speed caps still apply).
         p.setVelocity(to.normalize().multiply(Math.max(0.2, cfgD("plunge.slam-speed", 1.8)) * scale));
+        plugin.listener().throughWebs(p, false); // every tick of the slam
         if (run.age % 2 == 0) p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.2, 0.3, 0.2, 0, new Particle.DustOptions(TEAL, 1.3f));
     }
 

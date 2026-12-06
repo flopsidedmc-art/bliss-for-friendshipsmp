@@ -141,6 +141,7 @@ final class SpeedPower implements Listener {
             }, 2L);
         } else {
             p.setVelocity(p.getLocation().getDirection().normalize().multiply(cfg("thunder-step.push", 1.5)));
+            gl().throughWebs(p, true);
         }
         cloudRing(p);
         GemSounds.play(plugin, "speed.thunderstep", p.getLocation());

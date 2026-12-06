@@ -40,6 +40,12 @@ final class ClickMath {
      */
     static boolean sameClick(Integer lastTick, int tick) { return lastTick != null && tick - lastTick >= 0 && tick - lastTick <= SWING_WINDOW; }
 
+    /**
+     * A block the client's crosshair stops at but you can walk and see through (a cobweb, grass, a flower): a click on
+     * it with a mob or player in reach behind it was meant for them (GemListener.throughPassable).
+     */
+    static boolean seeThrough(boolean passable, boolean air) { return passable && !air; }
+
     /** The player's attack reach: the entity interaction range attribute, or vanilla's 3 when there's none. */
     static double reach(Double attribute) { return attribute == null || attribute <= 0 ? 3.0 : attribute; }
 

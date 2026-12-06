@@ -64,6 +64,7 @@ final class PuffPower implements Listener {
         Vector v = p.getEyeLocation().getDirection();
         v.setY(cfg("double-jump.up", 1.8));
         p.setVelocity(v);
+        gl().throughWebs(p, true); // a web would eat the jump
         p.setFallDistance(0);
         gl().cooldownStart(p, "doublejump", energy, 120_000); // in the air: not again until you land
         chat().say(p, GEM, "double-jump", C + "🔮 &#B8FFFBYou have used " + C + "Double Jump&f! &#B8FFFBNow on cooldown for " + C + "{seconds} seconds",
@@ -158,6 +159,7 @@ final class PuffPower implements Listener {
         double[] v = PuffMath.dashVelocity(p.getEyeLocation().getDirection().getX(), p.getEyeLocation().getDirection().getY(),
                 p.getEyeLocation().getDirection().getZ(), at.getPitch(), ground, cfg("dash.speed", 3.5));
         p.setVelocity(new Vector(v[0], v[1], v[2]));
+        gl().throughWebs(p, true); // a web would eat the dash
         chat().say(p, GEM, "dash", C + "🔮 &#B8FFFBYou have activated &f⏫" + C + "Dash &#B8FFFBskill");
         GemSounds.play(plugin, "puff.dash", at);
         double reach = cfg("dash.reach", 2.5), players = cfg("dash.player-damage", 4), mobs = cfg("dash.mob-damage", 5);

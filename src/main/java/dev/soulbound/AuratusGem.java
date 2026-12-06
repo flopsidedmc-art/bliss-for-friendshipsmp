@@ -1188,6 +1188,7 @@ final class AuratusGem implements Listener {
         drawChain(d.chain, hand(p), d.target, 0);
         if ((p.isOnGround() && d.age > 2) || p.isInWater() || p.isInLava() || to.length() < 1.0 || d.age > 60) { impact(p, d); return; }
         p.setVelocity(to.normalize().multiply(Math.max(0.3, cfgD("slam.dive-speed", 1.6)) * scale));
+        plugin.listener().throughWebs(p, false); // every tick of the dive: the next tick pushes again anyway
         p.setFallDistance(0);
         d.age += Math.max(0.05, scale);
         if (tick % 2 == 0) dust(p.getWorld(), p.getLocation().add(0, 1, 0), 3, 0.25, GOLD, 1.2f);
