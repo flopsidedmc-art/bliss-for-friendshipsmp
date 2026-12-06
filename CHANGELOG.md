@@ -1,3 +1,36 @@
+# Blur: replicas hit for half, with knockback and invulnerability frames
+
+## What changed
+- **Half damage:** each replica now hits for **half your hit's raw damage**. Sharpness and crits are included in that, and armour then reduces it the same way it reduced your hit.
+  - Setting: `speed.blur.replica-damage` (0.5). Set it to 1.0 to get the full copy back.
+- **Knockback:** each replica's hit now knocks the target back like a hit from you. Before, the plugin cancelled this.
+  - Several replicas land in the same tick. Vanilla knockback halves the current speed before adding its push, so 3 replicas push about twice as far as one hit, not 3 times.
+- **Invulnerability frames:**
+  - Each replica's hit still clears the frames left by the hit before it, otherwise only the first replica would land.
+  - After the last replica, the target keeps its normal frames.
+  - So a hit from you in the next half second only deals what it does above the replica's damage. A fully charged sword hit lands after the frames are over.
+- A server with an older config gets 0.5 without any change to its config, since that is the default.
+
+## Files
+- `SpeedPower.java`:
+  - `onBlurHit` passes half the damage.
+  - `strike()` no longer restores the target's speed or clears the frames after the last replica.
+- `SpeedMath.java`: new `replicaDamage()`.
+- `config.yml`: new `speed.blur.replica-damage`, and the Blur comment updated.
+- `SpeedTest.java`: new `eachReplicaHitsForHalf` test; the strike test now checks that the knockback and the last replica's frames are left alone.
+
+## Tested
+- `mvn -B -o clean package`: 456 tests, 0 failures.
+
+## Not tested
+- Nothing in game. I haven't seen how far a big stack of replicas knocks the target, or whether that makes the combo hard to keep going.
+
+## In-game test plan
+1. **Half damage:** arm Blur and hit a target with no armour for a known amount. The replica's hit takes off half of that.
+2. **Knockback:** the target is pushed away from you with each replica hit. With 3 or more replicas, it goes about twice as far as from one hit.
+3. **Frames:** right after the replicas strike, spam-click the target. The hits do little until the frames wear off. A full-charge sword hit lands normally.
+4. **The full copy back:** set `speed.blur.replica-damage: 1.0`, restart, and the replicas hit as hard as you.
+
 # Blur: thunder with each hit
 
 ## What changed

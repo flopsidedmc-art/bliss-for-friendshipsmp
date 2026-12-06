@@ -111,6 +111,14 @@ class SpeedTest {
         assertTrue(bent, "jagged, not straight");
     }
 
+    @Test void eachReplicaHitsForHalf() {
+        assertEquals(4.0, SpeedMath.replicaDamage(8.0, 0.5), 1e-9, "half your hit");
+        assertEquals(8.0, SpeedMath.replicaDamage(8.0, 1.0), 1e-9);
+        assertEquals(0.0, SpeedMath.replicaDamage(8.0, -1), 1e-9, "never negative");
+        assertEquals(0.0, SpeedMath.replicaDamage(-3, 0.5), 1e-9);
+        assertEquals(0.5, config().getDouble("speed.blur.replica-damage"), 1e-9);
+    }
+
     @Test void blurThunder() throws Exception {
         assertEquals("victim", SpeedMath.thunderMode(null), "a bolt on the target by default");
         assertEquals("victim", SpeedMath.thunderMode("nonsense"));
@@ -135,8 +143,8 @@ class SpeedTest {
         assertTrue(hit.contains("EntityDamageEvent.DamageCause.ENTITY_ATTACK") && hit.contains("gl().abilityHitting()"), "a real melee hit only (the replicas' own hits don't count)");
         assertTrue(hit.contains("gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed"), "never on an ally");
         assertTrue(hit.contains("} else if (!c.victim.equals(v.getUniqueId())) return;"), "only its target counts");
-        assertTrue(hit.contains("c.hits++;") && hit.contains("strike(p, v, SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 0)), e.getDamage());"),
-                "one more replica each hit, each dealing your hit's damage");
+        assertTrue(hit.contains("c.hits++;") && hit.contains("strike(p, v, SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 0)), SpeedMath.replicaDamage(e.getDamage(), cfg(\"blur.replica-damage\", 0.5)));"),
+                "one more replica each hit, each dealing half your hit");
         assertFalse(hit.contains("cooldownStart"), "no cooldown while it runs");
         assertTrue(sp.contains("@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)\n    public void onBlurHit("), "the hit as it finally lands");
         String back = section(sp, "public void onBlurHitBack(EntityDamageByEntityEvent e) {", "/** Blur is over");
@@ -151,7 +159,9 @@ class SpeedTest {
         assertTrue(strike.contains("gl().blurClones().strikeAt(p, v, at, life)"), "a replica each (Citizens, armour stand fallback)");
         assertTrue(strike.contains("bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0))"), "a bolt from you to each");
         assertTrue(strike.contains("v.setNoDamageTicks(0);\n                gl().beamHit(v, damage, p);"), "each replica's hit lands in full");
-        assertTrue(strike.contains("v.setVelocity(keep)"), "no extra knockback: you can keep hitting");
+        assertFalse(strike.contains("setVelocity"), "the replicas' hits keep their knockback");
+        String after = strike.substring(strike.indexOf("gl().beamHit(v, damage, p);"));
+        assertFalse(after.contains("setNoDamageTicks"), "the last replica's invulnerability frames stay");
         assertTrue(strike.contains("chat().tagDeath(v, p,"), "the death message");
         String bolt = section(sp, "private void bolt(Location a, Location b) {", "// ------------------------------------------------------------------ Speedy Storm");
         assertTrue(bolt.contains("SpeedMath.jagged(") && bolt.contains("new Particle.DustOptions(YELLOW") && bolt.contains("Particle.ELECTRIC_SPARK"), "yellow and electric");

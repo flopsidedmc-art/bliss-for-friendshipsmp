@@ -29,6 +29,11 @@ final class SpeedMath {
         return max > 0 ? Math.min(n, max) : n;
     }
 
+    /** One replica's hit: {@code fraction} of your hit's raw damage (speed.blur.replica-damage, half by default), never negative. */
+    static double replicaDamage(double hit, double fraction) {
+        return Math.max(0, hit) * Math.max(0, fraction);
+    }
+
     /** speed.blur.thunder: "victim" (one bolt on the target each hit, the default), "replicas" (one on every replica), or "off". */
     static String thunderMode(String configured) {
         String t = configured == null ? "victim" : configured.trim().toLowerCase(java.util.Locale.ROOT);

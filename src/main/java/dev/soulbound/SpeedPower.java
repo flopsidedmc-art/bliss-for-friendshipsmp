@@ -237,8 +237,8 @@ final class SpeedPower implements Listener {
 
     /**
      * Your hit while armed starts Blur on that target; every uninterrupted hit on it after brings one replica more
-     * (1, 2, 3...), each striking it for exactly your hit's damage. Read at MONITOR, so the damage is the hit as it
-     * finally lands; other targets don't count and don't break it.
+     * (1, 2, 3...), each striking it for half your hit's damage (blur.replica-damage). Read at MONITOR, so the damage is
+     * the hit as it finally lands; other targets don't count and don't break it.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlurHit(EntityDamageByEntityEvent e) {
@@ -258,7 +258,7 @@ final class SpeedPower implements Listener {
         } else if (!c.victim.equals(v.getUniqueId())) return;
         c.hits++;
         c.lastHit = System.currentTimeMillis();
-        strike(p, v, SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0)), e.getDamage());
+        strike(p, v, SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0)), SpeedMath.replicaDamage(e.getDamage(), cfg("blur.replica-damage", 0.5)));
     }
 
     /** Hit back by Blur's target (a hit, its arrow, its power; never Thorns): Blur ends and the cooldown starts. */
@@ -298,7 +298,8 @@ final class SpeedPower implements Listener {
     /**
      * One hit's replicas: {@code n} of you round the target (BlurClones: Citizens NPCs, armour stand fallback), each
      * joined to you by a crackling yellow bolt, each swinging and dealing {@code damage} (armour counts, as it did on
-     * your hit). Their hits don't knock the target about or leave it invulnerable, so your next hit lands in full.
+     * your hit). Each replica's hit lands (the frames from the hit before are cleared for it) and knocks the target back
+     * like a hit from you; the last one's invulnerability frames stay.
      */
     private void strike(Player p, LivingEntity v, int n, double damage) {
         Location[] spots = SpeedMath.replicaSpots(v.getLocation(), p.getLocation(), n, cfg("blur.replica-distance", 2.0));
@@ -312,13 +313,10 @@ final class SpeedPower implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline() || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
             chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
-            Vector keep = v.getVelocity();
             for (int i = 0; i < n && !v.isDead(); i++) {
                 v.setNoDamageTicks(0);
-                gl().beamHit(v, damage, p); // raw HP, armour counts: what your hit did
+                gl().beamHit(v, damage, p); // raw HP, armour counts, the hit's own knockback
             }
-            v.setNoDamageTicks(0);
-            if (!v.isDead()) v.setVelocity(keep);
             thunder(v, spots);
             GemSounds.play(plugin, "speed.blur", v.getLocation());
         }, Math.max(1, cfgI("blur.strike-delay-ticks", 2)));
