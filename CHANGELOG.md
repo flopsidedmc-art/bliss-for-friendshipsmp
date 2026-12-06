@@ -26,7 +26,7 @@
 
 ## In-game test plan
 1. **One bolt per hit:** arm Blur and hit a player. A lightning bolt strikes them with a thunderclap, they take no lightning damage, and nothing catches fire. On each later hit, another bolt comes with the replicas.
-2. **Replicas mode:** set `speed.blur.thunder: replicas` and run `/bliss reload`. Each replica gets its own bolt.
+2. **Replicas mode:** set `speed.blur.thunder: replicas` and restart the server. Each replica gets its own bolt.
 3. **Off:** set `off`. No bolts.
 
 # Blur becomes a replica combo; webs are traps again
