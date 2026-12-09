@@ -68,7 +68,7 @@ final class SpeedPower implements Listener {
 
     void start() {
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
-        Bukkit.getScheduler().runTaskTimer(plugin, this::blurTick, 5L, 5L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::blurTick, 1L, 1L);
     }
 
     void shutdown() {
@@ -201,10 +201,14 @@ final class SpeedPower implements Listener {
 
     // ------------------------------------------------------------------ Blur
 
-    /** A Blur under way: its victim, the energy it was armed at, how many uninterrupted hits so far and the last one. */
+    /**
+     * A Blur under way: its victim, the energy it was armed at, how many uninterrupted hits so far, the last one, and
+     * the replicas still to come ({n, k, damage}: spot k of the n that hit brought), one each time the frames end.
+     */
     private static final class Chain {
         final UUID victim;
         final int energy;
+        final java.util.ArrayDeque<double[]> queue = new java.util.ArrayDeque<>();
         int hits;
         long lastHit;
         Chain(UUID victim, int energy) { this.victim = victim; this.energy = energy; }
@@ -236,14 +240,15 @@ final class SpeedPower implements Listener {
     boolean blurring(UUID owner) { return chains.containsKey(owner); }
 
     /**
-     * Your hit while armed starts Blur on that target; every uninterrupted hit on it after brings one replica more
-     * (1, 2, 3...), each striking it for half your hit's damage (blur.replica-damage). Read at MONITOR, so the damage is
-     * the hit as it finally lands; other targets don't count and don't break it.
+     * Your hit (a sweep counts) while armed starts Blur on that target; every uninterrupted hit on it brings one replica
+     * more (1, 2, 3...), each striking for half that hit's damage (blur.replica-damage). They join the queue and come one
+     * at a time, each as the target's invulnerability frames end (blurTick). Read at MONITOR, so the damage is the hit as
+     * it finally lands; other targets don't count and don't break it.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlurHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity v)) return;
-        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || gl().abilityHitting() || gl().blurClones().isClone(v)) return;
+        if (!SpeedMath.blurHit(e.getCause().name()) || gl().abilityHitting() || gl().blurClones().isClone(v)) return;
         UUID id = p.getUniqueId();
         Chain c = chains.get(id);
         if (c == null) {
@@ -258,7 +263,9 @@ final class SpeedPower implements Listener {
         } else if (!c.victim.equals(v.getUniqueId())) return;
         c.hits++;
         c.lastHit = System.currentTimeMillis();
-        strike(p, v, SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0)), SpeedMath.replicaDamage(e.getDamage(), cfg("blur.replica-damage", 0.5)));
+        int n = SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0));
+        double damage = SpeedMath.replicaDamage(e.getDamage(), cfg("blur.replica-damage", 0.5));
+        for (int k = 0; k < n; k++) c.queue.add(new double[] {n, k, damage});
     }
 
     /** Hit back by Blur's target (a hit, its arrow, its power; never Thorns): Blur ends and the cooldown starts. */
@@ -282,7 +289,11 @@ final class SpeedPower implements Listener {
         chat().say(p, GEM, key, line, "player", by == null ? "" : by, "hits", String.valueOf(c.hits));
     }
 
-    /** Every 5 ticks: a Blur ends when you stop hitting for combo-gap-seconds, or either of you dies, leaves or changes world. */
+    /**
+     * Every tick: the next replica in the queue appears and strikes once the target's invulnerability frames are over.
+     * A Blur ends when either of you dies, leaves or changes world, or when the queue is empty and you haven't hit the
+     * target for combo-gap-seconds. Being hit back ends it at once (the replicas still to come with it).
+     */
     private void blurTick() {
         if (chains.isEmpty()) return;
         long gap = (long) (cfg("blur.combo-gap-seconds", 3) * 1000), now = System.currentTimeMillis();
@@ -290,46 +301,47 @@ final class SpeedPower implements Listener {
             Player p = Bukkit.getPlayer(en.getKey());
             Entity v = Bukkit.getEntity(en.getValue().victim);
             boolean gone = p == null || p.isDead() || v == null || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld());
-            if (gone || now - en.getValue().lastHit > gap)
+            Chain c = en.getValue();
+            if (!gone && !c.queue.isEmpty()) {
+                if (v instanceof LivingEntity lv && SpeedMath.framesOver(lv.getNoDamageTicks(), lv.getMaximumNoDamageTicks())) {
+                    double[] r = c.queue.poll();
+                    replica(p, lv, (int) r[0], (int) r[1], r[2]);
+                }
+                continue;
+            }
+            if (gone || now - c.lastHit > gap)
                 endBlur(en.getKey(), "blur-ended", C + "🔮 &f🎯" + C + "Blur &#B8FFFBended &7({hits} hits)", null);
         }
     }
 
     /**
-     * One hit's replicas: {@code n} of you round the target (BlurClones: Citizens NPCs, armour stand fallback), each
-     * joined to you by a crackling yellow bolt, each swinging and dealing {@code damage} (armour counts, as it did on
-     * your hit). Each replica's hit lands (the frames from the hit before are cleared for it) and knocks the target back
-     * like a hit from you; the last one's invulnerability frames stay.
+     * One replica: it appears round the target (spot {@code k} of the {@code n} its hit brought; BlurClones: a Citizens
+     * NPC, armour stand fallback), joined to you by a crackling yellow bolt, and strikes the moment it's there for
+     * {@code damage} (armour counts, as it did on your hit), with the hit's knockback and its invulnerability frames.
      */
-    private void strike(Player p, LivingEntity v, int n, double damage) {
+    private void replica(Player p, LivingEntity v, int n, int k, double damage) {
         Location[] spots = SpeedMath.replicaSpots(v.getLocation(), p.getLocation(), n, cfg("blur.replica-distance", 2.0));
-        int life = Math.max(3, cfgI("blur.clone-ticks", 8));
-        for (Location at : spots) gl().blurClones().strikeAt(p, v, at, life);
-        for (int t = 0, bolt = Math.max(1, cfgI("blur.bolt-ticks", 4)); t < bolt; t++)
+        Location at = spots[Math.min(k, spots.length - 1)];
+        gl().blurClones().strikeAt(p, v, at, Math.max(3, cfgI("blur.clone-ticks", 8)));
+        bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));
+        for (int t = 1, bolt = Math.max(1, cfgI("blur.bolt-ticks", 4)); t < bolt; t++)
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !p.getWorld().equals(spots[0].getWorld())) return;
-                for (Location at : spots) bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));
+                if (p.isOnline() && p.getWorld().equals(at.getWorld())) bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));
             }, t);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline() || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld())) return;
-            chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
-            for (int i = 0; i < n && !v.isDead(); i++) {
-                v.setNoDamageTicks(0);
-                gl().beamHit(v, damage, p); // raw HP, armour counts, the hit's own knockback
-            }
-            thunder(v, spots);
-            GemSounds.play(plugin, "speed.blur", v.getLocation());
-        }, Math.max(1, cfgI("blur.strike-delay-ticks", 2)));
+        chat().tagDeath(v, p, plugin.getConfig().getString("speed.blur.death-message", "%s couldn't keep up with %s"), 2000);
+        gl().beamHit(v, damage, p); // raw HP, armour counts, the hit's own knockback and frames
+        thunder(v, at);
+        GemSounds.play(plugin, "speed.blur", v.getLocation());
     }
 
     /**
-     * The thunder with each Blur hit (speed.blur.thunder): a lightning bolt, the look and the thunderclap only (no
-     * damage, no fire, nobody set alight), on the target or on every replica.
+     * The thunder with each replica's strike (speed.blur.thunder): a lightning bolt, the look and the thunderclap only
+     * (no damage, no fire, nobody set alight), on the target or on the replica.
      */
-    private void thunder(LivingEntity v, Location[] spots) {
+    private void thunder(LivingEntity v, Location replica) {
         switch (SpeedMath.thunderMode(plugin.getConfig().getString("speed.blur.thunder", "victim"))) {
             case "victim" -> v.getWorld().strikeLightningEffect(v.getLocation());
-            case "replicas" -> { for (Location at : spots) v.getWorld().strikeLightningEffect(at); }
+            case "replicas" -> v.getWorld().strikeLightningEffect(replica);
             default -> { }
         }
     }

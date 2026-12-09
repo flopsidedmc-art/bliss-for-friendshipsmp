@@ -1,3 +1,51 @@
+# Blur: sweeps count; replicas come one at a time as the frames end
+
+## What changed
+- **Sweep hits count.** A sweep from your sword that catches the Blur target counts as a hit on it: it adds that hit's replicas, half of the sweep's damage each. A sweep can also be the hit that starts Blur.
+- **Replicas come one at a time:**
+  - A hit no longer brings its replicas all at once 2 ticks later. It adds them to a queue.
+  - Every tick, once the target's invulnerability frames are over, the next replica appears and **strikes in the same tick it appears**. Its own frames then hold off the next replica.
+  - With the usual frames, that is one replica about every half second (10 ticks).
+  - Each replica:
+    - stands at its place in the ring for the hit that brought it (2 blocks out, your side kept clear, the ring worked out where the target is at that moment);
+    - gets its own yellow bolt to you;
+    - does half the damage of the hit that brought it, with that hit's knockback and frames;
+    - brings its own thunderbolt (on the target with `thunder: victim`, on the replica with `thunder: replicas`).
+- **Your hits and the replicas share the target's frames,** as two players hitting one target would. A replica goes as soon as the frames end, so a hit from you that lands just after it only deals what it does above the replica's damage.
+- **The queue and what ends Blur:**
+  - **Hit back:** Blur ends at once and any replicas still in the queue are dropped.
+  - **The 3 s pause:** only counts once the queue is empty, so replicas you've earned keep coming even after you stop hitting.
+  - **A death, logout or world change:** ends it and drops the queue.
+- **The swing animation:** the damage lands the tick the replica appears. Its swing animation plays one tick later, because the client has to see the entity before it can show it swing.
+- **Removed:** `speed.blur.strike-delay-ticks`.
+
+## Config migration (balance version 30)
+`speed.blur.strike-delay-ticks` is removed from existing configs on the next start.
+
+## Files
+- `SpeedPower.java`:
+  - `Chain` gets a queue of replicas waiting to strike.
+  - `onBlurHit` takes sweeps and queues the hit's replicas.
+  - `blurTick` now runs every tick: it sends the next replica once the frames end and doesn't time out while replicas are queued.
+  - New `replica()` (one replica, striking as it appears) replaces `strike()`.
+  - `thunder()` now handles one replica's strike.
+- `SpeedMath.java`: new `blurHit` (melee or sweep) and `framesOver`.
+- `SoulboundGemsPlugin.java`: migration 30.
+- `config.yml`: Blur comment updated, `strike-delay-ticks` removed.
+- Tests: `SpeedTest` (new `sweepsCountAndReplicasWaitForTheFrames`; the Blur sequence and thunder tests rewritten) and `DamageParityTest` (version 30).
+
+## Tested
+- `mvn -B -o clean package`: 457 tests, 0 failures.
+
+## Not tested
+- Nothing in game. I haven't seen how the replica queue feels against your own swing timing.
+
+## In-game test plan
+1. **One at a time:** arm Blur and hit a mob. About half a second later one replica appears and hits at once, with a bolt and thunder. Hit again: two more come, one about every half second.
+2. **The queue outlives the pause:** hit 3 times quickly, then stop. All 6 replicas still come one after another, then "Blur ended (3 hits)".
+3. **Hit back:** let the mob hit you while replicas are queued. "Blur was broken by …", and no more replicas come.
+4. **Sweep:** with a sword, hit a mob standing next to the Blur target so the sweep catches the target. Replicas are queued for that sweep.
+
 # Blur: replicas hit for half, with knockback and invulnerability frames
 
 ## What changed

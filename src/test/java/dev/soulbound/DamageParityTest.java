@@ -53,7 +53,7 @@ class DamageParityTest {
     @Test
     void oldServersGetTheNewNumbersOnce() throws Exception {
         String s = read("SoulboundGemsPlugin.java");
-        assertTrue(s.contains("if (version >= 29) return;") && s.contains("c.set(\"balance-version\", 29);"));
+        assertTrue(s.contains("if (version >= 30) return;") && s.contains("c.set(\"balance-version\", 30);"));
         assertTrue(s.contains("if (c.getDouble(\"puff.dash.player-damage\", 4) == 2)"), "only the old default changes");
         assertTrue(s.contains("if (c.getDouble(\"astra.daggers.damage\", 5) == 2.5)"));
         assertTrue(s.contains("c.set(\"energy.broken.ability-damage-multiplier\", null);"));

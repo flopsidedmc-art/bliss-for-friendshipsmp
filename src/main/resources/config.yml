@@ -1171,10 +1171,11 @@ speed:
   thunder-step: # off hand, held: swap places with whatever you look at, or a push forward if nothing's there
     target-range: 20 # blocks
     push: 1.5 # the push with nothing to swap with
-  # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds. That hit brings one replica
-  # of you round the target, joined to you by a yellow electric bolt, striking it for half your hit's damage (with
-  # knockback and the usual invulnerability frames) and a thunderbolt; your next uninterrupted hit on it brings two,
-  # then three, and so on. It ends, and only then does the cooldown start, when
+  # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds (sweeps count). That hit
+  # brings one replica of you, your next uninterrupted hit on the target two more, then three, and so on. Replicas come
+  # one at a time: each appears as the target's invulnerability frames end, joined to you by a yellow electric bolt, and
+  # strikes the moment it's there for half the damage of the hit that brought it (with knockback, the usual frames and a
+  # thunderbolt). It ends, and only then does the cooldown start, when
   # the target hits you back, when you go combo-gap-seconds without hitting it, or when either of you dies or leaves.
   blur:
     armed-seconds: 5
@@ -1182,7 +1183,6 @@ speed:
     max-replicas: 0 # 0: no cap (one more every hit)
     replica-damage: 0.5 # each replica's hit, as a share of yours (raw, before armour; armour then counts as it did for you)
     replica-distance: 2.0 # blocks from the target; the replicas spread round it, leaving your side clear
-    strike-delay-ticks: 2 # the replicas strike this long after your hit
     clone-ticks: 8 # how long each replica stays
     bolt-ticks: 4 # how long each bolt crackles
     bolt-jag: 0.35 # how far the bolt zigzags off the straight line, in blocks

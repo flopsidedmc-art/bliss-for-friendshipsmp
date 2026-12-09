@@ -29,6 +29,19 @@ final class SpeedMath {
         return max > 0 ? Math.min(n, max) : n;
     }
 
+    /** A hit that counts for Blur: a melee hit, or a sweep from one (cause names, so SpeedTest needs no server). */
+    static boolean blurHit(String cause) {
+        return "ENTITY_ATTACK".equals(cause) || "ENTITY_SWEEP_ATTACK".equals(cause);
+    }
+
+    /**
+     * The target's invulnerability frames are over: a hit now lands in full. Paper blocks a hit no bigger than the last
+     * while the frames left are above half the maximum (10 of the usual 20 ticks).
+     */
+    static boolean framesOver(int noDamageTicks, int maxNoDamageTicks) {
+        return noDamageTicks <= maxNoDamageTicks / 2;
+    }
+
     /** One replica's hit: {@code fraction} of your hit's raw damage (speed.blur.replica-damage, half by default), never negative. */
     static double replicaDamage(double hit, double fraction) {
         return Math.max(0, hit) * Math.max(0, fraction);

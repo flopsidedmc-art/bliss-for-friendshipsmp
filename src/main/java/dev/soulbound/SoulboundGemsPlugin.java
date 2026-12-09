@@ -434,7 +434,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 29) return;
+        if (version >= 30) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -625,7 +625,8 @@ public class SoulboundGemsPlugin extends JavaPlugin {
             if (c.getInt("speed.blur.clone-ticks", 8) == 5) c.set("speed.blur.clone-ticks", 8);
             changed.add("Blur: one more replica of you every uninterrupted hit; powers no longer break cobwebs");
         }
-        c.set("balance-version", 29);
+        if (version < 30) c.set("speed.blur.strike-delay-ticks", null); // replicas strike as they appear now
+        c.set("balance-version", 30);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 
