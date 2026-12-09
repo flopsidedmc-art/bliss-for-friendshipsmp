@@ -203,13 +203,14 @@ final class SpeedPower implements Listener {
 
     /**
      * A Blur under way: its victim, the energy it was armed at, how many uninterrupted hits so far, the last one, and
-     * the replicas still to come ({n, k, damage}: spot k of the n that hit brought), one each time the frames end.
+     * the replicas still to come ({n, k, damage}: spot k of the n that hit brought), each waiting its turn, and how long
+     * you've sat at full swing charge without swinging.
      */
     private static final class Chain {
         final UUID victim;
         final int energy;
         final java.util.ArrayDeque<double[]> queue = new java.util.ArrayDeque<>();
-        int hits;
+        int hits, idle;
         long lastHit;
         Chain(UUID victim, int energy) { this.victim = victim; this.energy = energy; }
     }
@@ -241,8 +242,8 @@ final class SpeedPower implements Listener {
 
     /**
      * Your hit (a sweep counts) while armed starts Blur on that target; every uninterrupted hit on it brings one replica
-     * more (1, 2, 3...), each striking for half that hit's damage (blur.replica-damage). They join the queue and come one
-     * at a time, each as the target's invulnerability frames end (blurTick). Read at MONITOR, so the damage is the hit as
+     * more (1, 2, 3...), each striking for half that hit's damage (blur.replica-damage). They join the queue and wait
+     * their turn (blurTick): one at a time, between your swings. Read at MONITOR, so the damage is the hit as
      * it finally lands; other targets don't count and don't break it.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -290,8 +291,9 @@ final class SpeedPower implements Listener {
     }
 
     /**
-     * Every tick: the next replica in the queue appears and strikes once the target's invulnerability frames are over.
-     * A Blur ends when either of you dies, leaves or changes world, or when the queue is empty and you haven't hit the
+     * Every tick: the next replica in the queue takes its turn (SpeedMath.replicaTurn): the target's invulnerability frames
+     * are over, and the frames this replica leaves will be over before your swing is charged again, or you've sat at
+     * full charge for blur.idle-ticks without swinging. So a replica never eats into your own hit. A Blur ends when either of you dies, leaves or changes world, or when the queue is empty and you haven't hit the
      * target for combo-gap-seconds. Being hit back ends it at once (the replicas still to come with it).
      */
     private void blurTick() {
@@ -303,7 +305,11 @@ final class SpeedPower implements Listener {
             boolean gone = p == null || p.isDead() || v == null || v.isDead() || !v.isValid() || !v.getWorld().equals(p.getWorld());
             Chain c = en.getValue();
             if (!gone && !c.queue.isEmpty()) {
-                if (v instanceof LivingEntity lv && SpeedMath.framesOver(lv.getNoDamageTicks(), lv.getMaximumNoDamageTicks())) {
+                float charge = p.getAttackCooldown();
+                c.idle = charge >= 1f ? c.idle + 1 : 0;
+                int chargeLeft = SpeedMath.chargeTicksLeft(charge, p.getCooldownPeriod());
+                if (v instanceof LivingEntity lv && SpeedMath.replicaTurn(lv.getNoDamageTicks(), lv.getMaximumNoDamageTicks(),
+                        chargeLeft, c.idle, Math.max(0, cfgI("blur.idle-ticks", 4)))) {
                     double[] r = c.queue.poll();
                     replica(p, lv, (int) r[0], (int) r[1], r[2]);
                 }

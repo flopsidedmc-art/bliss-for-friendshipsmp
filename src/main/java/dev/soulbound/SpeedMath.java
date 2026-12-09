@@ -42,6 +42,21 @@ final class SpeedMath {
         return noDamageTicks <= maxNoDamageTicks / 2;
     }
 
+    /** Ticks until your swing is fully charged again, from Paper's attack charge (0-1) and its period in ticks. */
+    static int chargeTicksLeft(float charge, float period) {
+        return (int) Math.ceil(Math.max(0, 1 - Math.min(1, charge)) * Math.max(0, period));
+    }
+
+    /**
+     * Blur's next replica may go now: the target's frames are over, and either the frames it leaves (the blocking half,
+     * 10 of 20 ticks) end before your swing is charged again, or you've been at full charge for {@code idleTicks}
+     * without swinging. So replicas fill the gaps between your swings and never block your own hits.
+     */
+    static boolean replicaTurn(int noDamageTicks, int maxNoDamageTicks, int chargeTicksLeft, int idle, int idleTicks) {
+        if (!framesOver(noDamageTicks, maxNoDamageTicks)) return false;
+        return chargeTicksLeft >= maxNoDamageTicks - maxNoDamageTicks / 2 || idle >= idleTicks;
+    }
+
     /** One replica's hit: {@code fraction} of your hit's raw damage (speed.blur.replica-damage, half by default), never negative. */
     static double replicaDamage(double hit, double fraction) {
         return Math.max(0, hit) * Math.max(0, fraction);

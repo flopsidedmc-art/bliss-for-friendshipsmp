@@ -123,6 +123,19 @@ class SpeedTest {
         assertFalse(config().contains("speed.blur.strike-delay-ticks"), "no delay: a replica strikes as it appears");
     }
 
+    @Test void replicasWaitTheirTurnBetweenYourSwings() {
+        assertEquals(13, SpeedMath.chargeTicksLeft(0f, 12.5f), "a sword just swung");
+        assertEquals(3, SpeedMath.chargeTicksLeft(0.8f, 12.5f));
+        assertEquals(0, SpeedMath.chargeTicksLeft(1f, 12.5f));
+        assertEquals(10, SpeedMath.chargeTicksLeft(0.5f, 20f), "an axe half charged");
+        assertFalse(SpeedMath.replicaTurn(15, 20, 20, 0, 4), "frames still on: wait");
+        assertTrue(SpeedMath.replicaTurn(10, 20, 10, 0, 4), "axe: its frames end as your swing charges");
+        assertFalse(SpeedMath.replicaTurn(10, 20, 3, 0, 4), "sword nearly charged: you're about to hit, hold back");
+        assertFalse(SpeedMath.replicaTurn(0, 20, 0, 3, 4), "just reached full charge: still about to hit");
+        assertTrue(SpeedMath.replicaTurn(0, 20, 0, 4, 4), "sitting at full charge, not swinging: go");
+        assertEquals(4, config().getInt("speed.blur.idle-ticks"));
+    }
+
     @Test void eachReplicaHitsForHalf() {
         assertEquals(4.0, SpeedMath.replicaDamage(8.0, 0.5), 1e-9, "half your hit");
         assertEquals(8.0, SpeedMath.replicaDamage(8.0, 1.0), 1e-9);
@@ -166,8 +179,10 @@ class SpeedTest {
         assertTrue(end.contains("Chain c = chains.remove(id);"), "the queue goes with it");
         assertTrue(end.contains("gl().cooldownStart(p, \"blur\", c.energy);"), "the cooldown starts when it ends, at the armed energy");
         String tick = section(sp, "private void blurTick() {", "/**\n     * One replica:");
-        assertTrue(tick.contains("SpeedMath.framesOver(lv.getNoDamageTicks(), lv.getMaximumNoDamageTicks())") && tick.contains("c.queue.poll()"),
-                "one replica each time the frames end");
+        assertTrue(tick.contains("SpeedMath.replicaTurn(lv.getNoDamageTicks(), lv.getMaximumNoDamageTicks(),") && tick.contains("c.queue.poll()"),
+                "one replica each time it's its turn");
+        assertTrue(tick.contains("SpeedMath.chargeTicksLeft(charge, p.getCooldownPeriod())") && tick.contains("c.idle = charge >= 1f ? c.idle + 1 : 0;"),
+                "your swing charge decides the turn");
         assertTrue(tick.indexOf("continue;") < tick.indexOf("now - c.lastHit > gap"), "no timing out while replicas are still coming");
         assertTrue(tick.contains("cfg(\"blur.combo-gap-seconds\", 3)") && tick.contains("v.isDead()") && tick.contains("p.isDead()"), "a pause or a death ends it");
         assertTrue(sp.contains("runTaskTimer(plugin, this::blurTick, 1L, 1L)"), "checked every tick");

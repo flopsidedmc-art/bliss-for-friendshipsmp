@@ -1172,16 +1172,19 @@ speed:
     target-range: 20 # blocks
     push: 1.5 # the push with nothing to swap with
   # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds (sweeps count). That hit
-  # brings one replica of you, your next uninterrupted hit on the target two more, then three, and so on. Replicas come
-  # one at a time: each appears as the target's invulnerability frames end, joined to you by a yellow electric bolt, and
-  # strikes the moment it's there for half the damage of the hit that brought it (with knockback, the usual frames and a
-  # thunderbolt). It ends, and only then does the cooldown start, when
+  # brings one replica of you, your next uninterrupted hit on the target two more, then three, and so on. Replicas wait
+  # their turn and come one at a time, between your swings: one goes only when the target's invulnerability frames are
+  # over and its own frames will be over before your swing is charged again (or you've sat at full charge for
+  # idle-ticks without swinging), so a replica never blocks your hit. Each appears joined to you by a yellow electric
+  # bolt and strikes the moment it's there for half the damage of the hit that brought it (with knockback, the usual
+  # frames and a thunderbolt). It ends, and only then does the cooldown start, when
   # the target hits you back, when you go combo-gap-seconds without hitting it, or when either of you dies or leaves.
   blur:
     armed-seconds: 5
     combo-gap-seconds: 3
     max-replicas: 0 # 0: no cap (one more every hit)
     replica-damage: 0.5 # each replica's hit, as a share of yours (raw, before armour; armour then counts as it did for you)
+    idle-ticks: 4 # at full swing charge this long without swinging, you're not about to hit: a replica may go
     replica-distance: 2.0 # blocks from the target; the replicas spread round it, leaving your side clear
     clone-ticks: 8 # how long each replica stays
     bolt-ticks: 4 # how long each bolt crackles

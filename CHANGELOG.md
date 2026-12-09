@@ -1,3 +1,38 @@
+# Blur: replicas wait their turn between your swings
+
+## What changed
+- **Replicas never cut into your own hits now.** A queued replica only goes when both of these are true:
+  1. the target's immunity frames are over;
+  2. the frames this replica leaves (10 ticks) will be over before your swing is fully charged again.
+- **If you've stopped swinging,** sitting at full charge for `idle-ticks` (4 ticks, 0.2 s), you're not about to hit, so replicas go one after another, about every half second.
+- **What that means by weapon:**
+  - **Sword (0.625 s swing):** a replica's 10 ticks of frames never fit between your full-charge swings. So while you keep swinging, replicas hold back and pile up in the queue. They come out as soon as you pause.
+  - **Axe (1 s swing):** about one replica fits between each pair of swings.
+  - **Swinging early** (before full charge) doesn't hold the replicas back any longer. They go by the charge timer.
+- **Still the same:** sweeps count, replicas appear and strike in the same tick, half damage, knockback, frames, thunder, ending when you're hit back (the queue is dropped), and the pause timer only starting once the queue is empty.
+- **The catch:** if a replica goes during your pause and you start swinging again straight away, that first swing can still land inside the replica's frames. The plugin can't know you're about to swing after you've stopped.
+- **New setting:** `speed.blur.idle-ticks` (4).
+- **The simulator is updated to match** (https://claude.ai/artifact/RaH1n9UbEQxpdRwgPWVfaV). Its auto-swing now has modes: 3 hits then a pause, every full charge, once a second, or off.
+
+## Files
+- `SpeedPower.java`: `blurTick` reads your swing charge (`getAttackCooldown`, `getCooldownPeriod`) and tracks how long you've sat at full charge. `Chain` gets an `idle` counter.
+- `SpeedMath.java`: new `chargeTicksLeft` and `replicaTurn`.
+- `config.yml`: new `speed.blur.idle-ticks`, and the Blur comment rewritten.
+- `SpeedTest.java`: new `replicasWaitTheirTurnBetweenYourSwings` test, and the tick test updated.
+
+## Tested
+- `mvn -B -o clean package`: 458 tests, 0 failures.
+- In the simulator's default run, 3 sword hits queue 6 replicas and none land while you swing. 4 come out in the 2.5 s pause, one every half second.
+
+## Not tested
+- Nothing in game.
+- `getCooldownPeriod` comes from your held item's attack speed, so a weapon switch mid-combo changes the timing. I haven't checked how that feels.
+
+## In-game test plan
+1. **Sword spam:** arm Blur and keep swinging at full charge. No replicas appear while you swing, and every hit does full damage. Stop: replicas start appearing about every half second.
+2. **Axe:** swing at full charge. About one replica lands between each pair of swings, and your axe hits do full damage.
+3. **Hit back while replicas are queued:** "Blur was broken by …", and no more replicas come.
+
 # Blur: sweeps count; replicas come one at a time as the frames end
 
 ## What changed
