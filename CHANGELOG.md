@@ -1,3 +1,42 @@
+# Blur: replicas go one after another
+
+## What changed
+- **Sequential replicas.** Each hit's replicas strike one after another, starting the tick after your hit, 2 ticks (0.1 s) apart. Hit 3's replicas strike at +1, +3 and +5 ticks.
+  - Setting: `speed.blur.replica-gap-ticks` (2).
+  - Each replica appears and strikes in the same tick, with its own yellow bolt to you.
+  - Each does half your hit's damage with knockback, and always lands, because it clears the frames of the hit before it.
+- **Your hits always land in full:**
+  - A replica leaves its own immunity frames on the target.
+  - Right before your swing at your Blur target lands, frames left by a replica are cleared (Paper's `PrePlayerAttackEntityEvent`).
+  - Only a replica's frames are cleared. Frames from your own previous hit work as normal, so spam-clicking gains nothing.
+- **Long combos:** from about hit 7 on, a hit's replicas take longer than one sword swing, so the next hit's replicas line up behind them and the stream keeps going.
+  - Hit back: Blur ends and the replicas still to come are dropped.
+  - The 3 s pause only starts counting once none are left to come.
+- **Thunder:** `victim` gives one bolt on the target with each hit's first replica; `replicas` gives one on every replica.
+- **The simulator is updated to match** (https://claude.ai/artifact/RaH1n9UbEQxpdRwgPWVfaV), with a `replica-gap-ticks` slider. With 5 diamond-sword hits at full charge you deal 35 and the 15 replicas deal 52.5, before armour, and none of your hits is cut.
+
+## Files
+- `SpeedPower.java`:
+  - `Chain` has a line of replicas waiting to strike, a tick counter, and a flag for whether the last hit on the target was a replica's.
+  - `onBlurHit` puts each hit's replicas in that line.
+  - `blurTick` runs every tick and sends the next replica when its turn comes.
+  - New `replica()` (one replica) and `onBlurSwing` (clears a replica's frames before your own attack); `thunder()` takes one replica.
+- `config.yml`: new `speed.blur.replica-gap-ticks`, and the Blur comment rewritten.
+- `SpeedTest.java`: the Blur sequence and thunder tests rewritten for this.
+
+## Tested
+- `mvn -B -o clean package`: 457 tests, 0 failures.
+
+## Not tested
+- Nothing in game.
+- `PrePlayerAttackEntityEvent` fires before Paper's frame check. That's how Paper runs an attack, but I haven't seen it in game.
+
+## In-game test plan
+1. **In turn:** arm Blur and hit 3 times with a sword. On the third hit, three replicas strike one after another, quickly (0.1 s apart).
+2. **Your hits:** at full charge, every one of your hits does its full damage.
+3. **Spacing:** set `replica-gap-ticks: 5` and restart. The replicas are clearly one at a time.
+4. **Hit back mid-stream:** "Blur was broken by …", and no more replicas come.
+
 # Blur: replicas strike together with your swing
 
 ## What changed

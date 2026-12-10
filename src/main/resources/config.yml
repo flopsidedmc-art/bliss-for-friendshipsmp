@@ -1173,21 +1173,23 @@ speed:
     push: 1.5 # the push with nothing to swap with
   # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds (sweeps count). That hit
   # brings one replica of you, your next uninterrupted hit on the target two, then three, and so on. A hit's replicas
-  # appear and strike together with your swing (the next tick), each joined to you by a yellow electric bolt, each for
-  # half that hit's damage with knockback, and a thunderbolt. The last one's invulnerability frames are over before
-  # your next full-charge swing, so your hits always land in full. It ends, and only then does the cooldown start, when
+  # strike one after another from the next tick, replica-gap-ticks apart, each appearing joined to you by a yellow
+  # electric bolt and striking the moment it's there for half that hit's damage, with knockback, its invulnerability
+  # frames and a thunderbolt. Each always lands, and your own swing ignores a replica's frames, so your hits land in
+  # full too. It ends, and only then does the cooldown start, when
   # the target hits you back, when you go combo-gap-seconds without hitting it, or when either of you dies or leaves.
   blur:
     armed-seconds: 5
     combo-gap-seconds: 3
     max-replicas: 0 # 0: no cap (one more every hit)
     replica-damage: 0.5 # each replica's hit, as a share of yours (raw, before armour; armour then counts as it did for you)
+    replica-gap-ticks: 2 # between one replica's strike and the next
     replica-distance: 2.0 # blocks from the target; the replicas spread round it, leaving your side clear
     clone-ticks: 8 # how long each replica stays
     bolt-ticks: 4 # how long each bolt crackles
     bolt-jag: 0.35 # how far the bolt zigzags off the straight line, in blocks
-    # Thunder with each hit: a lightning bolt with its thunderclap, for show only (no damage, no fire). victim: one on the
-    # target each hit; replicas: one on every replica (loud on a long combo); off.
+    # Thunder: a lightning bolt with its thunderclap, for show only (no damage, no fire). victim: one on the target with
+    # each hit's first replica; replicas: one on every replica (loud on a long combo); off.
     thunder: victim
     death-message: "%s couldn't keep up with %s"
   storm: # Tier 2, right-click: Speedy Storm; right-click a player or mob: the group version

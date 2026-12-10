@@ -136,10 +136,11 @@ class SpeedTest {
         assertEquals("off", SpeedMath.thunderMode("false"), "YAML's false reads as off");
         assertEquals("victim", config().getString("speed.blur.thunder"));
         String sp = read("SpeedPower.java");
-        String t = section(sp, "private void thunder(LivingEntity v, Location[] spots) {", "/** The yellow electric bolt");
-        assertTrue(t.contains("strikeLightningEffect(v.getLocation())") && t.contains("strikeLightningEffect(at)"), "on the target, or on each replica");
+        String t = section(sp, "private void thunder(LivingEntity v, Location replica, boolean first) {", "/** The yellow electric bolt");
+        assertTrue(t.contains("if (first) v.getWorld().strikeLightningEffect(v.getLocation());") && t.contains("strikeLightningEffect(replica)"),
+                "on the target with each hit's first replica, or on every replica");
         assertFalse(t.contains("strikeLightning("), "for show: never a real, damaging bolt");
-        assertTrue(section(sp, "private void strike(Player p, LivingEntity v, int n, double damage) {", "private void thunder(").contains("thunder(v, spots);"), "with every hit's replicas");
+        assertTrue(section(sp, "private void replica(Player p, LivingEntity v, Chain c, int n, int k, double damage) {", "private void thunder(").contains("thunder(v, at, k == 0);"), "with the replicas");
     }
 
     @Test void blurArmsThenScalesUntilYoureHitBack() throws Exception {
@@ -154,26 +155,33 @@ class SpeedTest {
         assertTrue(hit.contains("} else if (!c.victim.equals(v.getUniqueId())) return;"), "only its target counts");
         assertTrue(hit.contains("c.hits++;") && hit.contains("int n = SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 0));")
                 && hit.contains("SpeedMath.replicaDamage(e.getDamage(), cfg(\"blur.replica-damage\", 0.5))")
-                && hit.contains("strike(p, v, n, damage);"), "n replicas with your swing, each half that hit");
-        assertFalse(hit.contains("cooldownStart") || hit.contains("queue"), "no cooldown while it runs, and no queue");
+                && hit.contains("for (int k = 0; k < n; k++) c.queue.add(new double[] {n, k, damage});"), "n replicas in line, each half that hit");
+        assertTrue(hit.contains("if (c.queue.isEmpty()) c.wait = 1;"), "the first one the tick after your hit");
+        assertFalse(hit.contains("cooldownStart"), "no cooldown while it runs");
         assertTrue(sp.contains("@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)\n    public void onBlurHit("), "the hit as it finally lands");
         String back = section(sp, "public void onBlurHitBack(EntityDamageByEntityEvent e) {", "/** Blur is over");
         assertTrue(back.contains("DamageCause.THORNS") && back.contains("pr.getShooter()") && back.contains("\"blur-interrupted\""), "hit back (arrows too, not Thorns): it ends");
-        String end = section(sp, "private void endBlur(", "/** Every 5 ticks");
+        String end = section(sp, "private void endBlur(", "/**\n     * Every tick");
         assertTrue(end.contains("gl().cooldownStart(p, \"blur\", c.energy);"), "the cooldown starts when it ends, at the armed energy");
-        String tick = section(sp, "private void blurTick() {", "/**\n     * One hit's replicas");
+        String tick = section(sp, "private void blurTick() {", "/**\n     * One replica, in its turn");
+        assertTrue(tick.contains("if (--c.wait <= 0 && v instanceof LivingEntity lv) {") && tick.contains("c.queue.poll()")
+                && tick.contains("c.wait = Math.max(1, cfgI(\"blur.replica-gap-ticks\", 2));"), "one after another, replica-gap-ticks apart");
+        assertTrue(tick.indexOf("continue;") < tick.indexOf("now - c.lastHit > gap"), "no timing out while replicas are still to come");
         assertTrue(tick.contains("cfg(\"blur.combo-gap-seconds\", 3)") && tick.contains("v.isDead()") && tick.contains("p.isDead()"), "a pause or a death ends it");
-        assertTrue(sp.contains("runTaskTimer(plugin, this::blurTick, 5L, 5L)"));
+        assertTrue(sp.contains("runTaskTimer(plugin, this::blurTick, 1L, 1L)"));
         assertTrue(section(sp, "public void onQuit(PlayerQuitEvent e) {", "/** /bliss info").contains("endBlur(id, \"blur-ended\""), "leaving ends it, cooldown and all");
-        String strike = section(sp, "private void strike(Player p, LivingEntity v, int n, double damage) {", "/**\n     * The thunder");
-        assertTrue(strike.contains("Bukkit.getScheduler().runTask(plugin, () -> {"), "the next tick: your hit has landed");
-        assertTrue(strike.contains("gl().blurClones().strikeAt(p, v, at, life);"), "a replica each (Citizens, armour stand fallback)");
-        assertTrue(strike.contains("bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));"), "a bolt from you to each");
-        assertTrue(strike.indexOf("strikeAt(") < strike.indexOf("gl().beamHit(v, damage, p);"), "they strike the moment they're there");
-        assertTrue(strike.contains("v.setNoDamageTicks(0);\n                gl().beamHit(v, damage, p);"), "each replica's hit lands in full");
-        String after = strike.substring(strike.indexOf("gl().beamHit(v, damage, p);"));
-        assertFalse(after.contains("setNoDamageTicks") || strike.contains("setVelocity"), "knockback kept; the last one's frames stay");
-        assertTrue(strike.contains("chat().tagDeath(v, p,") && strike.contains("thunder(v, spots);"), "the death message and the thunder");
+        String rep = section(sp, "private void replica(Player p, LivingEntity v, Chain c, int n, int k, double damage) {", "/**\n     * Your own swing");
+        assertTrue(rep.contains("gl().blurClones().strikeAt(p, v, at,"), "the replica (Citizens, armour stand fallback)");
+        assertTrue(rep.contains("bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));"), "a bolt from you to it");
+        assertTrue(rep.indexOf("strikeAt(") < rep.indexOf("gl().beamHit(v, damage, p);"), "it strikes the moment it's there");
+        assertTrue(rep.contains("v.setNoDamageTicks(0);\n        gl().beamHit(v, damage, p);"), "it always lands");
+        String after = rep.substring(rep.indexOf("gl().beamHit(v, damage, p);"));
+        assertFalse(after.contains("setNoDamageTicks") || rep.contains("setVelocity"), "knockback kept; its frames stay");
+        assertTrue(rep.contains("c.replicaLast = true;") && rep.contains("chat().tagDeath(v, p,"), "marked as a replica's frames; the death message");
+        String swing = section(sp, "public void onBlurSwing(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {", "/**\n     * The thunder");
+        assertTrue(swing.contains("!c.replicaLast") && swing.contains("c.victim.equals(v.getUniqueId())") && swing.contains("v.setNoDamageTicks(0);"),
+                "your swing at the target clears only a replica's frames: your hits land in full");
+        assertEquals(2, config().getInt("speed.blur.replica-gap-ticks"));
         String bolt = section(sp, "private void bolt(Location a, Location b) {", "// ------------------------------------------------------------------ Speedy Storm");
         assertTrue(bolt.contains("SpeedMath.jagged(") && bolt.contains("new Particle.DustOptions(YELLOW") && bolt.contains("Particle.ELECTRIC_SPARK"), "yellow and electric");
         {
