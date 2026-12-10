@@ -1,3 +1,47 @@
+# Blur: replicas strike together with your swing
+
+## What changed
+- **Back to option 1:** the waiting-their-turn queue from the last build is removed.
+- **How a hit plays out now:**
+  - Each hit (sweeps count) brings its replicas, 1, then 2, then 3 and so on, on the very next tick (1/20 s). By then your hit has landed.
+  - The replicas all appear and strike the moment they're there.
+  - Each hit for half the damage of your hit, with knockback.
+  - Each replica clears the immunity frames left by the hit before it, so every one of them lands.
+  - The last one's frames stay on the target. Those frames block hits for 10 ticks, and a full-charge sword swing comes 12.5 ticks after your last one, so **your next hit always lands in full**. You and the replicas never eat into each other's damage.
+- **Thunder:** one bolt per hit, on the target (`thunder: victim`), or one on every replica (`thunder: replicas`).
+- **Still the same:**
+  - Being hit back ends Blur at once.
+  - A 3 s pause without hitting ends it.
+  - The cooldown starts when Blur ends.
+- **Removed:** `speed.blur.idle-ticks`.
+- **The simulator is updated to match** (https://claude.ai/artifact/RaH1n9UbEQxpdRwgPWVfaV). With a diamond sword at full charge, 5 hits deal 35 from you and 52.5 from 15 replicas, before armour.
+
+## Config migration (balance version 31)
+`speed.blur.idle-ticks` is removed from existing configs on the next start.
+
+## Files
+- `SpeedPower.java`:
+  - `Chain` no longer has a queue.
+  - `onBlurHit` calls `strike()`, which strikes all of that hit's replicas on the next tick.
+  - `blurTick` is back to the end checks only, every 5 ticks.
+  - `thunder()` is back to once per hit.
+- `SpeedMath.java`: `framesOver`, `chargeTicksLeft` and `replicaTurn` removed.
+- `SoulboundGemsPlugin.java`: migration 31.
+- `config.yml`: Blur comment, and `idle-ticks` removed.
+- Tests: `SpeedTest` (the Blur sequence and thunder tests rewritten for this; the turn test removed) and `DamageParityTest` (version 31).
+
+## Tested
+- `mvn -B -o clean package`: 457 tests, 0 failures.
+
+## Not tested
+- Nothing in game.
+- Several replicas' knockback in one tick: vanilla halves the target's speed before each push, so 3 or more replicas push about twice as far as one hit. I haven't seen whether that pushes the target out of reach in a real fight.
+
+## In-game test plan
+1. **With your swing:** arm Blur and hit with a sword at full charge. The replicas appear and hit about at the same moment as your hit: 1, then 2, then 3.
+2. **Your hits stay full:** at full charge, every one of your hits deals its full damage.
+3. **Hit back:** "Blur was broken by …", and the cooldown starts.
+
 # Blur: replicas wait their turn between your swings
 
 ## What changed
