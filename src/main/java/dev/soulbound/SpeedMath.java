@@ -34,6 +34,20 @@ final class SpeedMath {
         return "ENTITY_ATTACK".equals(cause) || "ENTITY_SWEEP_ATTACK".equals(cause);
     }
 
+    /** A swing at this attack charge (0-1, Paper's getAttackCooldown) or more is a full-charge swing for Blur. */
+    static final float FULL_CHARGE = 0.9f;
+
+    static boolean fullCharge(float charge) { return charge >= FULL_CHARGE; }
+
+    /** Your swing at your Blur target clears a replica's frames only when the replica hit last and the swing is full. */
+    static boolean clearReplicaFrames(boolean replicaLast, float charge) { return replicaLast && fullCharge(charge); }
+
+    /** A hit counts for Blur only if this tick's swing was a full-charge one (its sweep too: same tick). */
+    static boolean countedSwing(Integer fullSwingTick, int tick) { return fullSwingTick != null && fullSwingTick == tick; }
+
+    /** The tick (after your hit) the last of {@code n} replicas strikes, {@code gapTicks} apart from +1. */
+    static int streamEnd(int n, int gapTicks) { return n <= 0 ? 0 : 1 + (n - 1) * Math.max(1, gapTicks); }
+
     /** One replica's hit: {@code fraction} of your hit's raw damage (speed.blur.replica-damage, half by default), never negative. */
     static double replicaDamage(double hit, double fraction) {
         return Math.max(0, hit) * Math.max(0, fraction);

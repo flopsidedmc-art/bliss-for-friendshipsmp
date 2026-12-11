@@ -1171,7 +1171,8 @@ speed:
   thunder-step: # off hand, held: swap places with whatever you look at, or a push forward if nothing's there
     target-range: 20 # blocks
     push: 1.5 # the push with nothing to swap with
-  # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds (sweeps count). That hit
+  # Blur, Tier 2: left-click (gem in the main hand) to arm it, then hit within armed-seconds. Only full-charge hits
+  # (attack charge 0.9+, and their sweeps) count: a weaker hit does its own damage and keeps the combo going, nothing more. That hit
   # brings one replica of you, your next uninterrupted hit on the target two, then three, and so on. A hit's replicas
   # strike one after another from the next tick, replica-gap-ticks apart, each appearing joined to you by a yellow
   # electric bolt and striking the moment it's there for half that hit's damage, with knockback, its invulnerability
@@ -1181,7 +1182,7 @@ speed:
   blur:
     armed-seconds: 5
     combo-gap-seconds: 3
-    max-replicas: 0 # 0: no cap (one more every hit)
+    max-replicas: 6 # 1, 2, ... 6, then 6 a hit (0: no cap). Six at replica-gap-ticks 2 end by +11 ticks, before your next full swing
     replica-damage: 0.5 # each replica's hit, as a share of yours (raw, before armour; armour then counts as it did for you)
     replica-gap-ticks: 2 # between one replica's strike and the next
     replica-distance: 2.0 # blocks from the target; the replicas spread round it, leaving your side clear

@@ -74,7 +74,8 @@ class SpeedTest {
         assertEquals(12, SpeedMath.replicas(12, 0), "no cap by default");
         assertEquals(4, SpeedMath.replicas(9, 4), "max-replicas caps it");
         assertEquals(1, SpeedMath.replicas(0, 0));
-        assertEquals(0, config().getInt("speed.blur.max-replicas"));
+        assertEquals(6, config().getInt("speed.blur.max-replicas"), "capped at 6");
+        assertEquals(6, SpeedMath.replicas(9, 6), "1, 2 ... 6, then 6 a hit");
     }
 
     @Test void replicasRingTheTargetFacingItAndLeaveYourSideClear() {
@@ -120,6 +121,101 @@ class SpeedTest {
         assertFalse(config().contains("speed.blur.idle-ticks"), "no turns: replicas strike with your swing");
     }
 
+    // ------------------------------------------------------------------ the cap and the spam-click fix
+
+    @Test void sixReplicasEndBeforeYourNextFullSwing() throws Exception {
+        assertEquals(11, SpeedMath.streamEnd(6, 2), "six replicas, 2 ticks apart: +1 ... +11");
+        assertTrue(SpeedMath.streamEnd(6, config().getInt("speed.blur.replica-gap-ticks")) < 12.5, "before a full-charge sword swing (12.5 ticks)");
+        assertTrue(SpeedMath.streamEnd(6, 2) <= Math.ceil(SpeedMath.FULL_CHARGE * 12.5 - 0.5), "even before the earliest swing that counts (0.9 charge)");
+        Sim s = new Sim();
+        for (int hit = 0; hit < 10; hit++) {
+            assertEquals(0, s.queue, "the line is empty when your next full swing comes: nothing piles up");
+            assertEquals(7.0, s.swing(), 1e-9, "every full-charge swing lands in full");
+            s.run(13);
+        }
+        assertEquals(10, s.hits);
+        assertEquals(1 + 2 + 3 + 4 + 5 + 6 * 5, s.struck, "1, 2, 3, 4, 5, then 6 a hit");
+        String mig = read("SoulboundGemsPlugin.java");
+        assertTrue(mig.contains("if (version < 32 && c.getInt(\"speed.blur.max-replicas\", 6) == 0) {"), "an old 'no cap' config becomes 6");
+    }
+
+    @Test void spamClicksDuringAStreamAddNothing() throws Exception {
+        assertTrue(SpeedMath.fullCharge(0.9f) && SpeedMath.fullCharge(1f));
+        assertFalse(SpeedMath.fullCharge(0.89f));
+        assertFalse(SpeedMath.clearReplicaFrames(true, 0.4f), "a spam click never clears a replica's frames");
+        assertTrue(SpeedMath.clearReplicaFrames(true, 0.95f));
+        assertFalse(SpeedMath.clearReplicaFrames(false, 1f), "your own hit's frames are never cleared");
+        assertTrue(SpeedMath.countedSwing(40, 40) && !SpeedMath.countedSwing(39, 40) && !SpeedMath.countedSwing(null, 40));
+
+        Sim s = new Sim();
+        s.run(30);
+        for (int i = 0; i < 4; i++) { assertEquals(7.0, s.swing(), 1e-9); s.run(13); } // hits 1-4: 1+2+3+4 replicas
+        assertEquals(4, s.hits);
+        int queuedBefore = s.struck + s.queue;
+        assertEquals(7.0, s.swing(), 1e-9, "hit 5");
+        int spamLanded = 0;
+        for (int i = 0; i < 5; i++) { s.run(2); if (s.swing() > 0) spamLanded++; } // spam clicks into the stream of 5
+        assertEquals(5, s.hits, "spam clicks during the stream add no hits");
+        assertEquals(queuedBefore + 5, s.struck + s.queue, "...and no replicas");
+        s.run(13);
+        assertEquals(0, s.queue);
+        assertEquals(7.0, s.swing(), 1e-9, "a full-charge swing right after still lands in full");
+        assertEquals(6, s.hits);
+        String sp = read("SpeedPower.java");
+        String hit = section(sp, "public void onBlurHit(EntityDamageByEntityEvent e) {", "/** Hit back by Blur's target");
+        assertTrue(hit.contains("boolean full = SpeedMath.countedSwing(fullSwing.get(id), tick);"));
+        assertTrue(hit.contains("if (!full) return; // a weak hit doesn't start it"));
+        assertTrue(hit.indexOf("c.lastHit = System.currentTimeMillis();") < hit.indexOf("if (!full || c.countedTick == tick) return;"),
+                "a weaker hit still keeps the combo alive, but adds nothing");
+        String swing = section(sp, "public void onBlurSwing(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {", "/**\n     * The thunder");
+        assertTrue(swing.indexOf("getAttackCooldown()") < swing.indexOf("chains.get(id)"), "the charge is read before the attack resets it");
+        assertTrue(swing.contains("fullSwing.put(id, Bukkit.getCurrentTick()); else fullSwing.remove(id);"));
+    }
+
+    /**
+     * Blur against vanilla's frames, tick by tick, through SpeedMath's own rules: a diamond sword (7, 12.5 ticks), the
+     * plugin's line of replicas (half the hit, replica-gap-ticks 2, max 6), Paper's frames (20 ticks; for the first 10
+     * a hit no bigger than the last is blocked and a bigger one deals the difference; a fully blocked hit fires no event).
+     */
+    private static final class Sim {
+        int tick, since = 99, ndt, hits, queue, wait, struck, countedTick = -1;
+        double last, queuedDamage;
+        Integer fullSwingTick;
+        boolean replicaLast;
+
+        double damage(double amount) {
+            if (ndt > 10) { if (amount <= last) return 0; double d = amount - last; last = amount; return d; }
+            last = amount; ndt = 20; return amount;
+        }
+
+        /** One swing at the target: the damage it dealt. */
+        double swing() {
+            float charge = (float) Math.min(1, (since + 0.5) / 12.5);
+            since = 0;
+            if (SpeedMath.fullCharge(charge)) fullSwingTick = tick; else fullSwingTick = null;
+            if (SpeedMath.clearReplicaFrames(replicaLast, charge)) { ndt = 0; replicaLast = false; }
+            double dealt = damage(7 * (0.2 + charge * charge * 0.8));
+            if (dealt <= 0) return 0; // no event
+            if (!SpeedMath.countedSwing(fullSwingTick, tick) || countedTick == tick) return dealt;
+            countedTick = tick;
+            hits++;
+            int n = SpeedMath.replicas(hits, 6);
+            replicaLast = false;
+            if (queue == 0) wait = 1;
+            queue += n;
+            queuedDamage = SpeedMath.replicaDamage(dealt, 0.5);
+            return dealt;
+        }
+
+        void run(int ticks) {
+            for (int i = 0; i < ticks; i++) {
+                tick++; since++;
+                if (ndt > 0) ndt--;
+                if (queue > 0 && --wait <= 0) { queue--; struck++; ndt = 0; damage(queuedDamage); replicaLast = true; wait = 2; }
+            }
+        }
+    }
+
     @Test void eachReplicaHitsForHalf() {
         assertEquals(4.0, SpeedMath.replicaDamage(8.0, 0.5), 1e-9, "half your hit");
         assertEquals(8.0, SpeedMath.replicaDamage(8.0, 1.0), 1e-9);
@@ -153,7 +249,7 @@ class SpeedTest {
         assertTrue(hit.contains("!SpeedMath.blurHit(e.getCause().name())") && hit.contains("gl().abilityHitting()"), "a melee hit or its sweep (the replicas' own hits don't count)");
         assertTrue(hit.contains("gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed"), "never on an ally");
         assertTrue(hit.contains("} else if (!c.victim.equals(v.getUniqueId())) return;"), "only its target counts");
-        assertTrue(hit.contains("c.hits++;") && hit.contains("int n = SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 0));")
+        assertTrue(hit.contains("c.hits++;") && hit.contains("int n = SpeedMath.replicas(c.hits, cfgI(\"blur.max-replicas\", 6));")
                 && hit.contains("SpeedMath.replicaDamage(e.getDamage(), cfg(\"blur.replica-damage\", 0.5))")
                 && hit.contains("for (int k = 0; k < n; k++) c.queue.add(new double[] {n, k, damage});"), "n replicas in line, each half that hit");
         assertTrue(hit.contains("if (c.queue.isEmpty()) c.wait = 1;"), "the first one the tick after your hit");
@@ -170,7 +266,7 @@ class SpeedTest {
         assertTrue(tick.contains("cfg(\"blur.combo-gap-seconds\", 3)") && tick.contains("v.isDead()") && tick.contains("p.isDead()"), "a pause or a death ends it");
         assertTrue(sp.contains("runTaskTimer(plugin, this::blurTick, 1L, 1L)"));
         assertTrue(section(sp, "public void onQuit(PlayerQuitEvent e) {", "/** /bliss info").contains("endBlur(id, \"blur-ended\""), "leaving ends it, cooldown and all");
-        String rep = section(sp, "private void replica(Player p, LivingEntity v, Chain c, int n, int k, double damage) {", "/**\n     * Your own swing");
+        String rep = section(sp, "private void replica(Player p, LivingEntity v, Chain c, int n, int k, double damage) {", "/**\n     * Right before an attack");
         assertTrue(rep.contains("gl().blurClones().strikeAt(p, v, at,"), "the replica (Citizens, armour stand fallback)");
         assertTrue(rep.contains("bolt(p.getLocation().add(0, 1.1, 0), at.clone().add(0, 1.1, 0));"), "a bolt from you to it");
         assertTrue(rep.indexOf("strikeAt(") < rep.indexOf("gl().beamHit(v, damage, p);"), "it strikes the moment it's there");
@@ -179,7 +275,7 @@ class SpeedTest {
         assertFalse(after.contains("setNoDamageTicks") || rep.contains("setVelocity"), "knockback kept; its frames stay");
         assertTrue(rep.contains("c.replicaLast = true;") && rep.contains("chat().tagDeath(v, p,"), "marked as a replica's frames; the death message");
         String swing = section(sp, "public void onBlurSwing(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {", "/**\n     * The thunder");
-        assertTrue(swing.contains("!c.replicaLast") && swing.contains("c.victim.equals(v.getUniqueId())") && swing.contains("v.setNoDamageTicks(0);"),
+        assertTrue(swing.contains("SpeedMath.clearReplicaFrames(c.replicaLast, charge)") && swing.contains("c.victim.equals(v.getUniqueId())") && swing.contains("v.setNoDamageTicks(0);"),
                 "your swing at the target clears only a replica's frames: your hits land in full");
         assertEquals(2, config().getInt("speed.blur.replica-gap-ticks"));
         String bolt = section(sp, "private void bolt(Location a, Location b) {", "// ------------------------------------------------------------------ Speedy Storm");

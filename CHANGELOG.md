@@ -1,3 +1,79 @@
+# Blur capped at 6, spam clicks fixed, fireballs respect keep-out areas
+
+## What changed
+
+### 1. Blur: at most 6 replicas a hit
+- `speed.blur.max-replicas` now defaults to **6**, so hits bring 1, 2, 3, 4, 5, 6 replicas, then 6 a hit from then on.
+- **Migration 32:** a config still on the old `max-replicas: 0` (no cap) becomes 6. Any other value is left alone.
+- **No pile-up:** with `replica-gap-ticks: 2`, six replicas strike from +1 to +11 ticks after your hit. A full-charge sword swing comes at about 12.5 ticks, and even the earliest swing that counts (90% charge) comes at about 11, so a hit's replicas are done before your next counted hit. Tested.
+- `replica-damage` stays at 0.5.
+
+### 2. Blur: the spam-click exploit is closed
+- **The problem:** replicas strike every 2 ticks, so the last hit on the target was nearly always a replica's. Any swing, even a half-charged spam click, had the replica's immunity frames cleared, so it always landed and counted as a combo hit. Spam-clicking pushed the replica count up far faster than full swings could.
+- **The fix:**
+  - Right before each attack (Paper's `PrePlayerAttackEntityEvent`), the plugin reads the swing's charge (`getAttackCooldown()`) before the attack resets it. A swing at **0.9 or more** is a full-charge swing, and the plugin remembers it for that tick.
+  - **Only a full-charge swing has a replica's frames cleared.** A weaker swing lands or not as vanilla decides.
+  - **Only a full-charge hit counts:** it adds a hit and brings replicas. Its sweep counts as that same swing, and each swing counts once.
+  - A weaker hit that lands still does its own damage and keeps the combo alive (it resets the 3 s pause timer), but adds no hit and no replicas.
+  - **Starting Blur also needs a full-charge hit.** A weak hit while armed doesn't start it, and you stay armed.
+
+### 3. Fireballs no longer break or burn keep-out areas
+- **The problem:** the Fireball's explosion (`FirePower.onImpact`, `createExplosion(..., set-fire, break-blocks, owner)`) had no protection check.
+- **The fix:** while a Fireball's blast is resolving (`blast != null`):
+  - `EntityExplodeEvent` (owner online) and `BlockExplodeEvent` (no owner) remove from the block list every block that `EdgeBreak.cut` refuses (`NEVER`):
+    - keep-out areas (`land.protected`, spawn, arenas, capture points, the Rift, the finale);
+    - land a gem changed for a while;
+    - the repair Pedestal and Halo reliquaries;
+    - unbreakable blocks.
+  - `BlockIgniteEvent` is cancelled when the fire spot, or the block under it, is off limits. No fire is set in a keep-out area.
+- **Shared rule:** `EdgeBreak.offLimits(plugin, block)` is now the one rule for both the Edge's slash and drill and the Fireball.
+- **Meteors** (`break-blocks false`) are unchanged.
+
+### Packaging
+- `built-plugin/soulbound-gems-1.3.0-temporal.jar` was the Nov 19 build (no `SpeedPower`, no Blur config). It's now replaced by the jar built from this source. The old one is gone, since it's the same file name.
+
+### Simulator
+The simulator (https://claude.ai/artifact/RaH1n9UbEQxpdRwgPWVfaV) is updated:
+- `max-replicas` defaults to 6;
+- only full-charge swings count or clear frames;
+- there's a new "Spam click" auto-swing mode.
+
+## Files
+- `SpeedPower.java`:
+  - `onBlurSwing` records full-charge swings and clears a replica's frames only for them.
+  - `onBlurHit` counts only full-charge hits, once per swing, and uses the cap default of 6.
+  - New `fullSwing` map, cleared on quit; `Chain` has a `countedTick`.
+- `SpeedMath.java`: new `FULL_CHARGE`, `fullCharge`, `clearReplicaFrames`, `countedSwing`, `streamEnd`.
+- `FirePower.java`: new `onFireballBlocks`, `onFireballBlocksNoOwner` and `onFireballFire`.
+- `EdgeBreak.java`: new `offLimits()`, which `cut()` now uses.
+- `SoulboundGemsPlugin.java`: migration 32.
+- `config.yml`: `max-replicas: 6`, and the Blur comment notes that only full-charge hits count.
+- `built-plugin/soulbound-gems-1.3.0-temporal.jar`: the new build.
+- Tests:
+  - `SpeedTest`: new `sixReplicasEndBeforeYourNextFullSwing` and `spamClicksDuringAStreamAddNothing`, both run tick by tick against vanilla's frame rules through `SpeedMath`. The strings in the earlier Blur tests are updated.
+  - `FireballKeepOutTest` (new).
+  - `DamageParityTest`: version 32.
+
+## Tested
+- `mvn -B -o clean package`: **461 tests, 0 failures.**
+- The tick-by-tick tests check that:
+  - 10 full-charge sword hits bring 1+2+3+4+5+6×5 replicas, every hit lands its full 7, and no replicas are still waiting at any swing;
+  - 5 spam clicks during a stream add no hits and no replicas;
+  - the next full-charge swing still lands in full.
+- The keep-out test checks that a 7×7 blast next to a protected box breaks nothing inside it, that unbreakable blocks stay, and that fire spots inside it are off limits.
+
+## Not tested
+- Nothing in game.
+- That `getAttackCooldown()` in `PrePlayerAttackEntityEvent` reads the charge before the attack resets it. That's where Paper fires the event, but I haven't seen it in game.
+- That explosion fire goes through `BlockIgniteEvent`. The block-list filter already stops fire where blocks aren't broken; the ignite check is a second guard.
+
+## In-game test plan
+1. **Cap:** arm Blur and land 8 full-charge sword hits. You see 1, 2, 3, 4, 5, 6, 6, 6 replicas, and the stream ends before each of your swings.
+2. **Spam:** arm Blur, land one full hit, then spam-click. No extra replicas, and the hit count doesn't climb. Wait for full charge and swing: it lands in full and brings the next batch.
+3. **Weak start:** arm Blur and hit at low charge. Blur doesn't start and you stay armed.
+4. **Fireball in a keep-out area:** `/bliss landprotect` an area, then fire a full Fireball into it. No blocks broken and no fire inside, and the blast still breaks blocks outside the edge.
+5. **Old config:** on a server with `max-replicas: 0`, after a restart it reads 6.
+
 # Blur: replicas go one after another
 
 ## What changed

@@ -434,7 +434,7 @@ public class SoulboundGemsPlugin extends JavaPlugin {
     private void migrateBalance() {
         var c = getConfig();
         int version = c.getInt("balance-version", 1);
-        if (version >= 31) return;
+        if (version >= 32) return;
         java.util.List<String> changed = new java.util.ArrayList<>();
         String link = "mythics.heretic.bloodlinking.";
         if (version < 2) {
@@ -627,7 +627,11 @@ public class SoulboundGemsPlugin extends JavaPlugin {
         }
         if (version < 30) c.set("speed.blur.strike-delay-ticks", null); // replicas strike as they appear now
         if (version < 31) c.set("speed.blur.idle-ticks", null); // replicas strike with your swing now: no turns to wait
-        c.set("balance-version", 31);
+        if (version < 32 && c.getInt("speed.blur.max-replicas", 6) == 0) { // the old "no cap" default
+            c.set("speed.blur.max-replicas", 6);
+            changed.add("Blur: at most 6 replicas a hit");
+        }
+        c.set("balance-version", 32);
         if (!changed.isEmpty()) getLogger().info("Balance update: " + String.join(", ", changed) + " (see CHANGELOG.md).");
     }
 

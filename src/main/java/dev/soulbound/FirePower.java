@@ -292,6 +292,29 @@ final class FirePower implements Listener {
         } finally { meteorBlast = null; }
     }
 
+    /**
+     * The Fireball's blast breaks nothing the Edge's slash wouldn't (EdgeBreak.cut NEVER: keep-out areas, the Pedestal,
+     * reliquaries, unbreakable blocks). The blast is the player's (EntityExplodeEvent), or with no player a block's
+     * (BlockExplodeEvent): either way, only while this Fireball's explosion is being resolved.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onFireballBlocks(org.bukkit.event.entity.EntityExplodeEvent e) {
+        if (blast != null) e.blockList().removeIf(b -> EdgeBreak.cut(plugin, b) == EdgeMath.Cut.NEVER);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onFireballBlocksNoOwner(org.bukkit.event.block.BlockExplodeEvent e) {
+        if (blast != null) e.blockList().removeIf(b -> EdgeBreak.cut(plugin, b) == EdgeMath.Cut.NEVER);
+    }
+
+    /** ...and sets no fire in a keep-out area (or on any off-limits block). */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onFireballFire(org.bukkit.event.block.BlockIgniteEvent e) {
+        if (blast == null) return;
+        Block b = e.getBlock();
+        if (EdgeBreak.offLimits(plugin, b) || EdgeBreak.offLimits(plugin, b.getRelative(BlockFace.DOWN))) e.setCancelled(true);
+    }
+
     /** The Fireball's own blast: no vanilla damage; untrusted take its true damage once. A meteor's: never you or your side. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlast(EntityDamageEvent e) {

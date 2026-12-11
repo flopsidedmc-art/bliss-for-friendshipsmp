@@ -20,10 +20,18 @@ final class EdgeBreak {
     static EdgeMath.Cut cut(SoulboundGemsPlugin plugin, Block b) {
         Material m = b.getType();
         boolean pass = m.isAir() || b.isLiquid() || m == Material.WATER || m == Material.LAVA || m == Material.BUBBLE_COLUMN;
-        boolean protectedSpot = plugin.land() != null && (plugin.land().protectedSpot(b) || plugin.land().owns(b))
+        return EdgeMath.cut(pass, EdgeMath.unbreakable(m.name(), m.getHardness()), offLimits(plugin, b));
+    }
+
+    /**
+     * Off limits to every power that changes the world (the slash, the drill, the Fireball): a keep-out area
+     * (LandWorks.protectedSpot: land.protected, spawn, arenas, capture points, Rift, the finale), land a gem changed for a
+     * while, the repair Pedestal, a Halo reliquary.
+     */
+    static boolean offLimits(SoulboundGemsPlugin plugin, Block b) {
+        return plugin.land() != null && (plugin.land().protectedSpot(b) || plugin.land().owns(b))
                 || plugin.pedestal() != null && plugin.pedestal().isPart(b)
                 || plugin.halo() != null && plugin.halo().isShrine(b);
-        return EdgeMath.cut(pass, EdgeMath.unbreakable(m.name(), m.getHardness()), protectedSpot);
     }
 
     /** The right netherite tool for this block, with the Edge's own Fortune or Silk Touch (nothing else). */

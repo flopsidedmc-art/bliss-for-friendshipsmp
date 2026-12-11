@@ -49,6 +49,7 @@ final class SpeedPower implements Listener {
     private final Map<UUID, Long> armedUntil = new HashMap<>();   // Blur: your next hit starts it
     private final Map<UUID, Integer> armedEnergy = new HashMap<>(); // ...at the energy it was armed at
     private final Map<UUID, Chain> chains = new HashMap<>();      // caster -> their Blur under way
+    private final Map<UUID, Integer> fullSwing = new HashMap<>();  // caster -> the tick of their last full-charge swing
     private final Map<UUID, Storm> storms = new HashMap<>();      // caster -> their storm
     private final Map<UUID, UUID> bolts = new HashMap<>();        // a storm's lightning -> its caster
     private final Map<UUID, Long> attackUntil = new HashMap<>();  // the group storm's attack speed
@@ -210,7 +211,7 @@ final class SpeedPower implements Listener {
         final UUID victim;
         final int energy;
         final java.util.ArrayDeque<double[]> queue = new java.util.ArrayDeque<>();
-        int hits, wait;
+        int hits, wait, countedTick = -1; // countedTick: the swing that last counted (a sweep of it counts once)
         boolean replicaLast;
         long lastHit;
         Chain(UUID victim, int energy) { this.victim = victim; this.energy = energy; }
@@ -242,20 +243,25 @@ final class SpeedPower implements Listener {
     boolean blurring(UUID owner) { return chains.containsKey(owner); }
 
     /**
-     * Your hit (a sweep counts) while armed starts Blur on that target; every uninterrupted hit on it brings one replica
-     * more (1, 2, 3...), each striking for half that hit's damage (blur.replica-damage). They join the line and strike one
-     * after another from the next tick, blur.replica-gap-ticks apart (blurTick). Read at MONITOR, so the damage is the hit as
-     * it finally lands; other targets don't count and don't break it.
+     * Your full-charge hit (a sweep of one counts) while armed starts Blur on that target; every uninterrupted full-charge
+     * hit on it brings one replica more (1, 2, 3... up to blur.max-replicas, 6), each striking for half that hit's damage
+     * (blur.replica-damage). They join the line and strike one after another from the next tick, blur.replica-gap-ticks
+     * apart (blurTick). A weaker hit that lands does its own damage and keeps the combo going, but adds no hit and no
+     * replicas (no spam-clicking it up). Read at MONITOR, so the damage is the hit as it finally lands; other targets
+     * don't count and don't break it.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlurHit(EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity v)) return;
         if (!SpeedMath.blurHit(e.getCause().name()) || gl().abilityHitting() || gl().blurClones().isClone(v)) return;
         UUID id = p.getUniqueId();
+        int tick = Bukkit.getCurrentTick();
+        boolean full = SpeedMath.countedSwing(fullSwing.get(id), tick); // this attack's swing was at full charge (onBlurSwing)
         Chain c = chains.get(id);
         if (c == null) {
             if (!blurArmed(p)) return;
             if (v instanceof Player o && gl().isTrusted(p, o)) { chat().ally(p, GEM); return; } // stays armed
+            if (!full) return; // a weak hit doesn't start it: still armed
             armedUntil.remove(id);
             Integer energy = armedEnergy.remove(id);
             c = new Chain(v.getUniqueId(), energy == null ? 5 : energy);
@@ -263,9 +269,11 @@ final class SpeedPower implements Listener {
             chat().say(v instanceof Player ? (Player) v : null, GEM, "blur-affected", C + "🔮 &#B8FFFBYou have been affected by &f🎯" + C + "Blur &#B8FFFBby " + C + "{player}", "player", chat().name(p));
             chat().say(p, GEM, "blur-used", C + "🔮 &#B8FFFBYou have used &f🎯" + C + "Blur &#B8FFFBon " + C + "{player}", "player", chat().name(v));
         } else if (!c.victim.equals(v.getUniqueId())) return;
+        c.lastHit = System.currentTimeMillis(); // any hit that lands keeps the combo alive
+        if (!full || c.countedTick == tick) return; // a weaker hit: its own damage only, no hit and no replicas
+        c.countedTick = tick;
         c.hits++;
-        c.lastHit = System.currentTimeMillis();
-        int n = SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 0));
+        int n = SpeedMath.replicas(c.hits, cfgI("blur.max-replicas", 6));
         double damage = SpeedMath.replicaDamage(e.getDamage(), cfg("blur.replica-damage", 0.5));
         c.replicaLast = false;
         if (c.queue.isEmpty()) c.wait = 1; // the first one the tick after your hit
@@ -344,13 +352,19 @@ final class SpeedPower implements Listener {
     }
 
     /**
-     * Your own swing at your Blur target never lands in a replica's frames: right before the attack, frames a replica
-     * left are cleared (only a replica's: your own hits' frames work as usual, so spam-clicking gains nothing).
+     * Right before an attack (the charge is read here, before the attack resets it): a full-charge swing (0.9 or more,
+     * SpeedMath.FULL_CHARGE) is remembered for this tick, so onBlurHit counts it (and a sweep of it); and if it's at
+     * your Blur target, frames a replica left are cleared so your hit lands in full. A weaker swing gets neither: it
+     * lands or not as vanilla decides, and never counts.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlurSwing(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
-        Chain c = chains.get(e.getPlayer().getUniqueId());
-        if (c == null || !c.replicaLast || !e.willAttack() || !(e.getAttacked() instanceof LivingEntity v) || !c.victim.equals(v.getUniqueId())) return;
+        UUID id = e.getPlayer().getUniqueId();
+        float charge = e.getPlayer().getAttackCooldown();
+        if (SpeedMath.fullCharge(charge)) fullSwing.put(id, Bukkit.getCurrentTick()); else fullSwing.remove(id);
+        Chain c = chains.get(id);
+        if (c == null || !e.willAttack() || !(e.getAttacked() instanceof LivingEntity v) || !c.victim.equals(v.getUniqueId())) return;
+        if (!SpeedMath.clearReplicaFrames(c.replicaLast, charge)) return;
         v.setNoDamageTicks(0);
         c.replicaLast = false;
     }
@@ -505,6 +519,7 @@ final class SpeedPower implements Listener {
         UUID id = e.getPlayer().getUniqueId();
         armedUntil.remove(id);
         armedEnergy.remove(id);
+        fullSwing.remove(id);
         endBlur(id, "blur-ended", C + "🔮 &f🎯" + C + "Blur &#B8FFFBended &7({hits} hits)", null); // the cooldown still starts
         lastStormClick.remove(id);
         if (attackUntil.remove(id) != null) attack(e.getPlayer(), false);
